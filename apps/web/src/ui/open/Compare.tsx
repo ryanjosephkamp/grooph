@@ -111,7 +111,7 @@ export function Compare({ set, setIssues, payload }: { set: ProposalSet; setIssu
   return (
     <div className="compare">
       <header className="compare-top">
-        <a className="icon-btn" href="#/" aria-label="All graphs">
+        <a className="icon-btn" href="#/build" aria-label="All graphs">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M15 5 8 12l7 7" />
           </svg>
@@ -138,7 +138,7 @@ export function Compare({ set, setIssues, payload }: { set: ProposalSet; setIssu
         ) : null}
         {allSaved !== null ? (
           <p className="compare-saved" role="status">
-            {allSaved} graphs are on this device. <a href="#/">Open the library</a>
+            {allSaved} graphs are on this device. <a href="#/build">Open the library</a>
           </p>
         ) : null}
         {setLevel.length > 0 ? (

@@ -219,6 +219,7 @@ function build(out) {
   const navFor = (slug, current) => {
     const docs = docsOf(slug);
     return [
+      { label: "Build", href: `${rootOf(slug)}#/build`, current: false },
       { label: "Templates", href: `${rootOf(slug)}#/templates`, current: false },
       { label: "Docs", href: docs, current: current === "docs" },
       ...(has("field-guide") ? [{ label: "Field guide", href: `${docs}field-guide/`, current: current === "field-guide" }] : []),
@@ -231,6 +232,7 @@ function build(out) {
     const docs = docsOf(slug);
     return {
       use: [
+        { label: "Build", href: `${rootOf(slug)}#/build` },
         { label: "Templates", href: `${rootOf(slug)}#/templates` },
         ...(has("quickstart") ? [{ label: "Quickstart", href: `${docs}quickstart/` }] : []),
         ...(has("field-guide") ? [{ label: "Field guide", href: `${docs}field-guide/` }] : []),
@@ -339,12 +341,14 @@ function build(out) {
     root: base,
     imageUrl: `${SITE.url}og.png`,
     nav: [
+      { label: "Build", href: `${base}#/build`, current: false },
       { label: "Templates", href: `${base}#/templates`, current: false },
       { label: "Docs", href: docsBase, current: false },
       { label: "Source", href: SITE.repo, current: false },
     ],
     foot: {
       use: [
+        { label: "Build", href: `${base}#/build` },
         { label: "Templates", href: `${base}#/templates` },
         ...(has("quickstart") ? [{ label: "Quickstart", href: `${docsBase}quickstart/` }] : []),
         { label: "Docs", href: docsBase },

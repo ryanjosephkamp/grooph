@@ -89,7 +89,7 @@ export function LiveRun() {
         <h1>{live.error ? "No run to show yet" : "Waiting for grooph watch"}</h1>
         <p>{live.error ?? "Asking the server this page came from for the run."}</p>
         {live.error ? <p className="muted">Still asking every two seconds.</p> : null}
-        <a className="btn btn-large" href="#/">
+        <a className="btn btn-large" href="#/build">
           Back to your graphs
         </a>
       </main>
@@ -110,7 +110,7 @@ export function StoredRun({ runKey }: { runKey: string }) {
       <main className="link-problem">
         <h1>That run is not on this device</h1>
         <p>It may have been removed. Runs are kept per browser; import its .grooph-run.json file to see it here.</p>
-        <a className="btn btn-primary btn-large" href="#/">
+        <a className="btn btn-primary btn-large" href="#/build">
           Back to your graphs
         </a>
       </main>

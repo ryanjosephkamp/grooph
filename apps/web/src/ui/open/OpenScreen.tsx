@@ -17,7 +17,7 @@ export function OpenScreen({ payload, candidate }: { payload: string; candidate?
   if (!opened.ok) return <LinkProblem message={opened.message} details={opened.details} />;
 
   const { envelope } = opened;
-  if (envelope.kind === "graph") return <GraphViewer doc={envelope.doc} back={{ href: "#/", label: "All graphs" }} />;
+  if (envelope.kind === "graph") return <GraphViewer doc={envelope.doc} back={{ href: "#/build", label: "All graphs" }} />;
   if (envelope.kind === "run") return <RunView bundle={envelope.doc} origin={{ kind: "link" }} />;
   if (envelope.kind === "map") return <MapView map={envelope.doc} issues={opened.issues} />;
 
@@ -50,7 +50,7 @@ function LinkProblem({ message, details }: { message: string; details: string[] 
         </details>
       ) : null}
       <p className="muted">Nothing from it was stored on this device.</p>
-      <a className="btn btn-primary btn-large" href="#/">
+      <a className="btn btn-primary btn-large" href="#/build">
         Back to your graphs
       </a>
     </main>

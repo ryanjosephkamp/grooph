@@ -17,7 +17,7 @@ test("the app is installable: a manifest with its icons, and a service worker in
   const href = await page.locator('link[rel="manifest"]').getAttribute("href");
   const manifestUrl = new URL(href!, baseURL).href;
   const manifest = (await (await request.get(manifestUrl)).json()) as { name: string; display: string; start_url: string; scope: string; icons: { src: string; sizes: string; purpose?: string }[] };
-  expect(manifest).toMatchObject({ name: "grooph", display: "standalone", start_url: "./", scope: "./" });
+  expect(manifest).toMatchObject({ name: "grooph", display: "standalone", start_url: "./#/build", scope: "./" });
   expect(manifest.icons.map((i) => i.sizes)).toEqual(expect.arrayContaining(["192x192", "512x512"]));
   expect(manifest.icons.some((i) => i.purpose === "maskable")).toBe(true);
   for (const icon of manifest.icons) {
@@ -42,8 +42,8 @@ test("once opened with a network, it opens with none: the library, the templates
   const failed: string[] = [];
   page.on("requestfailed", (r) => failed.push(r.url()));
 
-  // A cold start with no network: the address typed again.
-  await page.goto("./");
+  // A cold start with no network: the Build page's address typed again, the one the installed app opens on.
+  await page.goto("./#/build");
   await expect(page.getByRole("button", { name: "New graph" })).toBeVisible();
   await expect(page.locator(".graph-name", { hasText: "Review loop" })).toBeVisible();
 

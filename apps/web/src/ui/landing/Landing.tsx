@@ -67,11 +67,11 @@ const POSTER = `${DOCS}field-guide/poster.svg`;
 
 /**
  * The front page: what grooph is, a diagram, what it does, two ways to start,
- * six templates, and what it is not. On an empty device `#/` is this page,
- * with the library's own controls in `device`; `#/about` is the same page
- * from anywhere.
+ * six templates, and what it is not. It is the same page on every device, at
+ * `#/` and `#/about`, with the library's own controls in `device`; the graphs
+ * themselves are at `#/build`.
  */
-export function Landing({ device }: { device?: ReactNode }) {
+export function Landing({ device }: { device: ReactNode }) {
   // The poster is a file of the documents, which the app's service worker does not keep: with no network it cannot be
   // fetched, and the card then stands without its picture rather than with a broken one.
   const [poster, setPoster] = useState(true);
@@ -96,7 +96,10 @@ export function Landing({ device }: { device?: ReactNode }) {
                 grooph checks the diagram and draws it, and a link from the app, the command line, or your agent opens it on any device.
               </p>
               <div className="land-cta">
-                <a className="btn btn-primary" href={templateHref("built-in", HERO)}>
+                <a className="btn btn-primary" href="#/build">
+                  Build one
+                </a>
+                <a className="btn" href={templateHref("built-in", HERO)}>
                   Open the template
                 </a>
                 <a className="btn" href="#/templates">
@@ -171,7 +174,7 @@ export function Landing({ device }: { device?: ReactNode }) {
                 </div>
               </div>
             </div>
-            <div className="land-device">{device ?? <AboutDevice />}</div>
+            <div className="land-device">{device}</div>
           </div>
         </section>
 
@@ -274,17 +277,6 @@ export function Landing({ device }: { device?: ReactNode }) {
 
       <SiteFooter />
     </div>
-  );
-}
-
-/** On `#/about`, the way back to the graphs on this device. */
-function AboutDevice() {
-  return (
-    <p className="land-device-line">
-      <a className="btn" href="#/">
-        Your graphs
-      </a>
-    </p>
   );
 }
 

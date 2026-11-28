@@ -159,7 +159,7 @@ test("Save stores the chosen graph, and it opens editable from the library", asy
   await page.locator(".compare-bar").getByRole("button", { name: "Save to this device" }).tap();
   await expect(page.locator(".compare-bar").getByRole("status")).toContainText("Saved to this device.");
 
-  await page.goto("./");
+  await page.goto("./#/build");
   const rows = page.getByRole("list", { name: "Graphs on this device" }).getByRole("listitem");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("CSV export rigorous");
@@ -179,7 +179,7 @@ test("Save stores the chosen graph, and it opens editable from the library", asy
   await page.locator(".compare-bar").getByRole("button", { name: "Save to this device" }).tap();
   await page.locator(".compare-bar").getByRole("link", { name: "Open saved copy" }).tap();
   await expect(page.getByRole("button", { name: /^CSV export lean/ })).toBeVisible();
-  await page.goto("./");
+  await page.goto("./#/build");
   await expect(page.getByRole("list", { name: "Graphs on this device" }).getByRole("listitem")).toHaveCount(2);
 });
 
@@ -207,8 +207,9 @@ test("a damaged or foreign link says what is wrong and leads back to the library
     await expect(page.getByText("Nothing from it was stored on this device.")).toBeVisible();
   }
   await page.getByRole("link", { name: "Back to your graphs" }).tap();
-  // An empty device's library is the front page, whose heading is its headline.
-  await expect(page.getByRole("heading", { name: "Workflow diagrams in 2D and 3D." })).toBeVisible();
+  // The library, at #/build, empty on this device.
+  await expect(page).toHaveURL(/#\/build$/);
+  await expect(page.getByText("No graphs on this device yet.")).toBeVisible();
 });
 
 test("the self-contained file from grooph share --out imports into the same comparison", async ({ page }) => {

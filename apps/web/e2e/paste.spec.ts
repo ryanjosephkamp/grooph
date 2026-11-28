@@ -30,7 +30,7 @@ test("a document pasted as a chat gives it, fence and sentences included, opens 
   await expect(sheet(page).getByLabel("Id", { exact: true })).toHaveValue("review-loop");
 
   // It is on the device like an imported file.
-  await page.goto("./");
+  await page.goto("./#/build");
   await expect(page.getByRole("list", { name: "Graphs on this device" }).getByRole("listitem")).toHaveCount(1);
   // The control is there beside Import on the library too, not only on the front page.
   await expect(page.getByRole("button", { name: "Paste a document" })).toBeVisible();

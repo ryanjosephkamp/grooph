@@ -109,6 +109,9 @@ export function SiteHeader() {
         <nav className={`site-nav land-nav${menu ? " is-open" : ""}`} id="site-nav" aria-label="grooph" onClick={() => setMenu(false)}>
           <ul>
             <li>
+              <a href="#/build">Build</a>
+            </li>
+            <li>
               <a href="#/templates">Templates</a>
             </li>
             <li>
@@ -305,6 +308,9 @@ export function SiteFooter() {
         <div>
           <h2>Use it</h2>
           <ul>
+            <li>
+              <a href="#/build">Build</a>
+            </li>
             <li>
               <a href="#/templates">Templates</a>
             </li>
