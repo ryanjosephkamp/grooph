@@ -113,7 +113,7 @@ function GraphPointer({ pointer }: { pointer: string }) {
   );
 }
 
-export function MapView({ map, issues, back = { href: "#/", label: "All graphs" } }: { map: OperationMap; issues: readonly IssueLike[]; back?: { href: string; label: string } }) {
+export function MapView({ map, issues, back = { href: "#/build", label: "All graphs" } }: { map: OperationMap; issues: readonly IssueLike[]; back?: { href: string; label: string } }) {
   const wide = useWide();
   // `undefined` while the views are on their way, `null` when they could not be fetched.
   const [more, setMore] = useState<Views | null | undefined>(views);

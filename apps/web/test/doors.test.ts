@@ -18,10 +18,11 @@ const builtIns = new RegExp(BUILT_INS);
 
 /** The screen each address opens on, as `parse` in App.tsx decides it, written out here by hand. */
 const ADDRESSES: [string, "library" | "about" | "templates" | "built-in" | "yours" | "plan" | "graph" | "open" | "run" | "live-run" | "live" | "embed"][] = [
-  ["", "library"],
-  ["#", "library"],
-  ["#/", "library"],
+  ["", "about"],
+  ["#", "about"],
+  ["#/", "about"],
   ["#/about", "about"],
+  ["#/build", "library"],
   ["#/templates", "templates"],
   ["#/templates/built-in/review-gate", "built-in"],
   ["#/templates/built-in/review-gate/use", "built-in"],
@@ -41,32 +42,34 @@ const ADDRESSES: [string, "library" | "about" | "templates" | "built-in" | "your
   ["#/live", "live"],
   ["#/embed", "embed"],
   ["#/embed?d=abc&theme=dark", "embed"],
-  // Every address that is no other screen's is the library's: a mistyped one, a link cut short, one with a tail.
-  ["#/nope", "library"],
-  ["#/about/", "library"],
-  ["#/about?x", "library"],
-  ["#/?utm=1", "library"],
-  ["#/open", "library"],
-  ["#/run", "library"],
-  ["#/run/", "library"],
-  ["#/run/abc?x", "library"],
-  ["#/live/", "library"],
-  ["#/g/", "library"],
-  ["#/g/abc/def", "library"],
-  ["#/g/abc?old", "library"],
-  ["#/templates/", "library"],
-  ["#/templates/built-in", "library"],
-  ["#/templates/built-in/", "library"],
-  ["#/templates/built-in/x/", "library"],
-  ["#/templates/built-in/x/use/", "library"],
-  ["#/templates/theirs/x", "library"],
-  ["#/embedded", "library"],
-  ["#about", "library"],
+  // Every address that is no other screen's is the front page's: a mistyped one, a link cut short, one with a tail.
+  ["#/nope", "about"],
+  ["#/about/", "about"],
+  ["#/about?x", "about"],
+  ["#/?utm=1", "about"],
+  ["#/build/", "about"],
+  ["#/build?x", "about"],
+  ["#/open", "about"],
+  ["#/run", "about"],
+  ["#/run/", "about"],
+  ["#/run/abc?x", "about"],
+  ["#/live/", "about"],
+  ["#/g/", "about"],
+  ["#/g/abc/def", "about"],
+  ["#/g/abc?old", "about"],
+  ["#/templates/", "about"],
+  ["#/templates/built-in", "about"],
+  ["#/templates/built-in/", "about"],
+  ["#/templates/built-in/x/", "about"],
+  ["#/templates/built-in/x/use/", "about"],
+  ["#/templates/theirs/x", "about"],
+  ["#/embedded", "about"],
+  ["#about", "about"],
 ];
 
 describe("which address asks for which piece", () => {
-  it("the front page's picture: at #/about and at every address that is the library's, and at no other screen's", () => {
-    for (const [hash, screen] of ADDRESSES) expect(front.test(hash), `${hash || "(no hash)"} is ${screen}`).toBe(screen === "library" || screen === "about");
+  it("the front page's picture: at every address that is the front page's, and at no other screen's", () => {
+    for (const [hash, screen] of ADDRESSES) expect(front.test(hash), `${hash || "(no hash)"} is ${screen}`).toBe(screen === "about");
   });
 
   it("the built-in templates: at the list and at a built-in template's view and Use form, and at no other", () => {
@@ -82,16 +85,17 @@ describe("which address asks for which piece", () => {
       'if (hash === "#/run?live") return { name: "live-run" };',
       'if (hash === "#/live") return { name: "live" };',
       "const run = /^#\\/run\\/([^?]+)$/.exec(hash);",
+      'if (hash === "#/build") return { name: "library" };',
       'if (hash === "#/about") return { name: "about" };',
       'if (hash === "#/templates") return { name: "templates" };',
       'if (hash === "#/embed" || hash.startsWith("#/embed?")) return { name: "embed" };',
       "const template = /^#\\/templates\\/(built-in|yours|plan)\\/([^/?]+)(\\/use)?$/.exec(hash);",
       "const graph = /^#\\/g\\/([^/?]+)(\\?new|\\?sketch)?$/.exec(hash);",
       'if (hash.startsWith("#/open?")) {',
-      'return { name: "library" };',
+      'return { name: "about" };',
     ]) expect(routes, `App.tsx no longer has the rule: ${rule}`).toContain(rule);
-    // Nine ways out of `parse` that are not the library, and no tenth: a new screen means a new line in doors.ts.
-    expect(routes.match(/return \{ name: "/g)).toHaveLength(10);
+    // Ten ways out of `parse` that are not the front page, and no eleventh: a new screen means a new line in doors.ts.
+    expect(routes.match(/return \{ name: "/g)).toHaveLength(11);
   });
 
   it("the page and the app read the same rules, and nothing else decides", () => {

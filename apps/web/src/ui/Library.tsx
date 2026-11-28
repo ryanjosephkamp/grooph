@@ -74,7 +74,11 @@ function RunRows({ runs }: { runs: RunRecord[] }) {
 /** "1 step", "3 steps". */
 const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function Library({ open }: { open: (key: string, fresh?: boolean) => void }) {
+/**
+ * The graphs on this device and the ways to start one, at `#/build`. With `front`, the front page instead, the same on
+ * every device: the ways to start one sit in it, with the way to the graphs already here.
+ */
+export function Library({ open, front = false }: { open: (key: string, fresh?: boolean) => void; front?: boolean }) {
   const [records, setRecords] = useState<GraphRecord[] | null>(null);
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [persistent, setPersistent] = useState(true);
@@ -270,17 +274,23 @@ export function Library({ open }: { open: (key: string, fresh?: boolean) => void
     </>
   );
 
-  // Not read yet: nothing, rather than one page and then the other.
+  // Not read yet: nothing, rather than one page and then another.
   if (records === null) return null;
 
-  // Nothing of the person's own here: the front page, with the library's controls in it.
-  if (records.length === 0 && runs.length === 0) {
+  if (front) {
+    const mine = records.length + runs.length;
     return (
       <Landing
         device={
           <>
             <div className="library-empty land-empty">
-              <p>No graphs on this device yet.</p>
+              {mine === 0 ? (
+                <p>No graphs on this device yet.</p>
+              ) : (
+                <p>
+                  Your graphs are on the <a href="#/build">Build page</a>.
+                </p>
+              )}
               <p className="muted">
                 Start one here, or import a <span className="mono">.grooph.json</span> graph, a <span className="mono">.grooph-proposals.json</span> set, a{" "}
                 <span className="mono">.grooph-run.json</span> run, a <span className="mono">.grooph-map.json</span> operation map, or Mermaid text.

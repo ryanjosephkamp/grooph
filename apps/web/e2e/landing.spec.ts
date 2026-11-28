@@ -7,9 +7,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { fixturePath, importDocument, repoRoot, requestsOut, visitIsOver } from "./support.js";
 
 /**
- * The front door. On an empty device `#/` is the front page; with
- * graphs it is the library, which links to the same page at `#/about`. On a
- * desktop the front page and the templates use the width.
+ * The front door. `#/` is the front page on every device, with or without
+ * graphs, and `#/about` is the same page; the library is at `#/build`, which
+ * the hero's Build one and the header's Build open. On a desktop the front
+ * page and the templates use the width.
  *
  * The page in the author's style. A night header with the mark, the
  * menu and the theme switch, his footer, and fonts that are files of the site.
@@ -72,6 +73,9 @@ test("an empty device opens on the front page, in the order the handoff gives", 
   await expect(page.getByRole("button", { name: "Copy the line for Claude Code" })).toBeVisible();
   await expect(page.getByText(ASK)).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the review gate" })).toHaveAttribute("href", "#/templates/built-in/review-gate");
+  // The hero's ways in, building one first; the header's links, the Build page first.
+  await expect(page.locator(".land-cta").getByRole("link")).toHaveText(["Build one", "Open the template", "See all twenty"]);
+  await expect(page.getByRole("link", { name: "Build one" })).toHaveAttribute("href", "#/build");
 
   const tiles = page.getByRole("list", { name: "Templates" }).getByRole("link");
   await expect(tiles).toHaveCount(6);
@@ -81,6 +85,9 @@ test("an empty device opens on the front page, in the order the handoff gives", 
   // "Docs" opens the documents as pages on the site, not files on GitHub; "GitHub" still goes to the repository.
   // At this width the header's links are under Menu.
   await page.getByRole("button", { name: "Menu" }).tap();
+  await expect(page.locator(".land-nav").getByRole("link").first()).toHaveText("Build");
+  await expect(page.locator(".land-nav").getByRole("link").first()).toHaveAttribute("href", "#/build");
+  await expect(page.locator(".land-nav").getByRole("link").nth(1)).toHaveText("Templates");
   const docs = page.locator(".land-nav").getByRole("link", { name: "Docs" });
   await expect(docs).toHaveAttribute("href", "/grooph/docs/");
   expect(await docs.evaluate((a: HTMLAnchorElement) => a.href)).toBe(new URL("docs/", page.url()).href);
@@ -121,19 +128,36 @@ test("a template opens in one tap from the front page, and a tile opens its own"
   await expect(page).toHaveURL(/#\/templates\/built-in\/grind-loop$/);
 });
 
-test("with a graph on the device, #/ is the library, which links to the same page at #/about", async ({ page }) => {
+test("with a graph on the device, #/ is still the front page, and the library is at #/build, which links back to it", async ({ page }) => {
   await importDocument(page, "review-loop.grooph.json", readFileSync(fixturePath, "utf8"));
   await page.goto("./");
+  await expect(page.locator(".land-headline")).toBeVisible();
+  await expect(page.locator(".land-picture svg")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Graphs on this device" })).toHaveCount(0);
+  await expect(page.getByText("No graphs on this device yet.")).toHaveCount(0);
+  await page.getByRole("link", { name: "Build page" }).tap();
+  await expect(page).toHaveURL(/#\/build$/);
   await expect(page.getByRole("list", { name: "Graphs on this device" })).toBeVisible();
-  await expect(page.locator(".land")).toHaveCount(0);
   await page.getByRole("link", { name: "What is grooph?" }).tap();
   await expect(page).toHaveURL(/#\/about$/);
   await expect(page.locator(".land-headline")).toBeVisible();
-  await expect(page.locator(".land-picture svg")).toBeVisible();
-  // No second copy of the library's controls on the about page: one way back to them.
-  await expect(page.locator('input[type="file"]')).toHaveCount(0);
-  await page.getByRole("link", { name: "Your graphs" }).tap();
-  await expect(page.getByRole("list", { name: "Graphs on this device" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Build page" })).toBeVisible();
+});
+
+test("Build one and the header's Build open the library, on an empty device too", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("link", { name: "Build one" }).tap();
+  await expect(page).toHaveURL(/#\/build$/);
+  await expect(page.locator(".library")).toBeVisible();
+  await expect(page.locator(".land")).toHaveCount(0);
+  await expect(page.getByText("No graphs on this device yet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "New graph" })).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".land-headline")).toBeVisible();
+  await page.getByRole("button", { name: "Menu" }).tap();
+  await page.locator(".land-nav").getByRole("link", { name: "Build", exact: true }).tap();
+  await expect(page).toHaveURL(/#\/build$/);
+  await expect(page.locator(".library")).toBeVisible();
 });
 
 test("a file imported from the front page goes where it did from the library", async ({ page }) => {
@@ -233,7 +257,7 @@ test.describe("at desktop width", () => {
 
   test("the library with graphs uses the width too, and links to the front page", async ({ page }) => {
     await importDocument(page, "review-loop.grooph.json", readFileSync(fixturePath, "utf8"));
-    await page.goto("./");
+    await page.goto("./#/build");
     expect((await page.locator(".library").boundingBox())!.width).toBeGreaterThan(1080);
     await expect(page.getByRole("link", { name: "What is grooph?" })).toBeVisible();
   });
@@ -359,7 +383,7 @@ test("a look after the first brings its own stylesheet, by address or by the men
 
   // The library, with a graph on the device: the look's menu and the pictures' theme beside the way to the front page.
   await importDocument(page, "review-loop.grooph.json", readFileSync(fixturePath, "utf8"));
-  await page.goto("./#/");
+  await page.goto("./#/build");
   await expect(page.getByRole("list", { name: "Graphs on this device" })).toBeVisible();
   await page.getByRole("button", { name: "Theme: Graphite" }).tap();
   await page.getByRole("menuitemradio", { name: "Ember" }).tap();

@@ -274,27 +274,27 @@ test("reached from a graph, the front page has its picture: the piece was fetche
   expect(fetched).toHaveLength(1);
 });
 
-test("the front page's picture held up does not hold the page: an empty device is shown the page without it and has the picture when it comes; a device with graphs is shown its library", async ({ page }) => {
+test("the front page's picture held up does not hold the page: the page is shown without it and has the picture when it comes; the library at #/build is shown at once", async ({ page }) => {
   let release: () => void = () => undefined;
   const held = new Promise<void>((done) => (release = done));
   await page.route("**/assets/front-*.js", async (route) => {
     await held;
     await route.continue();
   });
-  // An empty device: nothing for a moment, the word that it is opening for a moment more, then the page.
+  // The front page: nothing for a moment, the word that it is opening for a moment more, then the page.
   const began = Date.now();
   await page.goto("./");
   await expect(page.locator(".land-headline")).toBeVisible({ timeout: 4000 });
   expect(Date.now() - began).toBeLessThan(4000);
   await expect(page.locator(".land-picture")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open the template" })).toBeVisible();
-  // A device with a graph: its library, which needs no picture, while the picture is still held.
+  // A device with a graph: its library at #/build, which needs no picture, while the picture is still held.
   await page.locator('input[type="file"]').setInputFiles({ name: "review-loop.grooph.json", mimeType: "application/json", buffer: readFileSync(fixturePath) });
   await expect(node(page, "builder")).toBeVisible();
   await canvasIsQuiet(page);
   await page.goto("about:blank");
   const again = Date.now();
-  await page.goto("./");
+  await page.goto("./#/build");
   await expect(page.locator(".graph-open").first()).toBeVisible({ timeout: 4000 });
   expect(Date.now() - again).toBeLessThan(4000);
   // And at `#/about`, when the picture comes at last it is put in.

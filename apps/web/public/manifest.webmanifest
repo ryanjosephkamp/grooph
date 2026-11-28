@@ -2,7 +2,7 @@
   "name": "grooph",
   "short_name": "grooph",
   "description": "Workflow diagrams in 2D and 3D: draw, check, and share. Works with no network; your graphs stay on this device.",
-  "start_url": "./",
+  "start_url": "./#/build",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f1f4f3",

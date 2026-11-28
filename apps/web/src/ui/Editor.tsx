@@ -51,7 +51,7 @@ export function EditorScreen({ graphKey, fresh, sketch = false }: { graphKey: st
     return (
       <div className="notfound">
         <p>This graph is not on this device.</p>
-        <a className="btn btn-primary" href="#/">
+        <a className="btn btn-primary" href="#/build">
           Back to graphs
         </a>
       </div>
@@ -358,7 +358,7 @@ function EditorView({ record, fresh, sketch }: { record: GraphRecord; fresh: boo
         }${sheet ? " has-side" : ""}`}
       >
         <header className="topbar">
-          <a className="icon-btn" href="#/" aria-label="All graphs">
+          <a className="icon-btn" href="#/build" aria-label="All graphs">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M15 5 8 12l7 7" />
             </svg>

@@ -176,7 +176,7 @@ test("the glyph on the list, the template page and the graph list at phone width
 
   // The graph list: a glyph beside each graph's name.
   await importDocument(page, "review-loop.grooph.json", readFileSync(fixturePath, "utf8"));
-  await page.goto("./");
+  await page.goto("./#/build");
   const graphRow = page.locator(".graph-row").first();
   await expect(graphRow.locator(".graph-glyph svg")).toBeVisible();
   await expect(graphRow).toContainText("Review loop");

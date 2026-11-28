@@ -88,7 +88,7 @@ export function TemplatesScreen() {
   return (
     <div className="library templates">
       <header className="screen-head">
-        <a className="icon-btn" href="#/" aria-label="All graphs">
+        <a className="icon-btn" href="#/build" aria-label="All graphs">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M15 5 8 12l7 7" />
           </svg>

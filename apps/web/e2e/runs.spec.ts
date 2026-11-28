@@ -392,11 +392,11 @@ test("a malformed % escape in #/g/<key> or #/run/<key> shows the missing-item sc
   await page.goto("./#/g/%E0%A4%A");
   await expect(page.getByText("This graph is not on this device.")).toBeVisible();
   await page.getByRole("link", { name: "Back to graphs" }).tap();
-  await expect(page).toHaveURL(/#\/$/);
+  await expect(page).toHaveURL(/#\/build$/);
   await expect(page.getByRole("button", { name: "New graph" })).toBeVisible();
 
   await page.goto("./#/run/template-sandwich%2F2026%ZZ");
   await expect(page.getByRole("heading", { name: "That run is not on this device" })).toBeVisible();
   await page.getByRole("link", { name: "Back to your graphs" }).tap();
-  await expect(page).toHaveURL(/#\/$/);
+  await expect(page).toHaveURL(/#\/build$/);
 });

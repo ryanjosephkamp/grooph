@@ -89,7 +89,7 @@ function loopAtWork(summary: RunSummary, doc: Graph): Loop | undefined {
 export function RunView({
   bundle,
   origin,
-  back = { href: "#/", label: "All graphs" },
+  back = { href: "#/build", label: "All graphs" },
   hooks,
 }: {
   bundle: RunBundle;

@@ -5,7 +5,7 @@ import { builtIns, loadBuiltIns, type TemplateSource } from "./doc/templates.js"
 import { BUILT_INS, FRONT } from "./doors.js";
 import { piece } from "./piece.js";
 import "./store/persist.js";
-import { Landing, loadFront } from "./ui/landing/Landing.js";
+import { loadFront } from "./ui/landing/Landing.js";
 import { Library } from "./ui/Library.js";
 import { TemplatesScreen } from "./ui/templates/TemplatesScreen.js";
 
@@ -81,7 +81,8 @@ type Route =
   | { name: "template"; source: TemplateSource; id: string; use: boolean };
 
 /**
- * Hash routes, so GitHub Pages needs no rewrite rules: `#/`, `#/g/<key>`,
+ * Hash routes, so GitHub Pages needs no rewrite rules: `#/` (the front page, the same on every device; `#/about`
+ * is the same page), `#/build` (the graphs on this device and the ways to start one), `#/g/<key>`,
  * `#/open?d=<payload>[&c=<candidate>]`, `#/templates`,
  * `#/templates/<built-in|yours|plan>/<id>[/use]`, `#/run?live` (the run `grooph
  * watch` serves), `#/live` (the sessions it serves) and `#/run/<key>` (a run
@@ -107,6 +108,7 @@ function parse(hash: string): Route {
   if (hash === "#/live") return { name: "live" };
   const run = /^#\/run\/([^?]+)$/.exec(hash);
   if (run) return { name: "run", key: decodeKey(run[1]!) };
+  if (hash === "#/build") return { name: "library" };
   if (hash === "#/about") return { name: "about" };
   if (hash === "#/templates") return { name: "templates" };
   if (hash === "#/embed" || hash.startsWith("#/embed?")) return { name: "embed" };
@@ -119,7 +121,7 @@ function parse(hash: string): Route {
     const candidate = /[?&]c=([^&]*)/.exec(hash)?.[1];
     return { name: "open", payload: sharePayloadFrom(hash) ?? "", ...(candidate ? { candidate: decodeKey(candidate) } : {}) };
   }
-  return { name: "library" };
+  return { name: "about" };
 }
 
 /**
@@ -180,24 +182,20 @@ export function App() {
         <button type="button" className="btn btn-primary" onClick={() => location.reload()}>
           Load the page again
         </button>
-        <a className="btn" href="#/">
+        <a className="btn" href="#/build">
           Back to the library
         </a>
       </div>
     );
 
-  if (route.name === "about") return <Landing />;
+  const open = (key: string, fresh?: boolean) => {
+    location.hash = `#/g/${encodeURIComponent(key)}${fresh ? "?new" : ""}`;
+  };
+  // The front page, with the ways to start a graph in it, at `#/`, `#/about`, and every address no other screen has.
+  if (route.name === "about") return <Library open={open} front />;
   if (opensBuiltIn(route) && templates !== "yes") return waiting(templates);
   if (route.name === "templates") return <TemplatesScreen />;
-  if (route.name === "library") {
-    return (
-      <Library
-        open={(key, fresh) => {
-          location.hash = `#/g/${encodeURIComponent(key)}${fresh ? "?new" : ""}`;
-        }}
-      />
-    );
-  }
+  if (route.name === "library") return <Library open={open} />;
   // Reached from inside the app (a page opened on `#/embed` is drawn by main.tsx without the app at all): the embed
   // is fetched then, so the app itself never carries it.
   if (route.name === "embed") {
