@@ -1,5 +1,6 @@
 /** Rank one level at a time. A link belongs to the first level that can see both ends. */
 import { PICTURE_WIDTH, textWidth, truncate, wrap, type Color } from "../picture/svg.js";
+import { siblingDepth } from "./nesting.js";
 import { BLOCK_FAMILY, BLOCK_LABEL, hasWeights, type Block, type Family, type Link, type Net, type NetFlow } from "./types.js";
 
 export type NetLayoutOptions = {
@@ -212,8 +213,7 @@ function hierarchy(net: Net, options: NetLayoutOptions) {
     const first = list[0]!;
     const a = chains.get(first.from)!;
     const b = chains.get(first.to)!;
-    let k = 0;
-    while (a[k] && a[k] === b[k]) k++;
+    const k = siblingDepth(a, b);
     const from = a[k], to = b[k];
     if (!from || !to) continue;
     const paths = list.some((l) => !l.paths) ? undefined : [...new Set(list.flatMap((l) => l.paths!))];

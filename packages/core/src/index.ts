@@ -17,6 +17,9 @@ import { planBundleWith, type PlanBundle } from "./plan.js";
 import { validate } from "./validate.js";
 
 export * from "./base.js";
+// The web viewer has no net screen. Bind net support only at the full entry point.
+export * from "./net/index.js";
+export { buildShareEnvelope, decodeSharePayload, decodeSharePayloadWith, encodeSharePayload, envelopeText, parseShareEnvelope } from "./share.js";
 export { compile, tryCompile, CompileError, keptFolder } from "./compile/index.js";
 // A target's whole profile: the compilers' and the CLI's, not on the web app's way in (`targets/names.ts`).
 export { getProfile } from "./targets/index.js";

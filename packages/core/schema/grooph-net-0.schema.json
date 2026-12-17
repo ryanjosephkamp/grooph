@@ -13,7 +13,9 @@
       "pattern": "^[a-z][a-z0-9-]*$"
     },
     "name": {
-      "type": "string"
+      "type": "string",
+      "pattern": "\\S",
+      "minLength": 1
     },
     "version": {
       "type": "integer",
@@ -26,7 +28,8 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/Source"
-      }
+      },
+      "maxItems": 200
     },
     "flow": {
       "enum": [
@@ -40,25 +43,29 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/NetSymbol"
-      }
+      },
+      "maxItems": 200
     },
     "paths": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/NetPath"
-      }
+      },
+      "maxItems": 50
     },
     "blocks": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/Block"
-      }
+      },
+      "maxItems": 1000
     },
     "links": {
       "type": "array",
       "items": {
         "$ref": "#/$defs/Link"
-      }
+      },
+      "maxItems": 4000
     }
   },
   "required": [
@@ -124,7 +131,8 @@
               "properties": {
                 "custom": {
                   "type": "string",
-                  "pattern": "^[^\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]+$"
+                  "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]+$",
+                  "minLength": 1
                 }
               },
               "required": [
@@ -147,7 +155,9 @@
               "minimum": 2
             },
             {
-              "type": "string"
+              "type": "string",
+              "pattern": "\\S",
+              "minLength": 1
             }
           ]
         },
@@ -179,13 +189,18 @@
                 "type": "boolean"
               }
             ]
+          },
+          "propertyNames": {
+            "pattern": "\\S"
           }
         },
         "formula": {
           "type": "string"
         },
         "weights": {
-          "type": "string"
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1
         },
         "frozen": {
           "type": "boolean"
@@ -195,7 +210,8 @@
           "items": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]*$"
-          }
+          },
+          "maxItems": 10000
         },
         "note": {
           "type": "string"
@@ -204,10 +220,10 @@
           "type": "object",
           "properties": {
             "rank": {
-              "type": "number"
+              "type": "integer"
             },
             "lane": {
-              "type": "number"
+              "type": "integer"
             }
           }
         }
@@ -233,7 +249,9 @@
           "pattern": "^[a-z][a-z0-9-]*$"
         },
         "shape": {
-          "type": "string"
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1
         },
         "label": {
           "type": "string"
@@ -261,7 +279,8 @@
           "items": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]*$"
-          }
+          },
+          "maxItems": 10000
         },
         "note": {
           "type": "string"
@@ -281,7 +300,9 @@
           "pattern": "^[a-z][a-z0-9-]*$"
         },
         "name": {
-          "type": "string"
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1
         },
         "description": {
           "type": "string"
@@ -296,7 +317,9 @@
       "type": "object",
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1
         },
         "value": {
           "type": "string"
@@ -313,13 +336,15 @@
       "type": "object",
       "properties": {
         "title": {
-          "type": "string"
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1
         },
         "authors": {
           "type": "string"
         },
         "year": {
-          "type": "number"
+          "type": "integer"
         },
         "url": {
           "type": "string"

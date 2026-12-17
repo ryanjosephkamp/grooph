@@ -8,7 +8,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 
 import {
   BLOCK_FAMILY, BLOCK_KINDS, BLOCK_LABEL, FAMILY_HUE, FAMILY_LABEL, NET_CODES, NET_DOC_SIZE_LIMIT, NET_LIMITS, NET_SCHEMA_ID, PARAM_VALUES, ShareError,
-  buildShareEnvelope, canonicalizeNet, decodeSharePayload, decodeSharePayloadWith, encodeSharePayload, hasWeights, isMapLike, isNetLike, netJsonSchema,
+  buildShareEnvelope, canonicalizeNet, decodeSharePayload, decodeSharePayloadWith, encodeSharePayload, envelopeText, hasWeights, isMapLike, isNetLike, layoutNet, netJsonSchema,
   normalizeShape, overLimit, parseGraph, parseMap, parseNet, parseNetText, parseShareEnvelope, shapeDimensions, validateNet,
   type Block, type Link, type Net,
 } from "../src/index.js";
@@ -28,6 +28,13 @@ test("the net codes follow the checks table in order", () => {
   const guide = read(join(repoRoot, "docs", "nets.md"));
   const rows = [...guide.matchAll(/^\| `([EW]_[A-Z_]+)` \|/gm)];
   assert.deepEqual(NET_CODES, rows.map((row) => row[1]));
+});
+
+test("the design and guide name the net schema and agree on x separators", () => {
+  const design = read(join(repoRoot, "DESIGN.md"));
+  const guide = read(join(repoRoot, "docs", "nets.md"));
+  assert.ok(design.includes("`net/schema.ts`"));
+  for (const doc of [design, guide]) assert.ok(doc.includes("an `x` standing alone between spaces or digits"));
 });
 
 test("every net code has a folder of failing fixtures and every folder names a code", () => {
@@ -142,33 +149,61 @@ test("trained weights depend on the kind and the positional encoding type, even 
 
 test("the canonical order includes sorted params and preserves unknown keys at every depth", () => {
   const value = {
-    z: { z: false, a: true }, links: [{ paths: [], stopGradient: false, broadcast: true, back: true, to: "b", from: "b", id: "loop" }],
+    z: { z: false, a: [{ y: 1, b: 2 }, true] },
+    links: [{
+      future: 1, note: "Return", paths: ["train", "infer"], stopGradient: false, broadcast: true, back: true,
+      role: "update", label: "Weights", shape: "B × n", to: "b", from: "b", id: "loop",
+    }, link("b", "a", "B × n")],
     blocks: [{
-      z: 1, place: { lane: 2, rank: 3 }, params: { stride: 1, masked: false, kernel: "3 × 3" },
-      paths: [], frozen: false, weights: "shared", formula: "y = Wx", flow: "left", collapsed: true, parallel: false, repeat: 2,
+      z: 1, place: { future: true, lane: 2, rank: 3 }, params: { stride: 1, masked: false, kernel: "3 × 3" },
+      note: "Projection", paths: ["train", "infer"], frozen: false, weights: "shared", formula: "y = Wx", flow: "left",
+      collapsed: true, parallel: false, repeat: 2, parent: "group",
       name: "Layer", kind: { future: true, custom: "Rotate" }, id: "b", a: 2,
-    }],
-    a: 1, flow: "up", version: 1, name: "Demo", id: "demo", groophNet: 0,
+    }, block("a"), block("group", "block")],
+    paths: [{ future: true, description: "Fit", name: "Train", id: "train" }, { id: "infer", name: "Infer" }],
+    symbols: [{ future: true, meaning: "Length", value: "8", name: "n" }, { name: "B" }],
+    sources: [{ future: true, figure: "1", url: "paper.pdf", year: 2017, authors: "Z", title: "Z" }, { title: "A" }],
+    a: 1, flow: "up", description: "A net", version: 1, name: "Demo", id: "demo", groophNet: 0,
   };
   const net = parseNet(value).net!;
   const text = canonicalizeNet(net);
   assert.ok(text.endsWith("}\n") && !text.includes("\r"));
   const json = JSON.parse(text);
   assert.deepEqual(json, value);
-  assert.deepEqual(Object.keys(json), ["groophNet", "id", "name", "version", "flow", "blocks", "links", "a", "z"]);
+  assert.deepEqual(Object.keys(json), ["groophNet", "id", "name", "version", "description", "sources", "flow", "symbols", "paths", "blocks", "links", "a", "z"]);
+  assert.deepEqual(Object.keys(json.sources[0]), ["title", "authors", "year", "url", "figure", "future"]);
+  assert.deepEqual(Object.keys(json.symbols[0]), ["name", "value", "meaning", "future"]);
+  assert.deepEqual(Object.keys(json.paths[0]), ["id", "name", "description", "future"]);
   assert.deepEqual(Object.keys(json.blocks[0]), [
-    "id", "kind", "name", "repeat", "parallel", "collapsed", "flow", "params", "formula", "weights", "frozen", "paths", "place", "a", "z",
+    "id", "kind", "name", "parent", "repeat", "parallel", "collapsed", "flow", "params", "formula", "weights", "frozen", "paths", "note", "place", "a", "z",
   ]);
   assert.deepEqual(Object.keys(json.blocks[0].kind), ["custom", "future"]);
-  assert.deepEqual(Object.keys(json.blocks[0].params), ["kernel", "masked", "stride"]);
-  assert.deepEqual(Object.keys(json.blocks[0].place), ["rank", "lane"]);
-  assert.deepEqual(Object.keys(json.links[0]), ["id", "from", "to", "back", "broadcast", "stopGradient", "paths"]);
+  assert.deepEqual(Object.keys(json.blocks[0].params!), ["kernel", "masked", "stride"]);
+  assert.deepEqual(Object.keys(json.blocks[0].place!), ["rank", "lane", "future"]);
+  assert.deepEqual(Object.keys(json.links[0]), ["id", "from", "to", "shape", "label", "role", "back", "broadcast", "stopGradient", "paths", "note", "future"]);
   assert.deepEqual(Object.keys(json.z), ["a", "z"]);
   assert.equal(canonicalizeNet(parseNetText(text).net!), text);
+  assert.deepEqual(Object.keys(json.z.a[0]), ["b", "y"]);
   const issues = validateNet(net);
-  assert.equal(issues.length, 5);
+  assert.equal(issues.length, 10);
   assert.ok(issues.every((i) => i.code === "W_UNKNOWN_KEY"));
   assert.deepEqual(issues.find((i) => i.message.includes("/kind/future"))!.at, ["b"]);
+});
+
+test("net files and share text keep index keys after known fields and sort them alphabetically", () => {
+  const params = { 2: 2, 10: 10, ["__proto__"]: true, "-x": 1 };
+  const net = { ...empty, 0: { ...params }, blocks: [{ 0: "extra", ...block("b"), params }] };
+  const text = canonicalizeNet(net);
+  const compact = '{"groophNet":0,"id":"demo","name":"Demo","version":1,"blocks":[{"id":"b","kind":"linear",'
+    + '"params":{"-x":1,"10":10,"2":2,"__proto__":true},"0":"extra"}],"links":[],"0":{"-x":1,"10":10,"2":2,"__proto__":true}}';
+  assert.equal(text.replace(/\s/g, ""), compact);
+  assert.deepEqual(JSON.parse(text), net);
+  assert.equal(canonicalizeNet(parseNetText(text).net!), text);
+  const envelope = buildShareEnvelope(net);
+  const expected = '{"v":1,"kind":"net","doc":' + compact + '}';
+  assert.equal(envelopeText(envelope), expected);
+  const payload = encodeSharePayload(envelope, deflateRawSync);
+  assert.equal(inflateRawSync(Buffer.from(payload, "base64url")).toString(), expected);
 });
 
 test("net fields use the same constraints in the runtime check and the published schema", () => {
@@ -180,6 +215,14 @@ test("net fields use the same constraints in the runtime check and the published
     assert.ok(check(doc) && parseNet(doc).net);
   }
   for (const change of [
+    { sources: [{ title: "A", year: 2017.5 }] },
+    ...[{ rank: 0.5 }, { lane: -1.25 }].map((place) => ({ blocks: [{ ...layer, place }] })),
+    ...["", "   "].flatMap((blank) => [
+      { name: blank }, { sources: [{ title: blank }] }, { symbols: [{ name: blank }] }, { paths: [{ id: "p", name: blank }] },
+      { links: [{ ...link("a", "b"), shape: blank }] },
+      ...[{ repeat: blank }, { weights: blank }, { kind: { custom: blank } }, { params: { [blank]: true } }]
+        .map((patch) => ({ blocks: [{ ...layer, ...patch }] })),
+    ]),
     { version: -1 }, { version: 1.1 }, { id: "Not an id" }, { flow: "sideways" },
     { sources: [{ year: 2017 }] }, { symbols: [{ name: "N", value: 4 }] }, { paths: [{ id: "train" }] },
     ...[0, 1, 2.5, -1].map((repeat) => ({ blocks: [{ ...layer, repeat }] })),
@@ -196,22 +239,44 @@ test("net fields use the same constraints in the runtime check and the published
 });
 
 test("array caps are inclusive and checked before any entries or schema fields", () => {
-  assert.deepEqual(NET_LIMITS, { blocks: 1_000, links: 4_000, paths: 50, symbols: 200 });
-  for (const [key, limit] of Object.entries(NET_LIMITS)) {
-    const item = { blocks: block("b"), links: link("a", "b"), paths: { id: "p", name: "Path" }, symbols: { name: "N" } };
-    const net = { ...empty, [key]: Array(limit).fill(item[key as keyof typeof item]) };
-    assert.ok(parseNet(net).net);
-    const over = { ...empty, [key]: Array(limit + 1).fill(null) };
-    assert.equal(overLimit(over, "net")?.path, `/${key}`);
-    const { issues } = parseNet(over);
-    assert.equal(issues.length, 1);
-    assert.equal(issues[0]!.code, "E_SCHEMA");
-    assert.ok(issues[0]!.message.startsWith(`/${key}:`));
+  const check = new Ajv2020({ strict: false }).compile(JSON.parse(netJsonSchema()));
+  assert.deepEqual(NET_LIMITS, { blocks: 1_000, links: 4_000, paths: 50, symbols: 200, sources: 200, pathEntries: 10_000 });
+  const items = { blocks: block("b"), links: link("a", "b"), paths: { id: "p", name: "Path" }, symbols: { name: "N" }, sources: { title: "A" } };
+  for (const [key, item] of Object.entries(items)) {
+    const limit = NET_LIMITS[key as keyof typeof NET_LIMITS];
+    const net = { ...empty, [key]: Array(limit).fill(item) };
+    assert.ok(check(net) && parseNet(net).net, key);
+    const tooMany = { ...empty, [key]: Array(limit + 1).fill(item) };
+    assert.equal(check(tooMany), false, key);
+    assert.equal(parseNet(tooMany).net, undefined);
+    const over = { ...empty, groophNet: 99, id: "BAD", version: -1, [key]: Array(limit + 1).fill(null) } as unknown as Net;
+    const refusal = overLimit(over, "net")!;
+    assert.equal(refusal.path, `/${key}`);
+    assert.deepEqual(parseNet(over).issues, [
+      { code: "E_SCHEMA", severity: "error", at: [], message: `/${key}: ${refusal.message}` },
+    ]);
     assert.throws(() => buildShareEnvelope(over), ShareError);
     const opened = parseShareEnvelope({ v: 1, kind: "net", doc: over });
     assert.ok(!opened.ok);
     assert.match(opened.message, /net too large/);
   }
+});
+
+test("the path entry cap counts blocks and links together before checking the fields", () => {
+  const count = NET_LIMITS.pathEntries;
+  const half = Array<string>(count / 2).fill("train");
+  const net = { ...empty, blocks: [{ ...block("a"), paths: half }], links: [{ ...link("a", "b"), paths: half }] };
+  assert.ok(parseNet(net).net);
+  const over = { ...net, version: -1, blocks: [...net.blocks, { paths: [null] }] };
+  const check = new Ajv2020({ strict: false }).compile(JSON.parse(netJsonSchema()));
+  for (const key of ["blocks", "links"] as const) {
+    const tooMany = { ...net, [key]: [{ ...net[key][0], paths: Array(count + 1).fill("train") }] };
+    assert.equal(check(tooMany), false);
+    assert.equal(parseNet(tooMany).net, undefined);
+  }
+  assert.match(overLimit(over, "net")?.message ?? "", /10,001 path entries/);
+  assert.deepEqual(parseNet(over).issues.map((i) => i.code), ["E_SCHEMA"]);
+  assert.match(parseNet(over).issues[0]!.message, /10,001 path entries/);
 });
 
 test("the document size warning counts the canonical text including the last newline", () => {
@@ -258,7 +323,7 @@ test("shape comparisons ignore case, whitespace, outer delimiters, and four dime
   for (const text of ["B × n × d_model", "[B x N X d_model]", "(b, n, d_model)", "B*n*D_MODEL", " \tB × n, d_model\n"]) {
     assert.equal(normalizeShape(text), "b×n×d_model", text);
   }
-  for (const text of ["64x56x56", "64X56 X 56", "64 x56x 56", "[64,56,56]"]) {
+  for (const text of ["64x56x56", "64X56 X 56", "64 x 56 x 56", "[64,56,56]"]) {
     assert.equal(normalizeShape(text), "64×56×56", text);
   }
 });
@@ -281,6 +346,27 @@ test("a dimension name keeps its x, even when the name contains digits", () => {
   }
   assert.deepEqual(shapeDimensions("(B, 512)"), shapeDimensions("B x 512"));
   assert.deepEqual(shapeDimensions("B x 64x56x56"), ["b", "64", "56", "56"]);
+});
+
+test("an x separator stands alone between spaces or between digits in a numeric token", () => {
+  assert.deepEqual(shapeDimensions("B x x x d"), ["b", "x", "d"]);
+  assert.deepEqual(shapeDimensions("64x x 56"), ["64x", "56"]);
+  assert.deepEqual(shapeDimensions("B x x0"), ["b", "x0"]);
+  assert.deepEqual(shapeDimensions("2x x B"), ["2x", "b"]);
+  assert.deepEqual(shapeDimensions("B x0"), ["bx0"]);
+  assert.deepEqual(shapeDimensions("64 x56x 56"), ["64x56x56"]);
+});
+
+test("only delimiters around the whole shape are removed, and a tuple can end in a comma", () => {
+  assert.deepEqual(shapeDimensions("(H - 1) × (W - 1)"), ["(h-1)", "(w-1)"]);
+  assert.deepEqual(shapeDimensions("[(H - 1), (W - 1)]"), ["(h-1)", "(w-1)"]);
+  assert.deepEqual(shapeDimensions("[a] × [b]"), ["[a]", "[b]"]);
+  assert.deepEqual(shapeDimensions("(64,)"), ["64"]);
+  assert.deepEqual(shapeDimensions("(B, 64, )"), ["b", "64"]);
+  const blocks = [block("a"), block("b"), block("sum", "add"), block("norm", "norm"), block("out")];
+  const links = [link("a", "sum", "(H - 1) × (W - 1)"), link("b", "sum", "1 × (W - 1)"),
+    link("sum", "norm", "B × x0"), link("norm", "out", "B x x0")];
+  assert.deepEqual(validateNet({ ...empty, blocks, links }), []);
 });
 
 test("addition and multiplication align dimensions from the right and broadcast unit dimensions and scalars", () => {
@@ -455,7 +541,7 @@ test("a single data input fixes the shape of each data and skip output", () => {
 
 test("only shape-changing activation functions are exempt, in any letter case", () => {
   const links = [{ ...link("a", "b", "B × 8"), role: "data" as const }, link("b", "c", "B × 4")];
-  for (const fn of ["GLU", "SwiGLU", "GeGLu", "maxout", "GELU"]) {
+  for (const fn of ["GLU", "SwiGLU", " SwiGLU ", "GeGLu", "maxout", "GELU"]) {
     for (const kind of ["activation", "norm"] as const) {
       const blocks = [block("a"), { ...block("b", kind), params: { fn } }, block("c")];
       const exempt = kind === "activation" && fn !== "GELU";
@@ -533,4 +619,101 @@ test("issues follow rule order, then document order, and repeats match symbol na
     ["W_ISOLATED_BLOCK", "first"], ["W_ISOLATED_BLOCK", "last"],
     ["W_REPEAT_UNDEFINED", "first"], ["W_PATH_EMPTY", "train"], ["W_UNKNOWN_KEY"],
   ]);
+});
+
+test("cycles across container boundaries use the siblings ranked together, in either direction", () => {
+  for (const [exit, entry] of [["logits", "model"], ["model", "logits"]] as const) {
+    const blocks = [
+      block("model", "model"), { ...block("logits"), parent: "model" }, block("loss", "loss"), block("opt", "optimizer"),
+    ];
+    for (const back of [true, false]) {
+      const links: Link[] = [
+        link(exit, "loss"), { ...link("loss", "opt"), role: "gradient" }, { ...link("opt", entry), role: "update", back },
+      ];
+      for (const parent of [undefined, "pipeline"]) {
+        const net = { ...empty, blocks: parent ? [block(parent), ...blocks.map((b) => ({ ...b, parent: b.parent ?? parent }))] : blocks, links };
+        assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), back ? [] : [["W_CYCLE_NOT_MARKED", "model", "loss", "opt"]]);
+        const { boxes, frames } = layoutNet(net);
+        const ranks = new Map([...boxes, ...frames].map((b) => [b.id, b.rank]));
+        assert.deepEqual(["model", "loss", "opt"].map((id) => ranks.get(id)), [0, 1, 2]);
+      }
+    }
+  }
+});
+
+test("a parallel repeat supplies copies only to a join outside it, and an empty join still warns", () => {
+  const blocks = [
+    block("mha", "attention"), { ...block("head", "block"), parent: "mha", parallel: true, repeat: "h" },
+    { ...block("sdpa", "attention"), parent: "head" }, { ...block("concat", "concat"), parent: "mha" },
+  ];
+  const net = { ...empty, symbols: [{ name: "h" }], blocks, links: [link("sdpa", "concat")] };
+  assert.deepEqual(validateNet(net), []);
+  blocks[3]!.parent = "head";
+  assert.deepEqual(validateNet(net).map((i) => i.code), ["W_JOIN_ONE_INPUT"]);
+  assert.deepEqual(validateNet({ ...net, links: [] }).filter((i) => i.code === "W_JOIN_ONE_INPUT").map((i) => i.at), [["concat"]]);
+});
+
+const routes = [{ id: "train", name: "Training" }, { id: "infer", name: "Inference" }];
+
+test("joins count and compare inputs per path, reporting each shortfall or conflict once", () => {
+  const blocks = [block("a"), block("b"), block("c"), block("d"), block("sum", "add")];
+  const links = ["a", "b", "c", "d"].map((id, i) => ({
+    ...link(id, "sum", i < 2 ? "B × n" : "B × t"), paths: [i < 2 ? "train" : "infer"],
+  }));
+  const net = { ...empty, paths: routes, blocks, links };
+  const warnings = () => validateNet(net).map((i) => [i.code, ...i.at]);
+  assert.deepEqual(warnings(), []);
+  links[1]!.shape = "B × k";
+  links[3]!.shape = "B × s";
+  assert.deepEqual(warnings(), [
+    ["W_ADD_SHAPES_DIFFER", "sum", "a-sum", "b-sum"], ["W_ADD_SHAPES_DIFFER", "sum", "c-sum", "d-sum"],
+  ]);
+  links.forEach((l) => l.paths = ["train", "infer"]);
+  assert.deepEqual(warnings(), [["W_ADD_SHAPES_DIFFER", "sum", "a-sum", "b-sum"]]);
+  links.splice(1, 2);
+  blocks.splice(1, 2);
+  links[0]!.paths = ["train"];
+  links[1]!.paths = ["infer"];
+  assert.deepEqual(warnings(), [["W_JOIN_ONE_INPUT", "sum"]]);
+  links[1]!.shape = "B × n";
+  links[1]!.paths = ["train"];
+  blocks[0]!.paths = ["train", "infer"];
+  assert.deepEqual(warnings(), [["W_JOIN_ONE_INPUT", "sum"]]);
+  blocks[2]!.paths = ["train"];
+  assert.deepEqual(warnings(), []);
+});
+
+test("gradients and updates neither supply a join input nor constrain its shape", () => {
+  for (const role of ["gradient", "update"] as const) {
+    const blocks = [block("a"), block("b"), block("join", "multiply")];
+    const links = [link("a", "join", "B × 4"), { ...link("b", "join", "B × 8"), role }];
+    assert.deepEqual(validateNet({ ...empty, blocks, links }).map((i) => [i.code, ...i.at]), [["W_JOIN_ONE_INPUT", "join"]]);
+  }
+});
+
+test("shape-preserving blocks pair inputs and outputs on the same path only", () => {
+  const blocks = [block("a"), block("b"), block("n", "norm"), block("out")];
+  const links: Link[] = [
+    { ...link("a", "n", "B × t"), paths: ["train"] }, { ...link("b", "n", "B × n"), paths: ["infer"] },
+    { ...link("n", "out", "B × t"), paths: ["train"] },
+    { ...link("n", "out", "B × n"), id: "skip", paths: ["infer"], role: "skip" },
+  ];
+  const net = { ...empty, paths: routes, blocks, links };
+  assert.deepEqual(validateNet(net), []);
+  links[3]!.shape = "B × k";
+  assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), [["W_KEEPS_SHAPE_CHANGED", "n", "b-n", "skip"]]);
+  links.splice(0, 1);
+  blocks.splice(0, 1);
+  links[0]!.paths = links[2]!.paths = ["train", "infer"];
+  links[1]!.shape = "B × n";
+  assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), [["W_KEEPS_SHAPE_CHANGED", "n", "b-n", "skip"]]);
+});
+
+test("an unrestricted child needs every parent path, and a self-link reports a missing path once", () => {
+  const blocks = [{ ...block("group"), paths: ["train"] }, { ...block("a"), parent: "group" }];
+  const links = [{ ...link("a", "a"), paths: ["train", "infer"], back: true }];
+  const net = { ...empty, paths: routes, blocks, links };
+  assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), [["W_PATH_MISMATCH", "a", "group", "infer"]]);
+  blocks[1]!.paths = ["train"];
+  assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), [["W_PATH_MISMATCH", "a-a", "a", "infer"]]);
 });

@@ -13,12 +13,10 @@ import {
   formatIssue,
   isCandidateFile,
   isMapLike,
-  isNetLike,
   isProposalSetLike,
   isRunBundleLike,
   parseGraph,
   parseMap,
-  parseNet,
   parseProposalSet,
   parseRunBundle,
   type Candidate,
@@ -31,6 +29,7 @@ import {
   type ProposalSet,
   type RunBundle,
 } from "@grooph/core";
+import { isNetLike, parseNet } from "@grooph/core/net";
 
 import { readText } from "./io.js";
 

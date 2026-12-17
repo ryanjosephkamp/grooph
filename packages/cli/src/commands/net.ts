@@ -1,4 +1,4 @@
-import { isNetLike, parseNet, type Net, type NetParseResult } from "@grooph/core";
+import { isNetLike, parseNet, type Net, type NetParseResult } from "@grooph/core/net";
 import { plural, type Output } from "../print.js";
 
 /** Leave invalid JSON to the command's usual reader. A net with a bad version still gets net diagnostics. */

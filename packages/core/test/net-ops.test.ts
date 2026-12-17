@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { applyNetOps, newBlockId, newLinkId, validateNet, type Net, type NetOp } from "../src/base.js";
+import { applyNetOps, newBlockId, newLinkId, validateNet, type Net, type NetOp } from "../src/index.js";
 
 const start: Net = {
   groophNet: 0, id: "demo", name: "Demo", version: 1,
@@ -70,11 +70,13 @@ test("patches set and clear repeat, flow, training, and formula fields", () => {
 
 test("invalid counts and links across a block's own boundary roll back earlier edits", () => {
   for (const [patch, code] of [[{ repeat: 1 }, "E_SCHEMA"], [{ parent: "x" }, "E_LINK_TO_OWN_INSIDE"]] as const) {
+    const saved = structuredClone(start);
     const result = applyNetOps(start, [
       { op: "setNet", patch: { flow: "left" } },
       { op: "setBlock", id: "y", patch },
     ]);
     assert.equal(result.net, start);
+    assert.deepEqual(start, saved);
     assert.deepEqual(result.issues.map((i) => i.code), [code]);
   }
 });
@@ -182,11 +184,15 @@ test("new ids must be free across the entire net, including earlier additions in
 });
 
 test("a failed final check rolls back the batch, and warnings keep the edited net", () => {
+  const beforeCycle = structuredClone(start);
   const cycle = applyNetOps(start, [{ op: "nest", id: "x", parent: "y" }, { op: "nest", id: "y", parent: "x" }]);
   assert.equal(cycle.net, start);
+  assert.deepEqual(start, beforeCycle);
   assert.equal(cycle.issues[0]!.code, "E_NEST_CYCLE");
+  const beforeInvalid = structuredClone(start);
   const invalid = applyNetOps(start, [{ op: "setBlock", id: "x", patch: { kind: undefined } }]);
   assert.equal(invalid.net, start);
+  assert.deepEqual(start, beforeInvalid);
   assert.equal(invalid.issues[0]!.code, "E_SCHEMA");
   const result = applyNetOps(start, [{ op: "connect", link: { id: "return", from: "y", to: "x" } }]);
   assert.equal(result.net.links.length, 2);
@@ -201,4 +207,132 @@ test("id helpers use readable slugs and the first free suffix across all object 
   assert.equal(newBlockId(net, { custom: "Café layer" }), "cafe-layer");
   assert.equal(newBlockId(net, { custom: "×" }), "block");
   assert.equal(newLinkId(net, "x", "y"), "x-to-y-3");
+});
+
+test("every operation checks its arguments before reading them or editing a list", () => {
+  const bad: unknown[] = [
+    null, 1, [], {}, { op: "other" }, { op: "addBlock" }, { op: "connect" }, { op: "addPath" },
+    { op: "setSymbol" }, { op: "setNet" }, { op: "removeSymbol" }, { op: "removeSymbol", name: " " },
+    { op: "setBlock", id: "x" }, { op: "setLink", id: "x-to-y" }, { op: "nest", id: "x" },
+    { op: "unnest" }, { op: "removeBlock" }, { op: "removeLink", id: 42 }, { op: "removePath", id: [] },
+    { op: "setBlock", id: "x", patch: null }, { op: "setLink", id: "x-to-y", patch: [] },
+    { op: "setNet", patch: new Date(0) }, { op: "setBlock", id: "x", patch: { extra: () => 0 } },
+    { op: "setLink", id: "missing", patch: { id: "changed" } },
+    { op: "setNet", patch: "name" }, { op: "setSymbol", symbol: [] }, { op: "setSymbol", symbol: { name: 4 } },
+    { op: "addBlock", block: { id: "b", kind: "linear", paths: "train" } },
+    { op: "addBlock", block: { id: "b", kind: "input", parent: 4 } },
+    { op: "connect", link: { id: "l", from: "x", to: false } },
+    { op: "connect", link: { id: "l", from: "x", to: "y", paths: [null] } },
+    { op: "addPath", path: { id: "p" } },
+    { op: "setLink", id: "x-to-y", patch: { paths: 1 } },
+    { op: "setBlock", id: "x", patch: { paths: ["train", false] } },
+    { op: "setBlock", id: "x", patch: { id: "x" } }, { op: "setLink", id: "x-to-y", patch: { id: null } },
+    ...["id", "blocks", "links", "symbols", "paths", "version", "groophNet", "unknown"].map((key) => ({ op: "setNet", patch: { [key]: null } })),
+  ];
+  const saved = structuredClone(start);
+  for (const op of bad) {
+    const result = applyNetOps(start, [{ op: "setNet", patch: { name: "Changed" } }, op as NetOp, { op: "removePath", id: "p" }]);
+    assert.equal(result.net, start);
+    assert.deepEqual(start, saved);
+    assert.deepEqual(result.issues.map((i) => i.code), ["E_SCHEMA"], JSON.stringify(op));
+    assert.match(result.issues[0]!.message, /ops\[1\]/);
+  }
+  for (const ops of [undefined, null, {}, "ops"]) {
+    assert.equal(applyNetOps(start, ops as NetOp[]).issues[0]?.code, "E_SCHEMA");
+  }
+});
+
+test("JSON patches remove optional fields with null and still require names, kinds, and endpoints", () => {
+  const source: Net = {
+    ...start, description: "Example", flow: "right", sources: [{ title: "Paper" }],
+    blocks: [{ ...start.blocks[0]!, params: { width: 4 }, paths: [], note: "Input", place: { lane: 1 }, repeat: 2 }, start.blocks[1]!],
+    links: [{ ...start.links[0]!, label: "Input", role: "data", shape: "B × 4", paths: [] }],
+  };
+  const ops: NetOp[] = [
+    { op: "setNet", patch: { description: null, flow: null, sources: null } },
+    { op: "setBlock", id: "x", patch: { params: null, paths: null, note: null, place: null, repeat: null, parent: null } },
+    { op: "setLink", id: "x-to-y", patch: { shape: null, label: null, role: null, paths: null } },
+  ];
+  assert.deepEqual(applyNetOps(source, JSON.parse(JSON.stringify(ops))), { net: start, issues: [] });
+  for (const op of [
+    { op: "setNet", patch: { name: null } }, { op: "setBlock", id: "x", patch: { kind: null } },
+    { op: "setLink", id: "x-to-y", patch: { from: null } },
+  ]) {
+    const result = applyNetOps(source, JSON.parse(JSON.stringify([op])));
+    assert.equal(result.net, source);
+    assert.deepEqual(result.issues.map((i) => i.code), ["E_SCHEMA"]);
+  }
+});
+
+test("the edited net owns its nested objects, including unchanged fields and incoming payloads", () => {
+  const source: Net = {
+    ...start, sources: [{ title: "Paper" }], paths: [{ id: "p", name: "Path" }], symbols: [{ name: "N" }],
+    blocks: [{ id: "x", kind: { custom: "Layer" }, params: { width: 4 }, paths: ["p"], place: { lane: 1 } }, start.blocks[1]!],
+    links: [{ ...start.links[0]!, paths: ["p"] }],
+  };
+  const ops: NetOp[] = [
+    { op: "setBlock", id: "y", patch: { params: { width: 8 }, place: { lane: 2 } } },
+    { op: "addPath", path: { id: "q", name: "Query" } }, { op: "setSymbol", symbol: { name: "M" } },
+    { op: "addBlock", block: { id: "z", kind: { custom: "End" }, paths: ["q"] } },
+    { op: "connect", link: { id: "extra", from: "y", to: "z", paths: ["q"] } },
+  ];
+  const saved = structuredClone({ source, ops });
+  const { net, issues } = applyNetOps(source, ops);
+  assert.deepEqual(issues, []);
+  for (const block of net.blocks) {
+    if (typeof block.kind === "object") block.kind.custom = "Changed";
+    if (block.params) block.params.width = 1;
+    if (block.place) block.place.lane = 0;
+    block.paths?.push("other");
+  }
+  for (const link of net.links) link.paths!.push("other");
+  for (const item of [...net.paths!, ...net.symbols!]) item.name = "Changed";
+  net.sources![0]!.title = "Changed";
+  assert.deepEqual({ source, ops }, saved);
+  const sources = [{ title: "New" }], paths = ["p"];
+  const result = applyNetOps(source, [{ op: "setNet", patch: { sources } }, { op: "setLink", id: "x-to-y", patch: { paths } }]);
+  sources[0]!.title = "Changed";
+  paths.pop();
+  assert.equal(result.net.sources![0]!.title, "New");
+  assert.deepEqual(result.net.links[0]!.paths, ["p"]);
+});
+
+test("self-parenting is a nesting cycle on add, patch, and nest", () => {
+  const ops: NetOp[] = [
+    { op: "addBlock", block: { id: "b", kind: "block", parent: "b" } },
+    { op: "setBlock", id: "x", patch: { parent: "x" } }, { op: "nest", id: "x", parent: "x" },
+  ];
+  for (const op of ops) {
+    const result = applyNetOps(start, [op]);
+    assert.equal(result.net, start);
+    assert.equal(result.issues[0]!.code, "E_NEST_CYCLE");
+  }
+});
+
+test("removal frees a cyclic subtree, its links, and a path for reuse in the same batch", () => {
+  const source: Net = {
+    ...start, paths: [{ id: "p", name: "Training" }], symbols: [{ name: "N" }],
+    blocks: [...start.blocks, { id: "a", kind: "block", parent: "b" }, { id: "b", kind: "block", parent: "a" }],
+    links: [...start.links, { id: "extra", from: "x", to: "b" }],
+  };
+  const result = applyNetOps(source, [
+    { op: "removeBlock", id: "a" }, { op: "removePath", id: "p" }, { op: "removeSymbol", name: "N" },
+    { op: "addBlock", block: { id: "b", kind: "block" } }, { op: "addBlock", block: { id: "p", kind: "linear" } },
+    { op: "connect", link: { id: "extra", from: "b", to: "p" } },
+  ]);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.net.blocks.map((b) => b.id), ["x", "y", "b", "p"]);
+  assert.ok(!Object.hasOwn(result.net, "paths") && !Object.hasOwn(result.net, "symbols"));
+});
+
+test("removing a duplicate link or path keeps an id reserved by another owner", () => {
+  for (const op of ["removeLink", "removePath"] as const) {
+    const net = op === "removeLink" ? { ...start, id: "x-to-y" } : { ...start, paths: [{ id: "demo", name: "Path" }] };
+    const result = applyNetOps(net, [
+      { op, id: net.id }, { op: "addBlock", block: { id: net.id, kind: "input" } }, { op: "removeBlock", id: net.id },
+    ]);
+    assert.equal(result.net, net);
+    assert.deepEqual(result.issues.map((i) => i.code), ["E_DUPLICATE_ID"]);
+    assert.match(result.issues[0]!.message, /ops\[1\]/);
+  }
 });

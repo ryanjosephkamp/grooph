@@ -10,7 +10,7 @@ This document adds a third kind, the **net**: a model or a pipeline drawn as blo
 
 | Part | Today | For a net |
 |---|---|---|
-| Schema | A small DSL (`packages/core/src/schema/dsl.ts`) gives each document a runtime check, a published JSON Schema, and a canonical key order. | `schema/net.ts` declares the net once with the same DSL; `schema/grooph-net-0.schema.json` is generated from it. |
+| Schema | A small DSL (`packages/core/src/schema/dsl.ts`) gives each document a runtime check, a published JSON Schema, and a canonical key order. | `net/schema.ts` declares the net once with the same DSL; `schema/grooph-net-0.schema.json` is generated from it. |
 | Parsing and checks | `parse.ts` and `validate.ts` for graphs; `map.ts` for maps, with its own codes, one fixture per code, and the same `{ code, severity, message, at }` issue shape. | `net/validate.ts`, with its own codes and a passing and a failing fixture for each under `fixtures/nets/`. |
 | Canonical form | Two-space JSON, keys in type order, deterministic and idempotent. | The same, from the net schema. |
 | Edits | Typed operations (`addNode`, `connect`, and the rest) shared by the canvas, `grooph apply`, and the MCP server. | `net/ops.ts`: typed net operations, used by the app's editor and by `grooph apply`. |

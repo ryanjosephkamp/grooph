@@ -36,6 +36,14 @@ const follow = (file: string, into: Set<string> = new Set()): Set<string> => {
   return into;
 };
 
+test("the web app can open shares without importing the net parser, validator, or schema", () => {
+  const reached = follow(join(src, "base.ts"));
+  assert.ok(reached.has(join(src, "validate.ts")));
+  for (const file of ["validate.ts", "schema.ts", "canonical.ts"]) {
+    assert.ok(!reached.has(join(src, "net", file)), file);
+  }
+});
+
 test("the maker imports nothing but types, and the app's way in does not lead to it", () => {
   assert.deepEqual(runtimeImports(join(src, "offline.ts")), [], "offline.ts imports something that is not a type");
   const reached = follow(join(src, "base.ts"));

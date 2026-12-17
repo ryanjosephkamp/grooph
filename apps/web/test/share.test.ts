@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 
 // The CLI's codec, imported from its source: the two shells are tested against each other, not against a stand-in.
 import { deflateRaw as cliDeflate, inflateRaw as cliInflate } from "../../../packages/cli/src/share-io.js";
-import { deflateRaw as webDeflate, inflateRaw as webInflate, openRouteFor } from "../src/doc/share.js";
+import { deflateRaw as webDeflate, inflateRaw as webInflate, openPayload, openRouteFor } from "../src/doc/share.js";
 import { repoRoot, reviewLoop } from "./helpers.js";
 
 const csvDir = join(repoRoot, "fixtures/proposals/valid/csv-export");
@@ -51,6 +51,13 @@ describe("share links: the CLI and the app read each other's links", () => {
     const payload = sharePayloadFrom(openRouteFor(csvSet()))!;
     const opened = decodeSharePayload(payload, cliInflate);
     expect(opened.ok && opened.envelope.kind).toBe("proposals");
+  });
+
+  it("the viewer refuses net links before reading their documents", () => {
+    const payload = toBase64Url(cliDeflate(new TextEncoder().encode(JSON.stringify({ v: 1, kind: "net", doc: {} }))));
+    const result = openPayload(payload);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toMatch(/cannot display nets/);
   });
 
   it("a damaged link fails the same way on both sides, with a message a person can act on", () => {

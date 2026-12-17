@@ -28,7 +28,7 @@ type NetSymbol = { name: string; value?: string; meaning?: string };
 type NetPath = { id: Id; name: string; description?: string };
 ```
 
-`groophNet` identifies the document and gives the schema version. The net's own `version` is a nonnegative integer. `flow` gives the direction data moves in the picture. It defaults to `down`.
+`groophNet` identifies the document and gives the schema version. The net's own `version` is a nonnegative integer. A source's `year` must be an integer. `flow` gives the direction data moves in the picture. It defaults to `down`.
 
 ### Blocks
 
@@ -54,7 +54,7 @@ type Block = {
 
 A block can hold other blocks. Set the inner block's `parent` to the outer block's id. For example, an attention block can hold several heads, a concatenation, and an output projection. Set `collapsed` to `true` to show the outer block as one box. Its contents and their links stay in the document.
 
-A block's `flow` sets the direction of its contents. By default, it inherits its parent's direction or the net's direction at the top level. For example, each level of a U-Net can run to the right while the net runs down. Use `place.rank` and `place.lane` to pin the block to a rank, a lane, or both among its siblings.
+A block's `flow` sets the direction of its contents. By default, it inherits its parent's direction or the net's direction at the top level. For example, each level of a U-Net can run to the right while the net runs down. Use `place.rank` and `place.lane` to pin the block to a rank, a lane, or both among its siblings. Both pins must be integers.
 
 Use `params` for settings such as `{ "heads": 8, "masked": true }`. Each value is a string, a number, or a boolean. A `formula` gives an equation as plain text, such as `z = μ + exp(½ log σ²) ⊙ ε`. A `note` gives a reader one line of explanation.
 
@@ -161,9 +161,15 @@ Each issue has `{ code, severity, message, at }`. The `at` list names the ids in
 | `W_UNKNOWN_KEY` | The schema does not recognize a key. The document keeps it. |
 | `W_DOC_TOO_LARGE` | The canonical form exceeds 48,000 characters. Use `repeat` for identical layers or split the net. |
 
-Before checking the fields, grooph refuses more than 1,000 blocks, 4,000 links, 50 paths, or 200 symbols.
+Net, path, and symbol names and source titles must contain a nonspace character. The same rule applies to custom kinds, repeat symbols, weight names, parameter names, and link shapes.
 
-The shape checks compare the text you give. They ignore case, whitespace, and surrounding parentheses or brackets. They read `×`, `*`, and `,` as the same separator. An `x` between dimensions counts when it has spaces or digits on both sides. So `64x56x56` and `(64, 56, 56)` agree, and the letters in `max` and `x_t` stay put. The checks never infer a missing shape.
+Before checking the fields, grooph refuses more than 1,000 blocks, 4,000 links, 50 paths, 200 symbols, or 200 sources. The `paths` lists on blocks and links can hold up to 10,000 entries in all.
+
+Cycle checks use the same nesting levels as the layout. For example, if a layer inside a model feeds a loss and an optimizer updates the model, the cycle runs through the model, the loss, and the optimizer.
+
+Joins and shape checks consider each path the block is on separately. Gradients and updates do not count as join inputs. A link leaving a parallel repeat supplies one input per copy, even when it starts inside the repeat.
+
+The shape checks compare the text you give. They split dimensions on `×`, `*`, `,`, and an `x` standing alone between spaces or digits. So `64x56x56` and `(64, 56, 56)` agree, and names such as `x0`, `2x`, and `max_len` stay intact. The checks ignore case, remaining whitespace, parentheses or brackets around the whole shape, and a trailing comma. They never infer a missing shape.
 
 For `add` and `multiply`, line up dimensions from the right. Fill in missing dimensions on the left with `1`. Each pair must be equal or include a `1`. For example, `B × h × n × n` and `n × n` broadcast together. A single dimension such as `x_t` broadcasts with any shape. A block that keeps its input shape needs an exact match after the text cleanup, even when the two shapes could broadcast.
 
@@ -175,7 +181,7 @@ As in a [graph](graph-ir.md#7-canonical-form), the file uses two spaces per inde
 
 `applyNetOps(net, ops)` returns `{ net, issues }`. Operations run in order, so a link can use a block added earlier in the same list. A missing id or a duplicate id stops the list. If an operation fails or the final checks find an error, the original net comes back unchanged. Warnings accompany the edited net.
 
-Each operation has an `op` field and the arguments below. A patch replaces the fields it names. In TypeScript, setting a field to `undefined` removes it. An id stays fixed.
+Each operation has an `op` field and the arguments below. A patch replaces the fields it names. Set a field to `null` to remove it. In TypeScript, `undefined` works too. Removing a required field fails the schema check. An id stays fixed.
 
 | Operation | Arguments | Change |
 |---|---|---|

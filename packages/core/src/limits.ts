@@ -12,7 +12,8 @@
  */
 export const GRAPH_LIMITS = { nodes: 500, edges: 2_000, loops: 200, groups: 200, loopMembers: 2_000, groupMembers: 2_000, loopStops: 2_000 } as const;
 export const MAP_LIMITS = { sessions: 200, handoffs: 1_000, lanes: 100, people: 100 } as const;
-export const NET_LIMITS = { blocks: 1_000, links: 4_000, paths: 50, symbols: 200 } as const;
+const netLists = { blocks: 1_000, links: 4_000, paths: 50, symbols: 200, sources: 200 } as const;
+export const NET_LIMITS = { ...netLists, pathEntries: 10_000 } as const;
 
 const count = (n: number): string => n.toLocaleString("en");
 
@@ -37,10 +38,16 @@ export function overLimit(json: unknown, kind: "graph" | "map" | "net"): { path:
           ["/groups", "members of groups in all", inAll("groups", "members"), GRAPH_LIMITS.groupMembers],
           ["/loops", "stops of loops in all", inAll("loops", "stops"), GRAPH_LIMITS.loopStops],
         ]
-      : Object.entries(kind === "map" ? MAP_LIMITS : NET_LIMITS).map(([key, limit]) => [`/${key}`, key, lengthOf(doc[key]), limit]);
+      : Object.entries(kind === "map" ? MAP_LIMITS : netLists).map(([key, limit]) => [`/${key}`, key, lengthOf(doc[key]), limit]);
   for (const [path, what, found, limit] of counts) {
     if (found <= limit) continue;
     return { path, message: `${count(found)} ${what}, more than the ${count(limit)} grooph draws in a ${kind}` };
+  }
+  if (kind === "net") {
+    const entries = inAll("blocks", "paths") + inAll("links", "paths");
+    if (entries > NET_LIMITS.pathEntries) {
+      return { path: "/paths", message: `${count(entries)} path entries in all, more than the ${count(NET_LIMITS.pathEntries)} grooph draws in a net` };
+    }
   }
   return undefined;
 }

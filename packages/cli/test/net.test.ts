@@ -46,8 +46,13 @@ test("canonicalize and apply recognize a net in a plain JSON file and write only
   assert.equal(read(file), edited);
   const rejected = await cli(["apply", file, "--ops", "-", "--write"], 1, '[{"op":"removeBlock","id":"missing"}]');
   assert.match(rejected.err, /E_DANGLING_REF/);
-  await cli(["apply", file, "--ops", "-", "--write"], 1, "[null]");
-  assert.equal(read(file), edited);
+  for (const input of ["[null]", '[{"op":"setBlock","id":"classifier"}]']) {
+    const result = await cli(["apply", file, "--ops", "-", "--write"], 1, input);
+    assert.match(result.err, /E_SCHEMA/);
+    assert.equal(read(file), edited);
+  }
+  await cli(["apply", file, "--ops", "-", "--write"], 0, '[{"op":"setNet","patch":{"flow":null}}]');
+  assert.ok(!Object.hasOwn(JSON.parse(read(file)), "flow"));
 });
 
 test("outline and mermaid print the full net", async () => {

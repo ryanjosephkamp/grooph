@@ -6,6 +6,7 @@ import type { SchemaIssue, UnknownKey } from "../schema/dsl.js";
 import { closest } from "../suggest.js";
 import type { Id } from "../types.js";
 import { canonicalizeNet } from "./canonical.js";
+import { siblingDepth } from "./nesting.js";
 import { netSchema } from "./schema.js";
 import { incompatibleInputs, normalizeShape } from "./shapes.js";
 import { PARAM_VALUES, type Block, type Link, type Net } from "./types.js";
@@ -116,23 +117,23 @@ function components(blocks: Map<Id, Block>, edges: { from: Id; to: Id }[]) {
   return { cycles, component };
 }
 
-/** A parent chain can itself be invalid. Stop on a repeated id and keep self-links separate. */
-function inside(blocks: Map<Id, Block>, id: Id, ancestor: Id): boolean {
-  let parent = blocks.get(id)?.parent;
-  if (parent === undefined) return false;
-  const seen = new Set<Id>([id]);
-  while (parent !== undefined && !seen.has(parent)) {
-    if (parent === ancestor) return true;
-    seen.add(parent);
-    parent = blocks.get(parent)?.parent;
+/** Retain the reachable parents for diagnostics even when a chain has no root. */
+function ancestry(blocks: Map<Id, Block>, block: Block): Block[] {
+  const chain: Block[] = [];
+  const seen = new Set<Id>();
+  let current: Block | undefined = block;
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    chain.push(current);
+    current = current.parent === undefined ? undefined : blocks.get(current.parent);
   }
-  return false;
+  return chain.reverse();
 }
 
 function keepsShape(block: Block): boolean {
   if (block.kind !== "activation") return block.kind === "norm" || block.kind === "dropout" || block.kind === "softmax";
   const fn = block.params?.fn;
-  return typeof fn !== "string" || !/^(glu|swiglu|geglu|maxout)$/i.test(fn);
+  return typeof fn !== "string" || !/^(glu|swiglu|geglu|maxout)$/i.test(fn.trim());
 }
 
 const name = (block: Block): string => `"${block.name?.trim() || block.id}"`;
@@ -181,7 +182,11 @@ export function validateNet(net: Net): NetIssue[] {
 
   const parents: { from: Id; to: Id }[] = [];
   const namedPaths = new Set<Id>();
+  const membership = new Map<Block | Link, Set<Id>>();
+  const onPath = (item: Block | Link, path: Id | undefined) =>
+    path === undefined || (membership.get(item)?.has(path) ?? true);
   function checkPaths(item: Block | Link, label: string): void {
+    if (item.paths) membership.set(item, new Set(item.paths));
     for (const path of item.paths ?? []) {
       namedPaths.add(path);
       if (!paths.has(path)) {
@@ -211,47 +216,77 @@ export function validateNet(net: Net): NetIssue[] {
   for (const ids of components(blocks, parents).cycles) {
     issues.push(issue("E_NEST_CYCLE", `The parent chain through ${names(ids)} forms a cycle. Remove or change one parent.`, ids));
   }
-  for (const { id, from, to } of net.links) {
-    if (!blocks.has(from) || !blocks.has(to) || from === to) continue;
-    if (inside(blocks, from, to) || inside(blocks, to, from)) {
+  const chains = new Map<Id, Block[]>();
+  for (const [id, block] of blocks) chains.set(id, ancestry(blocks, block));
+  const lifted: { from: Id; to: Id; link: Link }[] = [];
+  const parallelInputs = new Set<Link>();
+  for (const link of net.links) {
+    const { id, from, to } = link;
+    const a = chains.get(from), b = chains.get(to);
+    if (!a || !b) continue;
+    if (from === to) {
+      lifted.push({ from, to, link });
+      continue;
+    }
+    if (a.includes(b.at(-1)!) || b.includes(a.at(-1)!)) {
       issues.push(issue("E_LINK_TO_OWN_INSIDE",
         `Link "${id}" joins ${names([from, to])}, one inside the other. Connect the inner block to a block outside its container.`,
         [id, from, to],
       ));
+      continue;
     }
+    if (a[0]!.parent !== undefined || b[0]!.parent !== undefined) continue;
+    const depth = siblingDepth(a, b);
+    lifted.push({ from: a[depth]!.id, to: b[depth]!.id, link });
+    // A join inside the same repeat still receives only one input from each copy.
+    if (a.slice(depth).some((block) => block.parallel && block.repeat !== undefined)) parallelInputs.add(link);
   }
-  const forward = net.links.filter((link) => !link.back);
+
+  const forward = lifted.filter(({ link }) => !link.back);
   for (const ids of components(blocks, forward).cycles) {
     issues.push(issue("W_CYCLE_NOT_MARKED", `The links through ${names(ids)} form a cycle. Set "back" to true on the return link.`, ids));
   }
 
-  // A marked link closes a cycle exactly when its ends can reach one another in the full graph.
-  if (forward.length !== net.links.length) {
-    const { component } = components(blocks, net.links);
-    for (const { id, from, to, back } of net.links) {
-      if (!back || !blocks.has(from) || !blocks.has(to) || component.get(from) === component.get(to)) continue;
+  // A marked link closes a cycle exactly when its lifted ends can reach one another.
+  if (forward.length !== lifted.length) {
+    const { component } = components(blocks, lifted);
+    for (const { from, to, link } of lifted) {
+      if (!link.back || component.get(from) === component.get(to)) continue;
       issues.push(issue("W_BACK_NOT_CYCLE",
-        `Link "${id}" is marked "back", but no links lead from "${to}" to "${from}". Check the endpoints or remove "back".`,
-        [id, from, to],
+        `Link "${link.id}" is marked "back", but no links lead from "${to}" to "${from}". Check the endpoints or remove "back".`,
+        [link.id, link.from, link.to],
       ));
+    }
+  }
+
+  // With no named routes, check the whole net once. Otherwise compare only simultaneous inputs.
+  const routes = paths.size ? [...paths] : [undefined];
+  function* inputsByPath(block: Block, dataOnly = false) {
+    const links = incoming.get(block.id)!.filter(({ role }) =>
+      dataOnly ? (role ?? "data") === "data" : role !== "gradient" && role !== "update");
+    for (const path of routes) {
+      if (onPath(block, path)) yield { path, inputs: links.filter((link) => onPath(link, path)) };
     }
   }
 
   for (const block of net.blocks) {
     if (block.kind !== "add" && block.kind !== "concat" && block.kind !== "multiply") continue;
-    const inputs = incoming.get(block.id)!;
-    if (inputs.length >= 2) continue;
-    const source = inputs.length === 1 ? blocks.get(inputs[0]!.from) : undefined;
-    // The schema guarantees that every numeric repeat has at least two copies.
-    if (!source?.parallel || source.repeat === undefined) {
+    for (const { inputs } of inputsByPath(block)) {
+      if (inputs.length >= 2 || (inputs.length === 1 && parallelInputs.has(inputs[0]!))) continue;
       issues.push(issue("W_JOIN_ONE_INPUT", `Block ${name(block)} needs at least two inputs. Connect another input or change its kind.`, [block.id]));
+      break;
     }
   }
   for (const block of net.blocks) {
     if (block.kind !== "add" && block.kind !== "multiply") continue;
-    const mismatch = incompatibleInputs(incoming.get(block.id)!);
-    if (mismatch) {
+    const reported = new Set<string>();
+    for (const { inputs } of inputsByPath(block)) {
+      const mismatch = incompatibleInputs(inputs);
+      if (!mismatch) continue;
       const [first, other] = mismatch;
+      const pair = `${first.id}:${other.id}`;
+      if (reported.has(pair)) continue;
+      reported.add(pair);
       issues.push(issue("W_ADD_SHAPES_DIFFER",
         `Block ${name(block)} receives "${first.shape}" and "${other.shape}". These shapes cannot broadcast together.`,
         [block.id, first.id, other.id],
@@ -260,17 +295,22 @@ export function validateNet(net: Net): NetIssue[] {
   }
   for (const block of net.blocks) {
     if (!keepsShape(block)) continue;
-    const inputs = incoming.get(block.id)!.filter((link) => (link.role ?? "data") === "data");
-    const [input] = inputs;
-    if (inputs.length !== 1 || input?.shape === undefined) continue;
-    const shape = normalizeShape(input.shape);
-    for (const output of outgoing.get(block.id)!) {
-      if (output.role !== undefined && output.role !== "data" && output.role !== "skip") continue;
-      if (output.shape === undefined || shape === normalizeShape(output.shape)) continue;
-      issues.push(issue("W_KEEPS_SHAPE_CHANGED",
-        `Block ${name(block)} keeps its input shape. Check the input "${input.shape}" and output "${output.shape}".`,
-        [block.id, input.id, output.id],
-      ));
+    const reported = new Set<string>();
+    for (const { inputs, path } of inputsByPath(block, true)) {
+      const [input] = inputs;
+      if (inputs.length !== 1 || input?.shape === undefined) continue;
+      const shape = normalizeShape(input.shape);
+      for (const output of outgoing.get(block.id)!) {
+        if (!onPath(output, path) || (output.role !== undefined && output.role !== "data" && output.role !== "skip")) continue;
+        if (output.shape === undefined || shape === normalizeShape(output.shape)) continue;
+        const pair = `${input.id}:${output.id}`;
+        if (reported.has(pair)) continue;
+        reported.add(pair);
+        issues.push(issue("W_KEEPS_SHAPE_CHANGED",
+          `Block ${name(block)} keeps its input shape. Check the input "${input.shape}" and output "${output.shape}".`,
+          [block.id, input.id, output.id],
+        ));
+      }
     }
   }
 
@@ -293,9 +333,8 @@ export function validateNet(net: Net): NetIssue[] {
 
   // Omitted paths cover every declared path. An explicit empty list covers none.
   function checkMembership(item: Block | Link, label: string, other: Block | undefined): void {
-    const allowed = other?.paths;
-    if (!other || !allowed) return;
-    const missing = [...paths].filter((id) => (!item.paths || item.paths.includes(id)) && !allowed.includes(id));
+    if (!other?.paths) return;
+    const missing = [...paths].filter((id) => onPath(item, id) && !onPath(other, id));
     if (missing.length === 0) return;
     issues.push(issue("W_PATH_MISMATCH",
       `${label} is on ${list(missing.map((id) => `"${id}"`))}, but block ${name(other)} is not. Check their paths.`,

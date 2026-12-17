@@ -1,22 +1,29 @@
 import type { Link } from "./types.js";
 
-/** Split before removing spaces. An x between explicit separators can itself be a dimension. */
-export function shapeDimensions(shape: string): string[] {
-  let text = shape.trim().toLowerCase();
-  if ((text.startsWith("(") && text.endsWith(")")) || (text.startsWith("[") && text.endsWith("]"))) {
-    text = text.slice(1, -1);
+/** Only unwrap a pair that encloses the entire shape. Each dimension can have its own delimiters. */
+function wrapped(text: string): boolean {
+  if (text[0] !== "(" && text[0] !== "[") return false;
+  const stack: string[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "(" || c === "[") stack.push(c === "(" ? ")" : "]");
+    if (c === ")" || c === "]") {
+      if (stack.pop() !== c) return false;
+      if (!stack.length) return i === text.length - 1;
+    }
   }
-  return text.split(/[×*,]/).flatMap((part) => {
-    const words = part.trim().split(/\s+/);
-    return words.map((word, i) => {
-      // Leave names such as x_t, max_len, and conv2x2 intact.
-      if (!/^[\dx]+$/.test(word)) return word;
-      return word.replace(/x/g, (_, j: number) => {
-        const left = j === 0 ? i > 0 : /\d/.test(word[j - 1]!);
-        const right = j === word.length - 1 ? i < words.length - 1 : /\d/.test(word[j + 1]!);
-        return left && right ? "×" : "x";
-      });
-    }).join("").split("×");
+  return false;
+}
+
+export function shapeDimensions(shape: string): string[] {
+  let text = shape.trim().toLowerCase().replace(/\s+/g, " ");
+  if (wrapped(text)) text = text.slice(1, -1);
+  // Consume both spaces so the middle x in B x x x d stays a dimension.
+  const parts = text.replace(/,\s*$/, "").split(/[×*,]/).flatMap((part) => part.trim().split(" x "));
+  return parts.flatMap((part) => {
+    // A numeric token can contain several dimensions. Names such as conv2x2 stay intact.
+    const words = part.split(" ").map((word) => /^[\dx]+$/.test(word) ? word.replace(/(?<=\d)x(?=\d)/g, "×") : word);
+    return words.join("").split("×");
   });
 }
 
