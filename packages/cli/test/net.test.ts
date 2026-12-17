@@ -83,13 +83,30 @@ test("image passes layout, path, theme, folding, and text options and writes SVG
   assert.match(read(svg), />width = 64</);
   assert.match(read(svg), />One projection for each input to attention\.</);
   await cli(["image", pipeline, "--close", "classifier", "--theme", "dark", "--out", png, "--scale", "2"]);
-  assert.equal(readFileSync(png).readUInt32BE(16), 800);
+  const bytes = readFileSync(png);
+  assert.equal(bytes.readUInt32BE(16), 800);
+  assert.ok(bytes.readUInt32BE(20) > 400 && bytes.length > 10000);
+  assert.equal(bytes.toString("ascii", bytes.length - 8, bytes.length - 4), "IEND");
+  await cli(["image", join(dir, "valid/heads.grooph-net.json"), "--theme", "chalk", "--out", png]);
+  assert.ok(readFileSync(png).readUInt32BE(20) > 2000);
+  const stacks = join(dir, "valid/encoder-decoder.grooph-net.json");
+  const doc = parseNetText(read(stacks)).net!;
+  for (const [args, options] of [
+    [["--close", "all"], { close: "all" }],
+    [["--close", "encoder", "--close", "decoder"], { close: "all" }],
+    [["--open", "encoder", "--open", "decoder", "--close", "all"], { open: "all" }],
+    [["--open", "encoder", "--close", "encoder"], { close: ["encoder"] }],
+  ] as const) {
+    assert.equal((await cli(["image", stacks, ...args])).out + "\n", netPicture(doc, options));
+  }
+  for (const flag of ["--open", "--close"]) assert.match((await cli(["image", pipeline, flag, "missing"], 1)).err, /no block "missing" in this net/);
   for (const flag of ["--path", "--open", "--close", "--layout", "--view"]) await cli(["image", pipeline, flag, "unknown"], 1);
 });
 
 test("commands that cannot use a net name an alternative on one line", async () => {
   for (const argv of [["plan"], ["glyph"], ["explain"], ["watch"], ["watch", "--map"], ["sub", "list"], ["embed"], ["page", "--out", "view.html"]]) {
     const { err } = await cli([...argv, pipeline], 1);
+    for (const name of ["image", "outline", "mermaid", "validate", "canonicalize", "apply", "shape", "share", "docs/nets.md"]) assert.ok(err.includes(name), err);
     assert.match(err, /^grooph: .*net.*grooph image[^\n]*$/);
   }
 });

@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { arrow, isJoin, isWave, markBounds, solids, stack, repeatLabel } from "../src/net/layout.js";
 import * as base from "../src/base.js";
 import {
   PICTURE_THEMES, layoutNet, netMermaid, netOutline, netOutlineMarkdown, netPicture, parseNetText, readMermaidSyntax, themed,
@@ -20,7 +21,8 @@ const net = (blocks: Block[], links: Link[]): Net => ({ groophNet: 0, id: "net",
 const get = (l: NetLayout, id: string) => [...l.boxes, ...l.frames].find((box) => box.id === id)!;
 
 type Bounds = { x: number; y: number; width: number; height: number };
-const overlaps = (a: Bounds, b: Bounds) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const overlaps = (a: Bounds, b: Bounds) =>
+  a.x < b.x + b.width - 1e-6 && b.x < a.x + a.width - 1e-6 && a.y < b.y + b.height - 1e-6 && b.y < a.y + a.height - 1e-6;
 
 function checkBounds(layout: NetLayout): void {
   const { boxes, frames, links, width, height } = layout;
@@ -28,9 +30,18 @@ function checkBounds(layout: NetLayout): void {
   for (const rect of [...boxes, ...frames, ...captions]) {
     assert.ok(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height, JSON.stringify(rect));
   }
-  const solids = [...boxes, ...captions];
-  for (const [i, a] of solids.entries()) {
-    for (const b of solids.slice(i + 1)) assert.ok(!overlaps(a, b), JSON.stringify([a, b]));
+  const obstacles = [...boxes, ...frames].flatMap((box) => solids(box).map((rect, i) => ({
+    ...rect, circle: !i && (isJoin(box) || isWave(box)) ? box.id : undefined,
+  })));
+  const marks = links.flatMap((link) => [arrow(link), markBounds(link)].flatMap((rect, index) =>
+    rect ? [{ ...rect, owner: link.id, target: index === 0 ? link.to : undefined }] : []));
+  const all = [...obstacles, ...captions, ...marks];
+  for (const [i, a] of all.entries()) {
+    assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.width <= width && a.y + a.height <= height, JSON.stringify(a));
+    for (const b of all.slice(i + 1)) {
+      if ("circle" in a && a.circle && "target" in b && b.target === a.circle) continue;
+      assert.ok(!overlaps(a, b), JSON.stringify([a, b]));
+    }
   }
   for (const { id, points } of links) {
     assert.ok(points.length >= 2, id);
@@ -40,7 +51,14 @@ function checkBounds(layout: NetLayout): void {
       const a = points[i - 1]!;
       assert.ok(a.x === p.x || a.y === p.y, id);
       const line = { x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), width: Math.abs(a.x - p.x), height: Math.abs(a.y - p.y) };
-      for (const b of solids) assert.ok(!overlaps(line, b), `${id} crosses ${JSON.stringify(b)}`);
+      for (const b of all) {
+        if ("owner" in b && b.owner === id) continue;
+        if ("circle" in b && b.circle) {
+          const dx = Math.max(0, Math.abs(b.x + 11 - line.x - line.width / 2) - line.width / 2);
+          const dy = Math.max(0, Math.abs(b.y + 11 - line.y - line.height / 2) - line.height / 2);
+          assert.ok(Math.hypot(dx, dy) >= 11 - 1e-6, id + " crosses " + b.circle);
+        } else assert.ok(!overlaps(line, b), `${id} crosses ${JSON.stringify(b)}`);
+      }
     }
   }
 }
@@ -48,8 +66,9 @@ function checkBounds(layout: NetLayout): void {
 for (const file of readdirSync(join(root, "valid")).filter((f) => f.endsWith(".grooph-net.json")).sort()) {
   const doc = fixture(file.split(".")[0]!);
   test(`${doc.id} fits, repeats its geometry, and keeps lines clear of words and boxes`, () => {
-    assert.equal(layoutNet(doc).width, 400);
-    for (const options of [{}, { layout: "wide" }, { open: "all" }, { close: "all" }, { formulas: true, notes: true }] as const) {
+    assert.ok(layoutNet(doc).width >= 400);
+    for (const layoutName of ["phone", "wide"] as const) for (const opt of [{}, { open: "all" }, { close: "all" }, { formulas: true, notes: true, open: "all" }] as const) {
+      const options = { ...opt, layout: layoutName };
       const layout = layoutNet(doc, options);
       assert.deepEqual(layoutNet(doc, options), layout);
       checkBounds(layout);
@@ -63,12 +82,16 @@ for (const file of readdirSync(join(root, "valid")).filter((f) => f.endsWith(".g
     };
     for (const theme of ["light", "dark"] as const) {
       check(theme, { theme });
+      check(`${theme}.wide`, { theme, layout: "wide" });
       if (doc.blocks.some((b) => b.collapsed)) check(`${theme}.open-all`, { theme, open: "all" });
       for (const look of PICTURE_THEMES) {
         const svg = look === "paper" ? netPicture(doc, { theme }) : themed(netPicture(doc), look, theme);
         assert.match(svg, /data-picture="net"/);
         assert.doesNotMatch(svg, /NaN|undefined|var\(--gp-|color-mix/);
-        for (const [, size] of svg.matchAll(/font-size="([\d.]+)"/g)) assert.ok(Number(size) >= 9);
+        for (const [, size] of svg.matchAll(/<text [^>]*font-size="([\d.]+)"/g)) assert.ok([17, 11, 10.5, 10, 9.5, 9].includes(Number(size)), size);
+        assert.doesNotMatch(svg, /<path [^>]*transform=/);
+        if (["ink", "blueprint", "transit"].includes(look)) assert.match(svg, /\[data-block\][^{]*rect\[data-card\][^{]*\{rx:/);
+        if (look === "chalk") assert.match(svg, /filterUnits="userSpaceOnUse"/);
       }
     }
     for (const p of doc.paths ?? []) check(p.id, { path: p.id, theme: "light" });
@@ -79,7 +102,36 @@ for (const file of readdirSync(join(root, "valid")).filter((f) => f.endsWith(".g
     const result = readMermaidSyntax(source);
     assert.ok(result.ok, JSON.stringify(result));
     assert.equal(result.kind, "flowchart");
-    assert.equal(result.edges.length, doc.links.length);
+    const id = (s: string) => "n_" + s.replaceAll("-", "_");
+    assert.deepEqual(result.edges.map((e) => e.from + ":" + e.to).sort(), doc.links.map((l) => id(l.from) + ":" + id(l.to)).sort());
+    const stack: string[] = [];
+    const parents = new Map(doc.blocks.map((b) => [id(b.id), b.parent && id(b.parent)]));
+    function ancestors(s: string): string[] {
+      const path: string[] = [];
+      for (let p = parents.get(s); p; p = parents.get(p)) path.unshift(p);
+      return path;
+    }
+    for (const line of source.split("\n").map((s) => s.trim())) {
+      if (line === "end") stack.pop();
+      const group = /^subgraph (\w+)/.exec(line);
+      const node = /^(n_\w+)\(/.exec(line);
+      if (node || group) assert.deepEqual(stack, ancestors((node ?? group)![1]!));
+      if (group) stack.push(group[1]!);
+      const edge = /^(n_\w+) .* (n_\w+)$/.exec(line);
+      if (edge) assert.deepEqual(stack, ancestors(edge[1]!).filter((p) => ancestors(edge[2]!).includes(p)), line);
+    }
+    for (const group of result.boxes) {
+      const block = doc.blocks.find((b) => id(b.id) === group)!;
+      if (block.flow) {
+        const lines = source.split("\n").map((s) => s.trim());
+        const start = lines.findIndex((line) => line.startsWith("subgraph " + group + "["));
+        assert.equal(lines[start + 1], "direction " + ({ up: "BT", down: "TB", right: "LR", left: "RL" })[block.flow]);
+      }
+      for (const line of source.split("\n")) {
+        const classes = /^class (\S+) /.exec(line.trim());
+        if (classes) assert.ok(!classes[1]!.split(",").includes(group));
+      }
+    }
     assert.equal(result.nodes.length + result.boxes.length, doc.blocks.length);
     assert.match(source, /classDef \w+ fill:#[a-f0-9]+,stroke:#[a-f0-9]+/);
     assert.match(source, /class n_/);
@@ -93,6 +145,10 @@ test("leave returns, conditions, and broadcasts out of longest paths and break u
     const layout = layoutNet(net(blocks, [...chain, ...extra]));
     assert.deepEqual(blocks.map((b) => get(layout, b.id).rank), [0, 1, 2, 1]);
   }
+  const permuted = net([blocks[2]!, blocks[0]!, blocks[1]!], [chain[0]!, chain[1]!, link("c", "a")]);
+  const cycle = layoutNet(permuted);
+  assert.deepEqual(cycle, layoutNet(permuted));
+  assert.deepEqual(cycle.boxes.map((b) => [b.id, b.rank]), [["c", 0], ["a", 1], ["b", 2]]);
   const a = layoutNet(net(blocks.slice(0, 2), [link("b", "a", { back: true })]));
   checkBounds(a);
   assert.equal(a.boxes[0]!.rank, a.boxes[1]!.rank);
@@ -169,7 +225,11 @@ test("the outline and description include hidden contents, partial paths, formul
 test("the path tags on links and boxes give way to a named route, and the key is optional", () => {
   const all = netPicture(pipeline);
   assert.match(all, /data-key=""/);
-  assert.ok((all.match(/>Training<\/text>/g) ?? []).length >= 8);
+  assert.ok(all.includes(">Training</text>"));
+  assert.ok(layoutNet(pipeline).links.every((l) => !l.tag));
+  const key = netPicture(pipeline, { path: "train" }).split('data-key=""')[1]!;
+  assert.doesNotMatch(key, />Training<|>Inference<|data-path=/);
+  assert.match(all, />Class scores</);
   assert.match(all, /Shared weights “tokens”/);
   assert.match(all, /stroke-dasharray="4 3"/);
   assert.match(all, /Stop gradient/);
@@ -214,21 +274,253 @@ test("the two inputs to a join turn separately, and a folded condition keeps a p
     [link("in", "a", { role: "condition", label: "Mask" }), link("in", "b", { label: "Values" })],
   ));
   assert.equal(get(folded, "group").rank, 1);
-  assert.equal(folded.links[0]!.label, "Mask, Values");
+  assert.deepEqual(folded.links.map((l) => l.label), ["Mask", "Values"]);
   checkBounds(folded);
 });
 
 test("a broadcast between rising stacks reaches the side of each cross-attention block at its height", () => {
-  const stacks = net([
-    block("encoder"), block("out", { parent: "encoder" }),
-    block("decoder"), block("first", { parent: "decoder" }), block("second", { parent: "decoder" }),
-  ], [link("first", "second"), link("out", "first", { broadcast: true }), link("out", "second", { broadcast: true })]);
-  const layout = layoutNet(stacks, { flow: "up" });
+  const stacks = fixture("encoder-decoder");
+  const layout = layoutNet(stacks);
   assert.equal(get(layout, "encoder").rank, get(layout, "decoder").rank);
-  assert.ok(get(layout, "first").y > get(layout, "second").y);
+  assert.ok(get(layout, "decoder").x > get(layout, "encoder").x);
+  const decoder = get(layout, "decoder"), linear = get(layout, "linear");
+  assert.ok(Math.abs(decoder.x + decoder.width / 2 - linear.x - linear.width / 2) < 10);
+  assert.equal(layout.links.filter((l) => l.broadcast).length, 1);
   for (const route of layout.links.filter((l) => l.broadcast)) {
     const box = get(layout, route.to);
     assert.deepEqual(route.points.at(-1), { x: box.x, y: box.y + box.height / 2 });
   }
   checkBounds(layout);
+});
+
+test("self-links, distinct pairs, and late feeder chains survive layout", () => {
+  const layout = layoutNet(fixture("loops-and-pairs"));
+  const loop = layout.links.find((l) => l.from === l.to)!;
+  assert.ok(loop.points.length >= 4 && loop.captions[0]!.text === "t = T … 1");
+  assert.equal(layout.links.filter((l) => l.to === "draw").length, 2);
+  assert.deepEqual(["u", "v", "target"].map((id) => get(layout, id).rank), [2, 3, 4]);
+  for (const extra of [{ role: "condition" }, { broadcast: true }] as const) {
+    const doc = net([block("a"), block("b", { place: { rank: 5 } }), block("c", { place: { rank: 2 } })], [link("a", "b"), link("a", "c", extra)]);
+    assert.equal(get(layoutNet(doc), "a").rank, 1);
+  }
+});
+
+test("folds preserve link semantics and deduplicate substituted shapes", () => {
+  const doc = net([block("g", { collapsed: true }), block("a", { parent: "g" }), block("b", { parent: "g" }), block("y")],
+    [{ role: "skip" }, { shape: "d_k" }, { shape: "64", role: "data" }, { back: true }, { broadcast: true }, { stopGradient: true },
+      { paths: ["x", "z"] }, { paths: ["z", "x"] }, { paths: ["x"] }].map((extra, i) =>
+      link(i % 2 ? "a" : "b", "y", { ...extra, id: "l" + i } as Link)));
+  doc.symbols = [{ name: "d_k", value: "64" }];
+  doc.paths = ["x", "y-path", "z"].map((id) => ({ id, name: id }));
+  const { links } = layoutNet(doc, { concrete: true });
+  assert.deepEqual(links.map((l) => l.ids.length), [1, 2, 1, 1, 1, 2, 1]);
+  assert.equal(links[1]!.shape, "64");
+  assert.equal(links.at(-1)!.tag, "x");
+  assert.equal(layoutNet(doc, { open: "all" }).links.length, doc.links.length);
+});
+
+test("circle ports meet the rim, including an annotated join and a short wave", () => {
+  for (const count of [2, 3, 8]) {
+    const nodes = Array.from({ length: count }, (_, i) => block("input-" + i));
+    const doc = net([...nodes, block("j", { kind: "concat", name: "Combined", params: { axis: 1 }, note: "Join", formula: "x", paths: ["a"] }),
+      block("w", { kind: "positional-encoding", name: "Pos" })], [...nodes.map((b) => link(b.id, "j")), link("j", "w")]);
+    const layout = layoutNet(doc, { formulas: true, notes: true });
+    for (const id of ["j", "w"]) {
+      const box = get(layout, id);
+      assert.equal(box.width, 22);
+      const tips = layout.links.filter((l) => l.to === id && !l.bus).map((l) => l.points.at(-1)!);
+      assert.ok(tips.length > 0);
+      for (const tip of tips) assert.ok(Math.abs(Math.hypot(tip.x - box.x - 11, tip.y - box.y - 11) - 11) < 1e-6);
+    }
+    if (count > 3) {
+      const trunk = layout.links.find((l) => l.to === "j" && !l.bus)!;
+      const last = trunk.points.at(-1)!, start = trunk.points.at(-2)!;
+      assert.equal(layout.links.filter((l) => l.bus).length, count - 1);
+      for (const l of layout.links.filter((l) => l.bus)) {
+        const p = l.points.at(-1)!;
+        assert.equal(p.x, last.x);
+        assert.ok(start.y <= p.y && p.y <= last.y - 8, "The bus must meet the shaft behind the arrowhead.");
+      }
+    }
+    assert.match(netPicture(doc), />Combined</);
+    checkBounds(layout);
+  }
+});
+
+test("themed lines keep their tips, slashes, and distinct dashes", () => {
+  const doc = fixture("loops-and-pairs");
+  for (const theme of PICTURE_THEMES) {
+    const svg = themed(netPicture(doc), theme);
+    assert.doesNotMatch(svg, /<path [^>]*transform=/);
+    assert.match(svg, /data-stop-gradient/);
+    const transit = themed(netPicture(doc), "transit");
+    const dashes = [...svg.matchAll(/<path [^>]*stroke-dasharray="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(new Set(dashes).size, 3);
+    for (const d of dashes) assert.ok(transit.includes('path[stroke-dasharray="' + d + '"]'));
+  }
+});
+
+test("family swatches keep a clear separation in both forms and the key omits neutral families", () => {
+  const kinds = ["embedding", "attention", "linear", "norm", "activation", "sample", "model", "block"] as const;
+  const doc = net(kinds.map((kind) => block(kind, { kind })), [link("embedding", "attention")]);
+  for (const theme of PICTURE_THEMES) for (const form of ["light", "dark"] as const) {
+    const key = (theme === "paper" ? netPicture(doc, { theme: form }) : themed(netPicture(doc), theme, form)).split('data-key=""')[1]!;
+    assert.doesNotMatch(key, />Plain<|>Data</);
+    const colors = [...key.matchAll(/<rect [^>]*width="11"[^>]+fill:#([a-f0-9]{6})/gi)].map((m) => m[1]!.match(/../g)!.map((c) => parseInt(c, 16)));
+    assert.equal(colors.length, 7);
+    for (const [i, a] of colors.entries()) for (const b of colors.slice(i + 1)) {
+      assert.ok(Math.hypot(...a.map((n, j) => n - b[j]!)) >= 40, [theme, form, a, b].join(" "));
+    }
+  }
+});
+
+test("the key explains visible marks, hidden weight ties, and symbols", () => {
+  const key = (doc: Net) => netPicture(doc).split('data-key=""')[1]!;
+  assert.match(key(fixture("loops-and-pairs")).replace(/<[^>]+>/g, " "), /Projection, Context\s+projection/);
+  assert.match(key(fixture("tiny-mlp")), /B: examples in a batch/);
+  assert.match(key(projected), /d_k = 64: width of each key/);
+  assert.match(key(pipeline), />Broadcast</);
+  assert.match(netPicture(pipeline).split("data-key")[0]!, /data-broadcast/);
+  assert.doesNotMatch(key(pipeline), />Return</);
+  assert.match(key(pipeline), /data-path="train".*data-path="infer"/);
+});
+
+test("Mermaid keeps pipes in labels, styles updates and gradients, and names omissions", () => {
+  const doc = net([block("x", { name: "p(z|x)" }), block("y"), block("z")], [link("x", "y", { label: "p(z|x)", role: "gradient" }), link("y", "z", { role: "update" })]);
+  const source = netMermaid({ ...doc, flow: "left" });
+  assert.match(source, /broadcast.*stopGradient.*parallel/);
+  assert.match(source, /flowchart RL/);
+  assert.match(source, /n_x -\.->\|"p\(z#124;x\)"\| n_y/);
+  assert.match(source, /n_y -\.-> n_z/);
+  const parsed = readMermaidSyntax(source);
+  assert.ok(parsed.ok);
+  assert.deepEqual(parsed.edges[0], { from: "n_x", to: "n_y", label: "p(z|x)" });
+});
+
+test("params and the default data role have one spelling, and descriptions follow concrete values", () => {
+  const doc = net([block("x", { name: "x_0~", params: { z: 1, a: "n" } }), block("y")], [link("x", "y", { shape: "n" })]);
+  doc.symbols = [{ name: "n", value: "42" }];
+  const before = netPicture(doc);
+  doc.blocks[0]!.params = { a: "n", z: 1 };
+  doc.links[0]!.role = "data";
+  assert.equal(netPicture(doc), before);
+  assert.match(netOutlineMarkdown(doc), /x\\_0\\~/);
+  assert.match(netPicture(doc, { concrete: true }), /<desc>[^<]*a = 42[^<]*to Linear \(42\)/);
+});
+
+test("a recessed port can get around a full row of obstacles on either side of its column", () => {
+  const doc = net([block("group"), block("start", { parent: "group", place: { rank: 0, lane: 1 } }),
+    ...[0, 1, 2].map((lane) => block("wall-" + lane, { parent: "group", place: { rank: 1, lane } })),
+    block("end")], [link("start", "end")]);
+  const layout = layoutNet(doc);
+  checkBounds(layout);
+  const wall = get(layout, "wall-1");
+  assert.ok(layout.links[0]!.points.some((p) => p.x < wall.x || p.x > wall.x + wall.width));
+});
+
+test("sequential skips share the middle lane's gutter, and a return stays beside its lane", () => {
+  const blocks = Array.from({ length: 5 }, (_, rank) => [0, 1, 2].map((lane) =>
+    block("b" + lane + rank, { place: { rank, lane } }))).flat();
+  const layout = layoutNet(net(blocks, [link("b10", "b12", { role: "skip" }), link("b12", "b14", { role: "skip" }),
+    link("b14", "b10", { back: true })]));
+  checkBounds(layout);
+  const [a, b] = layout.links;
+  assert.equal(a.points[1]!.x, b.points[1]!.x);
+  for (const route of layout.links) for (const p of route.points) {
+    assert.ok(p.x > get(layout, "b01").x + get(layout, "b01").width && p.x < get(layout, "b21").x);
+  }
+});
+
+test("stacks keep arrows outside the copies, and repeated frames put their labels on the outside", () => {
+  for (const flow of ["up", "left"] as const) for (const parallel of [false, true]) {
+    const doc = net([block("a"), block("b", { parallel, repeat: 3 })], [link("a", "b")]);
+    const layout = layoutNet(doc, { flow, layout: "wide" });
+    const b = get(layout, "b"), tip = layout.links[0]!.points.at(-1)!;
+    assert.equal(flow === "up" ? tip.y - b.y - b.height : tip.x - b.x - b.width, stack(b));
+  }
+  const layout = layoutNet(fixture("encoder-decoder"));
+  const right = get(layout, "decoder"), left = get(layout, "encoder");
+  assert.ok(repeatLabel(right)!.x > right.x + right.width);
+  assert.ok(repeatLabel(left)!.x < left.x);
+  const rotations = [...netPicture(fixture("heads")).matchAll(/rotate\(([\d.]+) /g)];
+  assert.ok(Number(rotations[0]![1]) > Number(rotations[1]![1]));
+});
+
+test("fan bends separate, the middle port stays centered, and horizontal labels get room", () => {
+  const nodes = ["a", "b", "c"].map((id) => block(id));
+  const doc = net([block("from"), ...nodes], nodes.map((b) => link("from", b.id, { label: "Input" })));
+  const layout = layoutNet(doc);
+  const start = get(layout, "from");
+  assert.equal(layout.links[1]!.points[0]!.x, start.x + start.width / 2);
+  assert.notEqual(layout.links[0]!.points[1]!.y, layout.links[2]!.points[1]!.y);
+  const horizontal = (count: number) => {
+    const layout = layoutNet(net([block("to"), ...nodes.slice(0, count)], nodes.slice(0, count).map((b) => link(b.id, "to", { label: "Features" }))), { flow: "right", layout: "wide" });
+    return get(layout, "to").x - get(layout, "a").x;
+  };
+  assert.ok(horizontal(3) > horizontal(1));
+});
+
+test("pinned gaps account for empty lanes, and captions stay near the receiving end", () => {
+  const pin = (id: string, rank: number, lane: number) => block(id, { place: { rank, lane } });
+  const doc = net([pin("a", 0, 0), pin("b", 0, 2), pin("c", 1, 1)], [link("a", "b", { role: "skip", shape: "B × 64 × 568 × 568" })]);
+  assert.ok(layoutNet(doc).width <= 410);
+  const layout = layoutNet(pipeline);
+  const ret = layout.links.find((l) => l.label === "Weights")!;
+  const p = ret.points.at(-1)!, r = ret.captions[0]!;
+  assert.ok(Math.hypot(p.x - r.x, p.y - r.y) < 60);
+  const residual = layoutNet(fixture("residual-block"));
+  assert.ok(!overlaps(residual.frames[0]!, residual.links.find((l) => l.role === "skip")!.captions[0]!));
+  const wide = layoutNet(pipeline, { layout: "wide" });
+  assert.ok(get(wide, "inference-features").x < get(wide, "state").x);
+});
+
+test("a folded frame fits the lock, badge, tag, count, and repeat on a single line", () => {
+  const doc = net([block("fold", { weights: "tie", frozen: true, paths: ["one"], repeat: 6, collapsed: true }),
+    ...Array.from({ length: 6 }, (_, i) => block("c-" + i, { parent: "fold", weights: "tie" }))], []);
+  doc.paths = [{ id: "one", name: "Training" }, { id: "two", name: "Test" }];
+  const svg = netPicture(doc);
+  const [count, repeat] = [...svg.matchAll(/<text x="([\d.]+)"[^>]*>(?:6 inside|× 6)<\/text>/g)];
+  assert.ok(Number(repeat![1]) - Number(count![1]) > 70);
+});
+
+test("a chain of conditions follows the consumer even when its blocks are listed upstream first", () => {
+  const doc = net([block("u"), block("v"), block("target", { place: { rank: 4 } })],
+    [link("u", "v", { role: "condition" }), link("v", "target", { role: "condition" })]);
+  assert.deepEqual(layoutNet(doc).boxes.map((b) => [b.id, b.rank]), [["u", 2], ["v", 3], ["target", 4]]);
+});
+
+test("Phosphor allows for narrow letters in its monospace face and scopes its colors to nets", () => {
+  const name = "i".repeat(30);
+  const doc = net([block("narrow", { name })], []);
+  const box = get(layoutNet(doc), "narrow");
+  assert.ok(box.width >= name.length * 10.5 * 0.58 + 12);
+  const svg = themed(netPicture({ ...doc, name: name.repeat(2) }), "phosphor");
+  assert.ok(svg.includes('[data-look="phosphor"][data-picture="net"]'));
+  assert.ok(!svg.includes(">" + name.repeat(2) + "</text>"));
+});
+
+test("the key keeps family order across folds, and the wave and skip match their marks", () => {
+  const doc = fixture("encoder-decoder");
+  const key = (close?: "all") => netPicture(doc, { close }).split('data-key=""')[1]!;
+  const names = (svg: string) => [...svg.matchAll(/<text [^>]+>([^<]+)<\/text>/g)].map((m) => m[1]!);
+  const open = names(key()), shut = names(key("all"));
+  assert.deepEqual(open.filter((n) => shut.includes(n)), shut.filter((n) => open.includes(n)));
+  assert.match(key(), /data-symbol="wave"[^]*?<circle [^>]*stroke:var\(--gp-loop-3\)/);
+  assert.match(key(), /stroke:var\(--gp-ink\)"\/><text [^>]*>Skip</);
+  assert.match(key(), /data-symbol="add"/);
+  assert.match(netPicture(doc), /<title>Add<\/title>/);
+});
+
+test("the three projection inputs do not cross each other as they skirt the frame note", () => {
+  const layout = layoutNet(projected, { open: ["projections"], notes: true });
+  const inputs = layout.links.filter((l) => l.from === "sum").map(({ points }) =>
+    points.slice(1).map((p, i) => {
+      const a = points[i]!;
+      return { x: Math.min(a.x, p.x), y: Math.min(a.y, p.y), width: Math.abs(a.x - p.x), height: Math.abs(a.y - p.y) };
+    }));
+  assert.equal(inputs.length, 3);
+  assert.ok(inputs[1]![1]!.y - inputs[2]![1]!.y > 8, "Transit needs space between the turns.");
+  for (const [i, segments] of inputs.entries()) for (const a of segments) {
+    for (const b of inputs.slice(i + 1).flat()) assert.ok(!overlaps(a, b));
+  }
 });

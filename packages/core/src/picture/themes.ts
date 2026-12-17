@@ -6,12 +6,13 @@
  * picture core has already drawn, as text. Nothing in the drawing code knows there are themes.
  *
  * This file is a door of core, as the compiler and a map's other views are: nothing `base.ts`
- * reaches leads here and nothing here is imported but types, so the web app fetches it only when a theme other
+ * reaches leads here and only the net color choices load with it, so the web app fetches it only when a theme other
  * than Paper is wanted, and fetching it moves nothing else. In Node there is no door: `index.ts` exports it.
  *
  * The rules are written for the hooks the pictures already carry (`data-card`, `data-edge`, a label's size), so a
  * theme adds no attribute to any element. A test holds every rule to a hook that exists.
  */
+import { netColors } from "../net/colors.js";
 import type { Color, PictureTheme } from "./svg.js";
 
 /** The six, in the order they are offered. The first is today's picture and has no values here. */
@@ -33,9 +34,9 @@ export type ThemeValues = {
   /** the face of the picture's words; without it, the picture's own */
   face?: string;
   /** style rules; `&` is the picture */
-  rules: (c: Paint) => string;
+  rules: (c: Paint, net?: boolean) => string;
   /** what the rules and the ground refer to: a pattern, a filter. `id` is the ground's, which says the picture's form. */
-  defs?: (c: Paint, id: string) => string;
+  defs?: (c: Paint, id: string, net?: boolean) => string;
   /** whether `defs` holds a pattern to draw over the background */
   ground?: true;
   /** the same values for the canvas, which is not a picture: its cards' corners, their outline, a gate's, the edges' */
@@ -56,7 +57,7 @@ const GATE = `& rect[data-card][stroke-width="1.8"]`;
 const PERSON = `& rect[data-card][stroke-width="1.4"]`;
 const STOP = `& rect[data-card][rx="16"]`;
 /** a card that is neither a stop's nor a person's, and a family's two edges behind it (not the pill that counts the family) */
-const PLAIN = `& [data-node]>rect[data-card],& [data-session]>rect[data-card],& [data-session]>rect[rx="9"]`;
+const plain = (net?: boolean) => (net ? `& [data-block] rect[data-card],` : "") + `& [data-node]>rect[data-card],& [data-session]>rect[data-card],& [data-session]>rect[rx="9"]`;
 /** the pills: an edge's condition, a label along a margin, a lane's place, a family's count */
 const PILL = `& rect[rx="7.4"],& rect[rx="6.5"],& rect[rx="8.1"]`;
 const LINE = `& [data-edge] path[fill="none"]`;
@@ -92,9 +93,9 @@ const blueprint: ThemeValues = {
     ok: "#9ff0c0", "ok-soft": "#1c5a60", warning: "#ffd27f", error: "#ffb3a8", "error-soft": "#5a3550",
     "loop-0": "#7fe3ff", "loop-1": "#d7c2ff", "loop-2": "#ffb08a", "loop-3": "#f8afdb",
   },
-  rules: () =>
+  rules: (_, net) =>
     `${CARD}{stroke-width:1.2}${GATE}{stroke-width:2.4}` +
-    `${PLAIN},${PILL}{rx:0;ry:0}${STOP}{rx:16px;ry:16px}` +
+    `${plain(net)},${PILL}{rx:0;ry:0}${STOP}{rx:16px;ry:16px}` +
     // Fixed-width labels, smaller and closer (`TIGHT`). The title in capitals is smaller too: capitals are wider than
     // what was measured, in any face.
     `${KIND}{font-family:${MONO};font-weight:500;text-transform:uppercase;letter-spacing:.09em}` +
@@ -128,10 +129,10 @@ const ink: ThemeValues = {
     "loop-0": WHITE, "loop-1": WHITE, "loop-2": WHITE, "loop-3": WHITE,
   },
   face: SERIF,
-  rules: () =>
+  rules: (_, net) =>
     // With one ink, weight says what color said: a gate, a person and an edge a person approves are heavy rules.
     `${CARD}{stroke-width:.8}${GATE}{stroke-width:3}${PERSON}{stroke-width:2.4}` +
-    `${PLAIN}{rx:2px;ry:2px}${STOP}{rx:16px;ry:16px}` +
+    `${plain(net)}{rx:2px;ry:2px}${STOP}{rx:16px;ry:16px}` +
     `${LINE}{stroke-width:1.1}& [data-edge] path[stroke-width="2"]{stroke-width:2.4}` +
     `& [data-edge] path[stroke-dasharray="5 3"]{stroke-dasharray:3.5 2.5}` +
     `${KIND}{text-transform:uppercase;letter-spacing:.1em;font-size:8.5px}`,
@@ -194,17 +195,18 @@ const transit: ThemeValues = {
     route: "#6db3ff",
   },
   face: SANS,
-  rules: (c) =>
+  rules: (c, net) =>
     // The plain edges take the route's color. Their own is written on them, so the rule has to outrank it.
     `& [data-edge] [style="stroke:${c("ink-2")}"]{stroke:${c("route")}!important}& [data-edge] [style="fill:${c("ink-2")}"]{fill:${c("route")}!important}` +
     `${LINE}{stroke-width:4.5}` +
     `& [data-edge] path[stroke-dasharray="5 3"]{stroke-dasharray:10 5;stroke-linecap:butt}& [data-edge] path[stroke-dasharray="1.5 3"]{stroke-dasharray:.1 8}` +
+    (net ? `& [data-edge] path[stroke-dasharray="9 3 2 3"]{stroke-dasharray:15 5 3 5;stroke-linecap:butt}` : "") +
     // The arrowheads, larger about their own middle. Only where that can be said: a renderer that knows `transform`
     // and not `transform-box` (the CLI's, for a PNG) would move each one across the picture.
     `@supports (transform-box:fill-box){& [data-edge] path+path,& [data-edge] circle+path{transform-box:fill-box;transform-origin:center;transform:scale(1.6)}}` +
     `& [data-edge] circle{r:4.2px;stroke:${c("bg")};stroke-width:1.5}` +
     `${CARD}{stroke-width:2.6}${GATE}{stroke-width:4.2}${PERSON}{stroke-width:3.4}` +
-    `${PLAIN}{rx:22px;ry:22px}${STOP}{rx:5px;ry:5px}` +
+    `${plain(net)}{rx:22px;ry:22px}${STOP}{rx:5px;ry:5px}` +
     `${KIND}{text-transform:uppercase;letter-spacing:.08em}`,
   canvas: { radius: 22, stop: 5, border: 2.6, gate: 4.2, edge: 4.5, caps: 0.08 },
 };
@@ -230,14 +232,19 @@ const chalk: ThemeValues = {
     "loop-0": "#f5a8cc", "loop-1": "#9fe0d6", "loop-2": "#ffb48a", "loop-3": "#d9c2ff",
   },
   face: HAND,
-  rules: () =>
+  rules: (_, net) =>
     // The wobble is on the shapes and the lines, never on a word. A sequence's rows hold their words, so they keep still.
-    `${CARD},& [data-edge],& [data-plate],& [data-lane]>rect,& [data-people]>rect,&[data-picture="map"] [data-handoff]{filter:url(#gp-chalk)}` +
+    (net ? `& [data-net-shapes]{filter:url(#gp-net-chalk)}` :
+      `${CARD},& [data-edge],& [data-plate],& [data-lane]>rect,& [data-people]>rect,&[data-picture="map"] [data-handoff]{filter:url(#gp-chalk)}`) +
     `${CARD}{stroke-width:1.5}${GATE}{stroke-width:2.6}` +
     `${LINE}{stroke-width:1.8}` +
     `& text{letter-spacing:.01em}`,
-  defs: () =>
-    `<filter id="gp-chalk"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3" xChannelSelector="R" yChannelSelector="G"/></filter>`,
+  defs: (_, __, net) => {
+    const wobble = `<feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3" xChannelSelector="R" yChannelSelector="G"/></filter>`;
+    // A straight edge has almost no bounding box. Filter the shapes together in drawing coordinates.
+    return (net ? '<filter id="gp-net-chalk" filterUnits="userSpaceOnUse" x="-10%" y="-10%" width="120%" height="120%">' :
+      '<filter id="gp-chalk">') + wobble;
+  },
   canvas: { radius: 9, stop: 16, border: 1.5, gate: 2.6, edge: 1.8 },
 };
 
@@ -269,10 +276,12 @@ export function readTheme(value: string): { name: PictureThemeName; form?: Pictu
  * `css` once, and set `defs` and `ground` into each picture after its background (the web app does). `themed`
  * does the same to a picture as text.
  */
-export function themeParts(name: string | undefined, form: PictureTheme = "auto"): { name: string; css: string; defs: string; ground: string; colors: Palette } | undefined {
-  if (name === undefined || name === "paper" || !isPictureTheme(name)) return undefined;
-  const t = (THEME_VALUES as Record<string, ThemeValues>)[name]!;
-  const scope = `.grooph-picture[data-look="${t.name}"]`;
+export function themeParts(name: string | undefined, form: PictureTheme = "auto", net = false): { name: string; css: string; defs: string; ground: string; colors: Palette } | undefined {
+  if (name === undefined || !isPictureTheme(name) || name === "paper") return undefined;
+  const theme = THEME_VALUES[name];
+  const light = net ? netColors(theme, "light") : theme.light;
+  const t = net ? { ...theme, light, dark: theme.dark === theme.light ? light : netColors(theme, "dark") } : theme;
+  const scope = `.grooph-picture[data-look="${t.name}"]` + (net ? '[data-picture="net"]' : "");
   const vars = (p: Palette): string => (Object.keys(p) as (keyof Palette)[]).map((k) => `--gp-${k}:${p[k]}`).join(";");
   // An id that says the form: of two pictures of one theme in one page, one light and one dark, each finds its own ground.
   const id = `gp-${t.name}${form === "auto" ? "" : `-${form}`}`;
@@ -291,8 +300,8 @@ export function themeParts(name: string | undefined, form: PictureTheme = "auto"
   const face = t.face ? `${scope}{font-family:${t.face}}` : "";
   return {
     name: t.name,
-    css: `${colors}${face}${t.rules(c).replaceAll("&", scope)}`,
-    defs: t.defs ? t.defs(c, id) : "",
+    css: `${colors}${face}${t.rules(c, net).replaceAll("&", scope)}`,
+    defs: t.defs ? t.defs(c, id, net) : "",
     ground: t.ground ? `<rect width="100%" height="100%" fill="url(#${id})"/>` : "",
     colors: palette,
   };
@@ -310,7 +319,7 @@ export function themeParts(name: string | undefined, form: PictureTheme = "auto"
  * gives the picture back as it came.
  */
 export function themed(svg: string, name: string | undefined, form: PictureTheme = "auto"): string {
-  const parts = themeParts(name, form);
+  const parts = themeParts(name, form, svg.includes('data-picture="net"'));
   if (!parts) return svg;
   // The frame as core writes it: the root, a title, the palette, the background. A document's words are escaped,
   // so none of them can stand where these are looked for.

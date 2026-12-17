@@ -1,5 +1,5 @@
 /** Rank one level at a time. A link belongs to the first level that can see both ends. */
-import { PICTURE_WIDTH, textWidth, truncate, wrap, type Color } from "../picture/svg.js";
+import { PICTURE_WIDTH, assignTracks, textWidth, truncate, wrap, type Color } from "../picture/svg.js";
 import { siblingDepth } from "./nesting.js";
 import { BLOCK_FAMILY, BLOCK_LABEL, hasWeights, type Block, type Family, type Link, type Net, type NetFlow } from "./types.js";
 
@@ -32,9 +32,15 @@ export type NetBox = Bounds & {
   tag: string;
   extra: string[];
   header: number;
+  inset: number;
+  titleWidth: number;
+  repeatRight: boolean;
+  aside?: { width: number; height: number; below: boolean };
 };
 export type NetRoute = Link & {
   ids: string[];
+  bus?: boolean;
+  mark?: Point & { angle: number };
   points: Point[];
   tag: string;
   captions: (Bounds & { kind: "shape" | "label" | "tag"; text: string })[];
@@ -49,7 +55,7 @@ export type NetLayout = {
 };
 
 export const FAMILY_COLOR: Record<Family, Color> = {
-  embedding: "loop-3", attention: "gate", layers: "check", normalization: "warning",
+  embedding: "loop-3", attention: "loop-2", layers: "check", normalization: "warning",
   activation: "ok", sampling: "loop-0", pipeline: "loop-1",
   ends: "ink-3", join: "ink-3", shape: "ink-3", math: "ink-3", plain: "ink-3",
 };
@@ -58,7 +64,7 @@ export const familyOf = (b: Block): Family => typeof b.kind === "string" ? BLOCK
 export const nameOf = (b: Block): string => b.name || (typeof b.kind === "string" ? BLOCK_LABEL[b.kind] : b.kind.custom);
 export const wave = (b: Block): boolean => b.kind === "positional-encoding" && (b.params?.type ?? "sinusoidal") === "sinusoidal";
 export const paramsOf = (b: Block, show = (s: string) => s): string =>
-  Object.entries(b.params ?? {}).map(([key, value]) => value === true ? key : `${key} = ${show(String(value))}`).join(" · ");
+  Object.keys(b.params ?? {}).sort().map((key) => b.params![key] === true ? key : `${key} = ${show(String(b.params![key]))}`).join(" · ");
 
 export function pathNames(net: Net, paths?: string[]): string {
   if (!paths || !net.paths?.length || net.paths.every((p) => paths.includes(p.id))) return "";
@@ -74,7 +80,7 @@ export function ties(net: Net): Map<string, string> {
 }
 
 /** Match whole symbols once, so n stays put in n_ctx and a value cannot expand a second time. */
-function substitution(net: Net, concrete?: boolean): (s: string) => string {
+export function substitution(net: Net, concrete?: boolean): (s: string) => string {
   const values = new Map(net.symbols?.filter((s) => s.name && s.value !== undefined).map((s) => [s.name, s.value!]));
   if (!concrete || !values.size) return (s) => s;
   const names = [...values.keys()].sort((a, b) => b.length - a.length).map((s) => s.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&"));
@@ -82,9 +88,9 @@ function substitution(net: Net, concrete?: boolean): (s: string) => string {
   return (s) => values.get(s) ?? s.replace(pattern, (name) => values.get(name)!);
 }
 
-type Level = { flow: NetFlow; rows: Item[][]; edges: Edge[]; width: number; height: number };
-type Item = { box: NetBox; inner?: Level; order: number; before: Item[]; after: Item[]; outside: Item[] };
-type Edge = { from: Item; to: Item; link: NetRoute; track?: number };
+type Level = { flow: NetFlow; rows: Item[][]; edges: Edge[]; width: number; height: number; outer?: number };
+type Item = { box: NetBox; inner?: Level; order: number; before: Item[]; after: Item[]; outside: (() => number)[] };
+type Edge = { from: Item; to: Item; link: NetRoute; track?: number; side?: number };
 
 const vertical = (flow: NetFlow) => flow === "down" || flow === "up";
 const average = (items: Item[], fallback: number) => items.length ? items.reduce((n, i) => n + i.box.lane, 0) / items.length : fallback;
@@ -125,13 +131,24 @@ function rank(items: Item[], edges: Edge[]): Item[][] {
   for (const i of items) if (!done.has(i)) visit(i);
   for (const { box, before } of order.reverse()) box.rank = box.block.place?.rank ?? Math.max(0, ...before.map((p) => p.box.rank + 1));
 
+  // Conditions and broadcasts constrain a feeder's latest rank even though they add no depth.
+  const consumers = new Map(items.map((item) => [item, [] as Item[]]));
+  for (const { from, to, link } of edges) if (!link.back && from !== to) consumers.get(from)!.push(to);
+  const placed = new Set<Item>();
+  function pull(item: Item): void {
+    if (placed.has(item)) return;
+    placed.add(item);
+    const targets = consumers.get(item)!;
+    for (const target of targets) pull(target);
+    const { box } = item;
+    if (targets.length && box.block.place?.rank === undefined) {
+      box.rank = Math.max(box.rank, Math.min(...targets.map((target) => target.box.rank)) - 1);
+    }
+  }
+  for (const item of order) pull(item);
   const ranks = new Map<number, Item[]>();
   for (const item of items) {
-    const { box, before, after } = item;
-    if (!before.length && box.block.place?.rank === undefined) {
-      const targets = after.length ? after : edges.filter((e) => e.from === item && !e.link.back).map((e) => e.to);
-      if (targets.length) box.rank = Math.max(0, Math.min(...targets.map((t) => t.box.rank)) - 1);
-    }
+    const { box } = item;
     if (!ranks.has(box.rank)) ranks.set(box.rank, []);
     ranks.get(box.rank)!.push(item);
   }
@@ -141,7 +158,9 @@ function rank(items: Item[], edges: Edge[]): Item[][] {
   for (let sweep = 0; sweep < 2; sweep++) {
     for (const down of [true, false]) {
       for (const row of down ? rows : [...rows].reverse()) {
-        const center = (i: Item) => average(down ? i.before : i.after, average(i.outside, i.box.lane));
+        const center = (i: Item) => !i.before.length && i.outside.length
+          ? i.outside.reduce((sum, lane) => sum + lane(), 0) / i.outside.length
+          : average(down ? i.before : i.after, i.box.lane);
         row.sort((a, b) => center(a) - center(b) || a.order - b.order);
         lanes(row);
       }
@@ -184,7 +203,7 @@ function hierarchy(net: Net, options: NetLayoutOptions) {
       if (!hidden) {
         const box: NetBox = {
           id, block, rank: 0, lane: 0, depth: chain.length, open, inside,
-          x: 0, y: 0, width: 0, height: 0, header: 0, family: familyOf(block), name: nameOf(block),
+          x: 0, y: 0, width: 0, height: 0, header: 0, inset: 17, titleWidth: 0, repeatRight: false, family: familyOf(block), name: nameOf(block),
           params: paramsOf(block, show), repeat: show(String(block.repeat ?? "")),
           badge: badges.get(block.weights ?? "") ?? "", tag: tag(block.paths),
           extra: [options.formulas && block.formula, options.notes && block.note].filter((s): s is string => !!s),
@@ -203,8 +222,11 @@ function hierarchy(net: Net, options: NetLayoutOptions) {
   for (const link of net.links) {
     const from = chains.get(link.from)?.at(-1);
     const to = chains.get(link.to)?.at(-1);
-    if (!from || !to || from === to) continue;
-    const key = `${from.box.id}:${to.box.id}`;
+    if (!from || !to || (from === to && (link.from !== link.to || from.box.id !== link.from))) continue;
+    const folded = from.box.id !== link.from || to.box.id !== link.to;
+    const paths = [...new Set(link.paths ?? net.paths?.map((p) => p.id))].sort();
+    const key = folded ? JSON.stringify([from.box.id, to.box.id, link.role ?? "data", !!link.back,
+      !!link.broadcast, !!link.stopGradient, paths]) : link.id;
     if (!pairs.has(key)) pairs.set(key, []);
     pairs.get(key)!.push(link);
   }
@@ -213,23 +235,42 @@ function hierarchy(net: Net, options: NetLayoutOptions) {
     const first = list[0]!;
     const a = chains.get(first.from)!;
     const b = chains.get(first.to)!;
-    const k = siblingDepth(a, b);
+    const k = first.from === first.to ? a.length - 1 : siblingDepth(a, b);
     const from = a[k], to = b[k];
     if (!from || !to) continue;
-    const paths = list.some((l) => !l.paths) ? undefined : [...new Set(list.flatMap((l) => l.paths!))];
-    const joined = (key: "label" | "shape") => [...new Set(list.map((l) => l[key]).filter(Boolean))].join(", ");
-    // A condition folded onto a data link must not remove that data dependency.
+    const joined = (key: "label" | "shape") => [...new Set(list.map((l) => key === "shape" ? show(l.shape ?? "") : l.label).filter(Boolean))].join(", ");
+    const source = a.at(-1)!.box, target = b.at(-1)!.box;
+    const count = (paths?: string[]) => new Set(paths ?? net.paths?.map((p) => p.id)).size;
+    const narrower = count(first.paths) < Math.min(count(source.block.paths), count(target.block.paths));
     const link: NetRoute = {
-      ...(list.find(ranked) ?? first), id: first.id, from: a.at(-1)!.box.id, to: b.at(-1)!.box.id, ids: list.map((l) => l.id),
-      paths, tag: tag(paths), points: [], captions: [], label: joined("label"), shape: show(joined("shape")),
-      stopGradient: list.some((l) => l.stopGradient),
+      ...first, from: source.id, to: target.id, ids: list.map((l) => l.id),
+      tag: narrower ? tag(first.paths) : "", points: [], captions: [], label: joined("label"), shape: joined("shape"),
     };
     links.push(link);
-    (k ? a[k - 1]!.inner! : root).edges.push({ from, to, link });
-    for (const inside of a.slice(k + 1)) inside.outside.push(to);
-    for (const inside of b.slice(k + 1)) inside.outside.push(from);
+    const group = k ? a[k - 1]!.inner! : root;
+    group.edges.push({ from, to, link });
+    function hint(chain: Item[], other: Item, entry: boolean): void {
+      for (let i = k + 1; i < chain.length; i++) {
+        const inner = chain[i - 1]!.inner!;
+        const reversed = group.flow === "left" || group.flow === "up";
+        const side = entry !== reversed ? -1 : 1;
+        chain[i]!.outside.push(() => vertical(group.flow) === vertical(inner.flow)
+          ? other.box.lane - 1000 : side * 1000 + other.box.lane);
+      }
+    }
+    hint(a, to, false);
+    hint(b, from, true);
+    if (link.label && group.flow === "down") {
+      for (const item of b.slice(k, -1)) item.box.inset = 33;
+    }
   }
-  for (const [group, items] of levels) group.rows = rank(items, group.edges);
+  for (const [group, items] of levels) {
+    group.rows = rank(items, group.edges);
+    for (const row of group.rows) for (const [i, item] of row.entries()) {
+      item.box.repeatRight = i >= row.length / 2;
+      if (item.inner) item.inner.outer = row.length > 1 ? item.box.repeatRight ? 1 : -1 : group.outer;
+    }
+  }
   return { root, links, levels: [...levels.keys()] };
 }
 
@@ -245,11 +286,26 @@ export function readingOrder(net: Net): NetBox[] {
   return result;
 }
 
-export const NAME_SIZE = 10.8;
-export const DETAIL_SIZE = 10.2;
-const nameWidth = (s: string) => textWidth(s, NAME_SIZE, "bold");
+export const NAME_SIZE = 11;
+export const DETAIL_SIZE = 10;
+// Phosphor sets even a run of narrow letters in a fixed-width face at its smaller CSS sizes.
+type Face = "bold" | "regular" | "mono";
+function advance(size: number, face: Face) {
+  const pixels = size === 17 ? 16 : size === 11 ? face === "bold" ? 10.5 : 9 : size === 10 ? 9.5 : 8.75;
+  return pixels * (0.632 - 0.05);
+}
+export function netWidth(s: string, size: number, face: Face = "regular"): number {
+  return Math.max(textWidth(s, size, face), Array.from(s).length * advance(size, face));
+}
+export function fitText(s: string, width: number, size: number, face: Face = "regular"): string {
+  const cut = truncate(s, width, size, face);
+  const count = Math.max(1, Math.floor(width / advance(size, face)));
+  const chars = Array.from(cut);
+  return chars.length > count ? chars.slice(0, count - 1).join("").trimEnd() + "…" : cut;
+}
+const nameWidth = (s: string) => netWidth(s, NAME_SIZE, "bold");
 const monoWidth = (s: string) => textWidth(s, DETAIL_SIZE, "mono");
-const pillWidth = (s: string) => s ? textWidth(s, 9.6, "bold") + 14 : 0;
+const pillWidth = (s: string) => s ? netWidth(s, 9.5, "bold") + 9.5 * 1.1 + 5 : 0;
 export const repeatSpace = (box: NetBox) => box.open && box.repeat ? nameWidth(box.repeat + " ×") + 9 : 0;
 export const stack = (box: NetBox) => box.repeat ? box.block.parallel ? 8 : box.open ? 0 : 5 : 0;
 export const footer = (box: NetBox) => !!(box.tag || box.badge || box.block.frozen || (!box.open && (box.repeat || box.inside)));
@@ -261,100 +317,224 @@ const bottom = (b: Bounds) => b.y + b.height;
 const cx = (b: Bounds) => b.x + b.width / 2;
 const cy = (b: Bounds) => b.y + b.height / 2;
 
-function measure({ box, inner }: Item): void {
+function measure({ box, inner }: Item, upright: boolean): void {
   const { block, family, params, inside, badge } = box;
   const short = ["shape", "math", "activation", "ends"].includes(family) && !inside;
   const plain = family === "ends" && block.kind !== "state" && !inside;
-  box.repeat = truncate(box.repeat, 60, NAME_SIZE, "bold");
-  box.tag = truncate(box.tag, 145, 9.6, "bold");
+  box.repeat = fitText(box.repeat, 60, NAME_SIZE, "bold");
+  box.tag = fitText(box.tag, 145, 9.5, "bold");
   const details = pillWidth(box.tag) + pillWidth(badge) + (block.frozen ? 15 : 0)
     + (!inner && inside ? nameWidth(`${inside} inside`) + 15 : 0)
     + (!inner && box.repeat ? nameWidth("× " + box.repeat) + 6 : 0);
-  const title = isJoin(box) ? 24 : nameWidth(box.name) + nameInset(box) + (hasWeights(block) ? 4 : 0) + 13;
+  if (isWave(box) || isJoin(box)) {
+    if (isWave(box) && params === "type = sinusoidal") box.params = "";
+    if (isJoin(box) && (!block.name || block.name === BLOCK_LABEL[block.kind as keyof typeof BLOCK_LABEL])) box.name = "";
+    const width = Math.ceil(Math.min(298, Math.max(nameWidth(box.name), monoWidth(box.params), ...box.extra.map(monoWidth), details ? details + 17 : 0)));
+    box.width = box.height = 22;
+    if (width) {
+      box.extra = box.extra.flatMap((s) => wrap(s, width, DETAIL_SIZE, Infinity, "mono"));
+      box.header = (Number(!!box.name) + Number(!!box.params) + box.extra.length) * 14 + (footer(box) ? 19 : 0);
+      box.aside = { width, height: box.header, below: !upright };
+    }
+    return;
+  }
+  const title = nameWidth(box.name) + nameInset(box) + (hasWeights(block) ? 4 : 0) + (inner ? 20 : 13);
+  box.titleWidth = Math.min(298, Math.ceil(Math.max(title, monoWidth(params) + 18, ...box.extra.map((s) => monoWidth(s) + 18))));
+  if (inner && details) box.titleWidth = Math.max(box.titleWidth, details + 17);
   box.width = Math.ceil(Math.max(
-    isJoin(box) ? 24 : short ? 36 : 102, details + 12, inner ? inner.width + 20 : 0,
-    Math.min(298, Math.max(title, monoWidth(params) + 18, ...box.extra.map((s) => monoWidth(s) + 18))),
+    short ? 36 : 102, details + 17, inner ? inner.width + 24 : 0, box.titleWidth + (inner ? 25 : 0),
   ));
   box.extra = box.extra.flatMap((s) => wrap(s, box.width - 16, DETAIL_SIZE, Infinity, "mono"));
-  const line = isJoin(box) || plain ? 24 : short ? 27 : 34;
+  if (inner && box.titleWidth === 298) box.titleWidth = box.width - 6;
+  const line = plain ? 24 : short ? 27 : 34;
   box.header = line + (params ? 15 : 0) + (footer(box) ? 19 : 0) + box.extra.length * 14;
-  box.height = box.header + (inner ? inner.height + 23 : 0);
+  box.height = box.header + (inner ? inner.height + box.inset + 14 : 0);
 }
 
 const captionWidth = (link: NetRoute) => Math.min(220, Math.max(
-  monoWidth(link.shape ?? ""), textWidth(link.label ?? "", DETAIL_SIZE, "bold"), pillWidth(link.tag),
+  monoWidth(link.shape ?? ""), netWidth(link.label ?? "", DETAIL_SIZE, "bold"), pillWidth(link.tag),
 ));
 
-/** Coordinates here are along and across the flow. Only the outermost level has a minimum width. */
+const asideWidth = (b: NetBox) => b.aside ? b.aside.below ? Math.max(0, b.aside.width - b.width) : b.aside.width + 6 : 0;
+const asideHeight = (b: NetBox) => b.aside ? b.aside.below ? b.aside.height + 6 : Math.max(0, b.aside.height - b.height) : 0;
+export function annotation(b: NetBox): Bounds | undefined {
+  const a = b.aside;
+  if (!a) return;
+  return { x: a.below ? cx(b) - a.width / 2 : right(b) + stack(b) + 6, y: a.below ? bottom(b) + stack(b) + 6 : cy(b) - a.height / 2, width: a.width, height: a.height };
+}
+export function repeatLabel(b: NetBox): Bounds | undefined {
+  const width = repeatSpace(b);
+  if (width) return { x: b.repeatRight ? right(b) + stack(b) + 7 : b.x - width, y: cy(b) - 7, width: width - 7, height: 14 };
+}
+
+/** Coordinates here are along and across the flow. A pinned row shares column centers with its siblings. */
 function pack(group: Level): void {
   const { rows, flow, edges } = group;
   const upright = vertical(flow);
   const reverse = flow === "up" || flow === "left";
   const items = rows.flat();
-  items.forEach(measure);
-  const w = (b: NetBox) => b.width + repeatSpace(b) + stack(b);
-  const h = (b: NetBox) => b.height + stack(b);
+  for (const item of items) {
+    measure(item, upright);
+    const box = item.box;
+    if (isJoin(box) || isWave(box)) continue;
+    const side = edges.filter((e) => (e.from === item || e.to === item) && (e.link.back || e.link.role === "skip" || e.from.box.rank === e.to.box.rank));
+    const room = (side.length - 1) * 10 + 14;
+    if (upright) box.height = Math.max(box.height, room);
+    else box.width = Math.max(box.width, room);
+  }
+  const w = (b: NetBox) => b.width + repeatSpace(b) + stack(b) + asideWidth(b);
+  const h = (b: NetBox) => b.height + stack(b) + asideHeight(b);
   const across = upright ? w : h;
   const along = upright ? h : w;
   const pinned = items.some((i) => i.box.block.place?.lane !== undefined);
-  const rowIndex = new Map(rows.map((row, index) => [row[0]!.box.rank, index]));
-  const distance = (e: Edge) => Math.abs(rowIndex.get(e.from.box.rank)! - rowIndex.get(e.to.box.rank)!);
-  const gap = new Map<number, number>();
-  const gutter = new Map<number, number>();
-  let left = 0, right = 0;
-  for (const e of [...edges].sort((a, b) => distance(a) - distance(b))) {
+  const ranks = new Map(rows.map((row, index) => [row[0]!.box.rank, index]));
+  const index = (item: Item) => ranks.get(item.box.rank)!;
+  const gap = rows.map(() => 28);
+  const lanes = [...new Set(items.map((i) => i.box.lane))].sort((a, b) => a - b);
+  const slot = (i: Item) => lanes.indexOf(i.box.lane);
+  const tracks = new Map<string, Edge[]>();
+  const padding = new Map(items.map((i) => [i, [0, 0]]));
+  const sideways: Edge[] = [];
+  for (const e of edges) {
     const { link, from, to } = e;
-    const rank = Math.min(from.box.rank, to.box.rank);
+    const start = index(from), end = index(to);
+    const rank = Math.min(start, end);
+    const distance = Math.abs(end - start);
     const labels = [link.shape, link.label, link.tag].filter(Boolean).length;
-    if (link.back) e.track = (right += 12);
-    else if (!distance(e)) {
-      const between = upright ? captionWidth(link) + 25 : labels * 17 + 22;
-      gutter.set(rank, Math.max(gutter.get(rank) ?? 0, between, 28));
-    } else if (link.role === "skip" || distance(e) > 1) {
-      if (from.box.lane > 0 && to.box.lane > 0) e.track = (right += 12);
-      else e.track = -(left += 12);
-    } else {
-      const fan = edges.filter((e) => e.to === to && !e.link.back && e.link.role !== "skip").length;
-      const room = upright ? 25 + labels * 17 + (fan > 2 ? 23 : fan === 2 ? 12 : 0) : Math.max(38, captionWidth(link) + 28);
-      gap.set(rank, Math.max(gap.get(rank) ?? 0, room));
+    if (link.back || from === to || (distance && (link.role === "skip" || distance > 1))) {
+      const row = rows[end]!;
+      const lane = row.indexOf(to);
+      const side = !distance && from !== to ? 1 : row.length > 1 ? (lane < row.length / 2 ? -1 : 1) :
+        group.outer ?? (link.back || from === to || from.box.lane > 0 ? 1 : -1);
+      e.side = side;
+      const key = to.box.lane + ":" + side;
+      if (!tracks.has(key)) tracks.set(key, []);
+      tracks.get(key)!.push(e);
+    } else if (!distance) sideways.push(e);
+    else {
+      const fan = Math.max(...["from", "to"].map((key) => edges.filter((other) =>
+        !other.link.back && other.link.role !== "skip" && (key === "from" ? other.from === from : other.to === to)).length));
+      const room = upright ? 25 + labels * 17 : Math.max(38, captionWidth(link) + 28);
+      gap[rank] = Math.max(gap[rank]!, room + Math.min(6, fan - 1) * 12);
     }
   }
-  // Pinned rows share column centers, including the empty side of a U-shaped figure.
-  const widths = new Map<number, number>();
-  for (const { box } of items) widths.set(box.lane, Math.max(widths.get(box.lane) ?? 0, across(box)));
-  const centers = new Map<number, number>();
+  // Reserve only the gutter beside the lane being bypassed. Consecutive residuals can turn at the same rank.
+  for (const list of tracks.values()) {
+    const spans = list.map((e) => ({ from: index(e.from), to: index(e.to) }));
+    const assigned = assignTracks(spans, -0.01);
+    for (const [k, e] of list.entries()) {
+      const { from, to } = spans[k]!;
+      const side = e.side! < 0 ? 0 : 1;
+      e.track = 14 + 12 * assigned.tracks[k]! + (e.from === e.to ? 8 : 0);
+      for (const row of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) {
+        const item = from === to && e.from !== e.to ? row.at(-1)! : row.find((i) => i.box.lane === e.to.box.lane) ?? row[0]!;
+        const space = padding.get(item)!;
+        space[side] = Math.max(space[side], e.track + 4);
+      }
+    }
+  }
+  // Inside a narrow frame, a shape can otherwise be wider than the space on either side of a skip.
+  if (upright && rows.every((row) => row.length === 1) && items[0]?.box.depth) {
+    const side = group.outer === 1 ? 1 : 0;
+    const skips = edges.filter((e) => e.link.role === "skip" && e.track !== undefined);
+    const extra = Math.max(0, ...skips.map((e) => captionWidth(e.link)));
+    if (extra) {
+      const column = Math.max(...items.map((i) => across(i.box)));
+      const inset = Math.max(...skips.map((e) => e.track!)) + extra + 9;
+      for (const i of items) {
+        const space = padding.get(i)!;
+        space[side] = inset;
+        space[1 - side] = Math.max(0, extra + 9 - column / 2);
+      }
+    }
+  }
+  const before = (i: Item) => padding.get(i)![0]!;
+  const after = (i: Item) => padding.get(i)![1]!;
+  const size = (i: Item) => before(i) + across(i.box) + after(i);
+  const widths = lanes.map((lane) => Math.max(...items.filter((i) => i.box.lane === lane).map(size)));
+  const gutters = rows.map((row) => row.map(() => 20));
+  const common = lanes.map(() => 20);
+  for (const { from, to, link } of sideways) {
+    const row = rows[index(from)]!;
+    const at = pinned ? slot : (i: Item) => row.indexOf(i);
+    const lo = Math.min(at(from), at(to)), hi = Math.max(at(from), at(to));
+    const gaps = pinned ? common : gutters[index(from)]!;
+    const labels = [link.shape, link.label, link.tag].filter(Boolean).length;
+    let needed = upright ? captionWidth(link) + 26 : labels * 17 + 24;
+    if (pinned) needed -= (widths[lo]! + widths[hi]! - size(from) - size(to)) / 2;
+    for (let j = lo; j < hi; j++) {
+      needed -= gaps[j]!;
+      if (j > lo) needed -= pinned ? widths[j]! : size(row[j]!);
+    }
+    if (needed > 0) for (let j = lo; j < hi; j++) gaps[j] += needed / (hi - lo);
+  }
   let span = 0;
-  const commonGap = Math.max(14, ...gutter.values());
-  for (const lane of [...widths.keys()].sort((a, b) => a - b)) {
-    const width = widths.get(lane)!;
-    if (span) span += commonGap;
-    centers.set(lane, span + width / 2);
+  const centers = widths.map((width, i) => {
+    if (i) span += common[i - 1]!;
     span += width;
-  }
-  const rowGap = (row: Item[]) => gutter.get(row[0]!.box.rank) ?? 11;
-  const extent = (row: Item[]) => row.reduce((n, i) => n + across(i.box), 0) + rowGap(row) * (row.length - 1);
-  const breadth = Math.max(pinned ? span : 0, ...rows.map(extent));
+    return span - width / 2;
+  });
+  const extent = rows.map((row, r) => row.reduce((n, i, j) => n + size(i) + (j ? gutters[r]![j - 1]! : 0), 0));
+  const labelSpace = upright ? Math.max(...edges.filter((e) => e.track === undefined && e.from.box.rank !== e.to.box.rank)
+    .map((e) => captionWidth(e.link) * 2 + 16), 0) : 0;
+  const breadth = Math.max(pinned ? span : 0, labelSpace, ...extent);
   const sizes = rows.map((row) => Math.max(...row.map((i) => along(i.box))));
-  const length = sizes.reduce((n, size, i) => n + size + (i ? gap.get(rows[i - 1]![0]!.box.rank) ?? 28 : 0), 0);
-  group.width = upright ? breadth + left + right : length;
-  group.height = upright ? length : breadth + left + right;
-  for (const e of edges) if (e.track) e.track += left + (e.track > 0 ? breadth : 0);
-
+  const length = sizes.reduce((n, size, i) => n + size + (i ? gap[i - 1]! : 0), 0);
+  group.width = upright ? breadth : length;
+  group.height = upright ? length : breadth;
+  const positions = new Map<Item, number>();
   let at = 0;
-  for (const [index, row] of rows.entries()) {
-    const size = sizes[index]!;
-    let next = (breadth - extent(row)) / 2;
-    const distinct = new Set(row.map((i) => i.box.lane)).size === row.length;
-    for (const { box } of row) {
-      const slot = pinned && distinct;
-      const lane = slot ? centers.get(box.lane)! - across(box) / 2 : next;
-      const x = lane + left;
-      const y = (reverse ? length - at - size : at) + (size - along(box)) / 2;
-      box.x = (upright ? x : y) + repeatSpace(box);
-      box.y = upright ? y : x;
-      next += across(box) + rowGap(row);
+  for (const [r, row] of rows.entries()) {
+    const depth = sizes[r]!;
+    let next = (breadth - extent[r]!) / 2;
+    const grid = pinned && new Set(row.map(slot)).size === row.length;
+    for (const [j, item] of row.entries()) {
+      const { box } = item;
+      const x = grid ? centers[slot(item)]! - across(box) / 2 : next + before(item);
+      const y = (reverse ? length - at - depth : at) + (depth - along(box)) / 2;
+      positions.set(item, x);
+      box.x = (upright ? x : y) + (box.repeatRight ? 0 : repeatSpace(box)) + (box.aside?.below ? asideWidth(box) / 2 : 0);
+      box.y = (upright ? y : x) + (box.aside?.below ? 0 : asideHeight(box) / 2);
+      next += size(item) + gutters[r]![j]!;
     }
-    at += size + (gap.get(row[0]!.box.rank) ?? 28);
+    at += depth + gap[r]!;
+  }
+  // Keep a short row over the columns it serves. Start at the widest row and work outward.
+  if (!pinned) {
+    const widest = extent.indexOf(Math.max(...extent));
+    const center = (i: Item) => upright ? cx(i.box) : cy(i.box);
+    for (const step of [1, -1]) for (let r = widest + step; rows[r]; r += step) {
+      const row = rows[r]!;
+      const neighbors = row.map((i) => [...new Set(edges.flatMap((e) => {
+        if (e.link.back || e.link.role === "skip") return [];
+        const other = e.from === i ? e.to : e.to === i ? e.from : undefined;
+        return other && index(other) === r - step ? [other] : [];
+      }))]);
+      // Adjacent items move together when they share a consumer, and apart when they feed separate lanes.
+      const limit = (breadth - extent[r]!) / 2;
+      const shifts = row.map((item, j) => {
+        const next = neighbors[j]!;
+        if (!next.length) return 0;
+        const peers = row.filter((_, k) => neighbors[k]!.some((p) => next.includes(p)));
+        const mean = (items: Item[]) => items.reduce((n, i) => n + center(i), 0) / items.length;
+        return Math.max(-limit, Math.min(limit, mean(next) - mean(peers)));
+      });
+      for (let j = 1; j < shifts.length; j++) shifts[j] = Math.max(shifts[j]!, shifts[j - 1]!);
+      for (const [j, item] of row.entries()) {
+        const shift = shifts[j]!;
+        positions.set(item, positions.get(item)! + shift);
+        if (upright) item.box.x += shift;
+        else item.box.y += shift;
+      }
+    }
+  }
+  for (const e of edges) if (e.track !== undefined) {
+    const a = index(e.from), b = index(e.to);
+    const band = rows.slice(Math.min(a, b), Math.max(a, b) + 1).map((row) => row.find((i) => i.box.lane === e.to.box.lane) ?? row[0]!);
+    if (a === b) band.push(e.from, e.to);
+    const edge = e.side! < 0 ? Math.min(...band.map((i) => positions.get(i)!)) :
+      Math.max(...band.map((i) => positions.get(i)! + across(i.box)));
+    e.track = edge + e.side! * e.track;
   }
 }
 
@@ -364,66 +544,106 @@ const segment = (a: Point, b: Point): Bounds => ({
   x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y),
 });
 
+const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6;
 function simplify(points: Point[]): Point[] {
   const path: Point[] = [];
-  for (const p of points) {
+  for (const point of points) {
     const a = path.at(-2), b = path.at(-1);
-    if (b && p.x === b.x && p.y === b.y) continue;
-    if (a && b && ((a.x === b.x && b.x === p.x) || (a.y === b.y && b.y === p.y))) path.pop();
+    const p = { ...point };
+    if (b) {
+      if (near(b.x, p.x)) p.x = b.x;
+      if (near(b.y, p.y)) p.y = b.y;
+      if (b.x === p.x && b.y === p.y) continue;
+      if (a && ((a.x === b.x && b.x === p.x) || (a.y === b.y && b.y === p.y))) path.pop();
+    }
     path.push(p);
   }
   return path;
 }
 
-/** Try the direct elbow first. If blocked, follow the clear strips just outside the intervening boxes. */
-function connect(a: Point, b: Point, obstacles: Bounds[], upright: boolean, bend = 0): Point[] {
-  const turns = (x: number, y: number, verticalFirst: boolean) => verticalFirst
-    ? [a, { x: a.x, y }, { x: b.x, y }, b]
-    : [a, { x, y: a.y }, { x, y: b.y }, b];
-  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  if (upright) mid.y += bend;
-  else mid.x += bend;
-  const direct = turns(mid.x, mid.y, upright);
-  const clear = (p: Point, q: Point) => !obstacles.some((r) => touches(segment(p, q), r, 2));
+/** Try the preferred elbows first. For recessed ports, search the clear strips along every obstacle edge. */
+function connect(a: Point, b: Point, obstacles: Bounds[], upright: boolean, bend = 0, shafts: Bounds[] = [], pad = 2): Point[] {
+  const turns = (at: number, verticalFirst: boolean) => verticalFirst
+    ? [a, { x: a.x, y: at }, { x: b.x, y: at }, b]
+    : [a, { x: at, y: a.y }, { x: at, y: b.y }, b];
+  const mid = upright ? (a.y + b.y) / 2 : (a.x + b.x) / 2;
+  const room = Math.abs(upright ? b.y - a.y : b.x - a.x) / 2;
+  const direct = turns(mid + Math.min(room, Math.max(-room, bend)), upright);
+  const clear = (p: Point, q: Point) => {
+    const line = segment(p, q);
+    return !obstacles.some((r) => touches(line, r, pad)) && !shafts.some((r) =>
+      (line.width && r.width || line.height && r.height) && touches(line, r, 4));
+  };
   const fits = (path: Point[]) => path.slice(1).every((p, i) => clear(path[i]!, p));
   if (fits(direct)) return direct;
-  const near = obstacles.filter((r) => touches(segment(a, b), r, 10));
-  const xs = near.flatMap((r) => [r.x - 6, right(r) + 6]).sort((x, y) => Math.abs(x - mid.x) - Math.abs(y - mid.x));
-  const ys = near.flatMap((r) => [r.y - 6, bottom(r) + 6]).sort((x, y) => Math.abs(x - mid.y) - Math.abs(y - mid.y));
-  for (const x of [a.x, b.x, ...xs]) {
-    const path = turns(x, 0, false);
-    if (fits(path)) return path;
-  }
-  for (const y of [a.y, b.y, ...ys]) {
-    const path = turns(0, y, true);
-    if (fits(path)) return path;
-  }
-  // Both ports can be recessed, for example between siblings in two different frames.
-  for (const x of new Set(xs.slice(0, 16))) {
-    for (const y of new Set(ys.slice(0, 16))) {
-      const p = { x, y };
-      const path = [a, { x, y: a.y }, p, { x: b.x, y }, b];
+  const coords = (x: boolean) => {
+    const start = x ? a.x : a.y, finish = x ? b.x : b.y;
+    const distance = (n: number) => Math.abs(n - start) + Math.abs(n - finish);
+    const space = pad ? 5 : 0.5;
+    const edges = [...obstacles, ...shafts].flatMap((r) => x ? [r.x - space, right(r) + space] : [r.y - space, bottom(r) + space]);
+    return [...new Set([start, finish, ...edges])].sort((p, q) => distance(p) - distance(q));
+  };
+  const xs = coords(true), ys = coords(false);
+  for (const verticalFirst of [upright, !upright]) {
+    for (const n of verticalFirst ? ys : xs) {
+      const path = turns(n, verticalFirst);
       if (fits(path)) return path;
-      const other = [a, { x: a.x, y }, p, { x, y: b.y }, b];
-      if (fits(other)) return other;
     }
   }
-  return direct;
+  if (shafts.length > 80) return [];
+  // Scan a row or column up to its first obstruction. Breadth first minimizes the number of turns.
+  xs.sort((x, y) => x - y);
+  ys.sort((x, y) => x - y);
+  const queue = [{ p: a, prev: -1 }];
+  const seen = new Set<number>();
+  for (let i = 0; i < queue.length; i++) {
+    const { p } = queue[i]!;
+    for (const horizontal of [true, false]) for (const step of [-1, 1]) {
+      const axis = horizontal ? xs : ys;
+      for (let j = axis.indexOf(horizontal ? p.x : p.y) + step; j >= 0 && j < axis.length; j += step) {
+        const q = horizontal ? { x: xs[j]!, y: p.y } : { x: p.x, y: ys[j]! };
+        if (!clear(p, q)) break;
+        if (q.x === b.x && q.y === b.y) {
+          const path = [b];
+          for (let k = i; k >= 0; k = queue[k]!.prev) path.push(queue[k]!.p);
+          return path.reverse();
+        }
+        const id = ys.indexOf(q.y) * xs.length + xs.indexOf(q.x);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        queue.push({ p: q, prev: i });
+      }
+    }
+  }
+  return [];
 }
 
-type Port = { box: NetBox; upright: boolean; sign: number; other: number; offset: number; bend: number };
+type Port = {
+  box: NetBox; upright: boolean; sign: number; other: number; offset: number; bend: number;
+  lone: boolean; input: boolean; bus?: boolean; trunk?: boolean;
+};
 function end(port: Port, distance = 0): Point {
   const { box, upright, sign, offset } = port;
+  const radius = box.width / 2;
+  const extent = isJoin(box) || isWave(box) ? Math.sqrt(Math.max(0, radius ** 2 - offset ** 2)) :
+    (upright ? box.height : box.width) / 2 + (sign > 0 ? stack(box) : 0);
   return upright
-    ? { x: cx(box) + offset, y: cy(box) + sign * (box.height / 2 + distance) }
-    : { x: cx(box) + sign * (box.width / 2 + distance), y: cy(box) + offset };
+    ? { x: cx(box) + offset, y: cy(box) + sign * (extent + distance) }
+    : { x: cx(box) + sign * (extent + distance), y: cy(box) + offset };
 }
 
-function route(levels: Level[], boxes: Map<string, NetBox>, obstacles: Bounds[]): void {
+function route(levels: Level[], boxes: Map<string, NetBox>, obstacles: Bounds[], borders: Bounds[]): void {
+  const shafts = [...borders];
+  const outgoing = new Map<NetBox, Bounds[]>();
+  const boxesOnly = [...obstacles];
   const ports = new Map<string, Port[]>();
-  function port(box: NetBox, upright: boolean, sign: number, other: NetBox): Port {
+  function port(box: NetBox, upright: boolean, sign: number, other: NetBox, input: boolean): Port {
+    if (box.aside && box.aside.below === upright && sign > 0) {
+      upright = !upright;
+      sign = (upright ? cy(other) - cy(box) : cx(other) - cx(box)) < 0 ? -1 : 1;
+    }
     const key = `${box.id}:${upright}:${sign}`;
-    const p = { box, upright, sign, other: upright ? cx(other) : cy(other), offset: 0, bend: 0 };
+    const p: Port = { box, upright, sign, input, other: upright ? cx(other) : cy(other), offset: 0, bend: 0, lone: false };
     if (!ports.has(key)) ports.set(key, []);
     ports.get(key)!.push(p);
     return p;
@@ -431,12 +651,12 @@ function route(levels: Level[], boxes: Map<string, NetBox>, obstacles: Bounds[])
   const routes = levels.flatMap((group) => group.edges.map(({ from, to, link, track }) => {
     const a = boxes.get(link.from)!, b = boxes.get(link.to)!;
     const along = vertical(group.flow);
-    const upright = track === undefined && from.box.rank === to.box.rank ? !along : along;
+    const upright = track !== undefined || from.box.rank === to.box.rank ? !along : along;
     const center = upright ? cy : cx;
     const sign = Math.sign(center(to.box) - center(from.box)) || 1;
-    const side = (box: NetBox) => track! < (along ? cx(box) : cy(box)) ? -1 : 1;
-    const start = track === undefined ? port(a, upright, sign, b) : port(a, !along, side(a), b);
-    const finish = track === undefined ? port(b, upright, -sign, a) : port(b, !along, side(b), a);
+    const side = (box: NetBox) => track! < center(box) ? -1 : 1;
+    const start = port(a, upright, track === undefined ? sign : side(a), b, false);
+    const finish = port(b, upright, track === undefined ? -sign : side(b), a, true);
     return { link, start, finish, track, along };
   }));
   for (const group of ports.values()) {
@@ -445,78 +665,175 @@ function route(levels: Level[], boxes: Map<string, NetBox>, obstacles: Bounds[])
     const center = first.upright ? cx(first.box) : cy(first.box);
     const side = first.other > center ? 1 : -1;
     const together = group.every((p) => (p.other - center) * side > 0);
+    const circular = isJoin(first.box) || isWave(first.box);
+    const bus = circular && group.length > 3 && group.every((p) => p.input);
     for (const [i, p] of group.entries()) {
-      const span = (p.upright ? p.box.width : p.box.height) - (isJoin(p.box) ? 6 : 14);
+      const span = (p.upright ? p.box.width : p.box.height) - 14;
       const index = i - (group.length - 1) / 2;
-      p.offset = index * Math.min(26, span / group.length);
-      // When inputs come from one side, turn the nearest one first.
-      if (together) p.bend = -p.sign * side * index * Math.min(12, 20 / group.length);
-    }
-  }
-  for (const { link, start, finish, track, along } of routes) {
-    // Enter beside a frame's title when the first child's top edge has room.
-    if (finish.upright && finish.sign < 0 && !finish.offset && finish.box.block.parent) {
-      const parent = boxes.get(finish.box.block.parent);
-      if (parent && finish.box.y === parent.y + parent.header + 10) {
-        const edge = parent.x + nameWidth(parent.name) + nameInset(parent) + 22;
-        if (edge < right(finish.box) - 9) finish.offset = Math.max(0, edge - cx(finish.box));
+      p.lone = group.length === 1;
+      p.trunk = bus && i === Math.floor(group.length / 2);
+      p.bus = bus && !p.trunk;
+      p.offset = bus ? 0 : index * (circular ? group.length === 2 ? 12 : 18 / Math.max(1, group.length - 1) : Math.min(26, span / Math.max(1, group.length - 1)));
+      if (!bus) p.bend = (together ? -side : -1) * p.sign * index * Math.min(14, 30 / group.length);
+      if (p.box.open && !p.upright && p.box.repeat && (p.sign > 0) === p.box.repeatRight && Math.abs(p.offset) < 16) {
+        p.offset = p.offset < 0 ? -16 : 16;
       }
     }
+  }
+  const safe = (p: Port, n: number) => {
+    const line = segment(end(p), end(p, n));
+    return !obstacles.some((o) => touches(line, o, 0.01) && !touches(segment(end(p), end(p)), o, 0.01));
+  };
+  for (const { link, start, finish, track, along } of routes) {
     const displacement = start.upright ? end(start).x - end(finish).x : end(start).y - end(finish).y;
-    if (start.upright === along && Math.abs(displacement) <= 5 && !finish.offset && !isJoin(finish.box)) finish.offset = displacement;
-    else if (Math.abs(displacement) <= 5 && !start.offset && !isJoin(start.box)) start.offset = -displacement;
-    const a = end(start, 7), b = end(finish, 8);
+    const maySnap = (p: Port) => p.lone && !p.offset && !isJoin(p.box) && !isWave(p.box);
+    if (start.upright === finish.upright && Math.abs(displacement) <= 5) {
+      if (maySnap(finish)) finish.offset = displacement;
+      else if (maySnap(start)) start.offset = -displacement;
+    }
+    const stub = (p: Port) => {
+      // The middle branch of a circular fan must turn farther out than either neighbor.
+      if (p === start && isJoin(p.box) && !p.lone && !p.offset && p.upright === along && safe(p, 32)) return end(p, 14);
+      for (const n of [8, 6, 4, 3]) if (safe(p, n) && !obstacles.some((o) => touches(segment(end(p, n), end(p, n)), o, 2))) return end(p, n);
+      return end(p, 8);
+    };
+    // Leave six units for a rounded elbow behind the point where the bus meets its arrow.
+    const a = stub(start), b = finish.bus ? end(finish, 13) : finish.trunk ? end(finish, 19) : stub(finish);
     const onTrack = (p: Point) => along ? { x: track!, y: p.y } : { x: p.x, y: track! };
-    const path = track === undefined ? connect(a, b, obstacles, start.upright, finish.bend) : [
-      ...connect(a, onTrack(a), obstacles, !along), ...connect(onTrack(b), b, obstacles, !along),
-    ];
-    link.points = simplify([end(start), ...path, end(finish)]);
+    let path: Point[] = [];
+    if (track !== undefined) {
+      const first = onTrack(a), last = onTrack(b);
+      if (![first, last].some((p) => obstacles.some((o) => touches(segment(p, p), o, 2)))) {
+        const parts = [connect(a, first, obstacles, !along), connect(first, last, obstacles, along), connect(last, b, obstacles, !along)];
+        if (parts.every((part) => part.length)) path = parts.flat();
+      }
+    }
+    const bend = start.bend + finish.bend;
+    // If a title splits a fan, keep the branches in port order around it.
+    const siblings = outgoing.get(start.box) ?? [];
+    if (!path.length && !finish.bus && !finish.trunk) {
+      const avoid = !start.lone && siblings.length ? [...obstacles, ...siblings] : obstacles;
+      path = connect(a, b, avoid, start.upright, bend, shafts);
+    }
+    if (!path.length) path = connect(a, b, obstacles, start.upright, bend);
+    if (!path.length) path = connect(a, b, boxesOnly, start.upright, bend, [], 0);
+    if (!path.length) throw new Error(`No clear path for link "${link.id}".`);
+    if (finish.bus) link.bus = true;
+    link.points = simplify([end(start), ...path, ...(link.bus ? [] : [end(finish)])]);
+    const lines = link.points.slice(1).map((p, i) => segment(link.points[i]!, p));
+    shafts.push(...lines);
+    siblings.push(...lines);
+    outgoing.set(start.box, siblings);
+    const head = arrow(link);
+    if (head) obstacles.push(head);
   }
 }
 
-/** Fit each caption beside a segment, clear of the other captions, the blocks, and the lines themselves. */
-function captions(links: NetRoute[], obstacles: Bounds[], width: number): void {
-  const lines = links.flatMap(({ points }) => points.slice(1).map((p, i) => segment(points[i]!, p)));
-  const used = [...obstacles, ...lines];
+/** The tip and the marks across the shaft take space even where the line itself has no width. */
+export function arrow(link: NetRoute): Bounds | undefined {
+  if (link.bus || link.points.length < 2) return;
+  const a = link.points.at(-2)!, b = link.points.at(-1)!;
+  return near(a.x, b.x)
+    ? { x: b.x - 4, y: b.y - (b.y > a.y ? 8 : 0), width: 8, height: 8 }
+    : { x: b.x - (b.x > a.x ? 8 : 0), y: b.y - 4, width: 8, height: 8 };
+}
+
+function marks(links: NetRoute[], obstacles: Bounds[]): Bounds[] {
+  const shafts = links.flatMap((link) => link.points.slice(1).map((p, i) => ({ link, rect: segment(link.points[i]!, p) })));
+  const used = links.flatMap((link) => arrow(link) ?? []);
   for (const link of links) {
+    if (!link.stopGradient && !link.broadcast) continue;
     const { points } = link;
-    const segments = points.slice(1).map((p, i) => segment(points[i]!, p));
-    const longest = [...segments].sort((a, b) => b.width + b.height - a.width - a.height);
-    for (const kind of ["shape", "label", "tag"] as const) {
+    const lines = points.slice(1).map((p, i) => ({ a: points[i]!, b: p, length: Math.hypot(p.x - points[i]!.x, p.y - points[i]!.y) }));
+    let score = Infinity;
+    for (const { a, b, length } of lines) {
+      const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+      for (const f of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+        const mark = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, angle };
+        const rect = markBounds({ ...link, mark })!;
+        let cost = -Math.min(100, length) + Math.abs(f - 0.5) * 50;
+        if (Math.min(f, 1 - f) * length < (link.broadcast && link.stopGradient ? 15 : 7)) cost += 110;
+        if (shafts.some((s) => s.link !== link && touches(s.rect, rect, 1))) cost += 200;
+        if ([...obstacles, ...used].some((o) => touches(o, rect, 1))) cost += 400;
+        if (cost < score) {
+          score = cost;
+          link.mark = mark;
+        }
+      }
+    }
+    if (link.mark) used.push(markBounds(link)!);
+  }
+  return used;
+}
+export function markBounds(link: NetRoute): Bounds | undefined {
+  if (!link.mark) return;
+  const { x, y, angle } = link.mark;
+  const both = link.broadcast && link.stopGradient;
+  const w = both && angle % 180 === 0 ? 28 : 12;
+  const h = both && angle % 180 !== 0 ? 28 : 12;
+  return { x: x - w / 2, y: y - h / 2, width: w, height: h };
+}
+
+/** Try both sides of every segment. Prefer a label near the tip and a shape near the middle. */
+function captions(links: NetRoute[], obstacles: Bounds[], frames: NetBox[], width: number): void {
+  const segments = (link: NetRoute) => link.points.slice(1).map((p, i) => segment(link.points[i]!, p));
+  const used = [...obstacles, ...links.flatMap(segments)];
+  const clear = (r: Bounds) => !used.some((b) => touches(r, b, 1.5));
+  for (const link of links) {
+    const lines = segments(link);
+    const target = link.points.at(-1)!;
+    if (!lines.length) continue;
+    const crossing = frames.filter((b) => touches(b, segment(target, target), 1) !== touches(b, segment(link.points[0]!, link.points[0]!), 1));
+    for (const kind of ["label", "shape", "tag"] as const) {
       const value = link[kind];
       if (!value) continue;
-      const size = kind === "tag" ? 9.6 : DETAIL_SIZE;
+      const size = kind === "tag" ? 9.5 : DETAIL_SIZE;
       const face = kind === "shape" ? "mono" : "bold";
-      const text = truncate(value, 220, size, face);
-      const w = textWidth(text, size, face) + (kind === "tag" ? 12 : 4);
+      const text = fitText(value, 220, size, face);
+      const w = netWidth(text, size, face) + (kind === "tag" ? 12 : 4);
       const h = kind === "tag" ? 15 : 13;
-      const candidates: Bounds[] = [];
-      const last = segments.at(-1)!;
-      for (const line of kind === "label" ? [last, ...longest] : longest) {
-        const vertical = line.width === 0;
-        const near = line === last && kind === "label";
-        const target = points.at(-1)!;
-        const center = vertical ? cy(line) : cx(line);
-        const tip = vertical ? target.y : target.x;
-        const head = tip + Math.sign(center - tip) * (vertical ? 14 : w / 2 + 7);
-        for (const offset of [0, 15, -15, 24, -24, 34, -34, 48, -48]) {
-          for (const side of [1, -1]) {
-            const pos = (near ? head : center) + offset;
-            if (Math.abs(pos - center) > (vertical ? line.height + h : line.width + w) / 2) continue;
-            const x = vertical ? line.x + (side > 0 ? 5 : -5 - w) : pos - w / 2;
-            const y = vertical ? pos - h / 2 : line.y + (side > 0 ? -h - 4 : 4);
-            candidates.push({ x, y, width: w, height: h });
+      let choice: Bounds | undefined, best = Infinity;
+      for (let distance = 5; !choice; distance += 8) {
+        for (const line of lines) {
+          const vertical = near(line.width, 0);
+          const center = vertical ? cy(line) : cx(line);
+          const span = (vertical ? line.height : line.width) / 2;
+          const tip = vertical ? target.y : target.x;
+          const inset = vertical ? 14 : w / 2 + 7;
+          const start = kind === "label" ? center + Math.sign(tip - center) * Math.max(0, span - inset) : center;
+          for (let d = 0; d <= span * 2 + inset; d += 8) for (const sign of d ? [-1, 1] : [1]) {
+            const pos = start + sign * d;
+            if (Math.abs(pos - center) > span + (vertical ? h : w) / 3) continue;
+            for (const side of [1, -1]) {
+              const x = vertical ? line.x + (side > 0 ? distance : -distance - w) : pos - w / 2;
+              const y = vertical ? pos - h / 2 : line.y + (side > 0 ? -h - distance : distance);
+              const r = { x, y, width: w, height: h };
+              let cost = kind === "label" ? Math.hypot(cx(r) - target.x, cy(r) - target.y) : d - Math.min(120, span) / 3;
+              if (link.back && (vertical ? line.height : line.width) < 18) cost += 28;
+              if (x < 4 || right(r) > width - 4) cost += 16;
+              if (crossing.some((b) => touches(r, b))) cost += kind === "label" ? 15 : 65;
+              if (cost < best && clear(r)) {
+                best = cost;
+                choice = r;
+              }
+            }
           }
         }
       }
-      const clear = (r: Bounds) => !used.some((b) => touches(r, b, 1.5));
-      const choice = candidates.find((r) => r.x >= 4 && right(r) < width - 4 && clear(r)) ?? candidates.find(clear) ?? candidates[0];
-      if (choice) {
-        used.push(choice);
-        link.captions.push({ ...choice, text, kind });
-      }
+      used.push(choice);
+      link.captions.push({ ...choice, text, kind });
     }
   }
+}
+
+export function solids(box: NetBox): Bounds[] {
+  const size = isWave(box) || isJoin(box) ? 0 : stack(box);
+  const bounds: Bounds = box.open
+    ? { x: box.x, y: box.y + 2, height: box.header - 3, width: box.titleWidth }
+    : { x: box.x, y: box.y, width: box.width + size, height: box.height + size };
+  const label = repeatLabel(box), aside = annotation(box);
+  const dot = box.open && hasWeights(box.block) ? [{ x: right(box) - 10, y: box.y + 4, width: 6, height: 6 }] : [];
+  return [bounds, ...dot, ...(label ? [label] : []), ...(aside ? [aside] : [])];
 }
 
 export function layoutNet(net: Net, options: NetLayoutOptions = {}): NetLayout {
@@ -531,29 +848,29 @@ export function layoutNet(net: Net, options: NetLayoutOptions = {}): NetLayout {
       box.y += y;
       if (inner) {
         frames.push(box);
-        place(inner, box.x + (box.width - inner.width) / 2, box.y + box.header + 10);
+        place(inner, box.x + (box.width - inner.width) / 2, box.y + box.header + box.inset);
       } else boxes.push(box);
     }
   }
   place(root, (width - root.width) / 2, 12);
-  const obstacles: Bounds[] = [...boxes, ...frames.map((box) => ({
-    x: box.x, y: box.y, height: box.header - 5,
-    width: Math.min(box.width - 8, Math.max(nameWidth(box.name) + nameInset(box) + 14, monoWidth(box.params))),
-  }))];
-  route(levels, new Map([...boxes, ...frames].map((b) => [b.id, b])), obstacles);
+  const obstacles = [...boxes, ...frames].flatMap(solids);
   const borders = frames.flatMap((b) => [
+    { x: right(b), y: b.y, width: stack(b), height: b.height + stack(b) },
+    { x: b.x, y: bottom(b), width: b.width + stack(b), height: stack(b) },
     segment(b, { x: right(b), y: b.y }), segment(b, { x: b.x, y: bottom(b) }),
-    segment({ x: b.x, y: bottom(b) }, { x: right(b), y: bottom(b) }),
-    segment({ x: right(b), y: b.y }, { x: right(b), y: bottom(b) }),
   ]);
-  captions(links, [...obstacles, ...borders], width);
-  const bounds = links.flatMap((l) => l.captions);
+  route(levels, new Map([...boxes, ...frames].map((b) => [b.id, b])), [...obstacles], borders);
+  const copies = boxes.filter((b) => stack(b) && (isWave(b) || isJoin(b)))
+    .map((b) => ({ x: b.x, y: b.y, width: b.width + stack(b), height: b.height + stack(b) }));
+  const symbols = marks(links, [...obstacles, ...borders, ...copies]);
+  captions(links, [...obstacles, ...borders, ...copies, ...symbols], frames, width);
+  const bounds = [...links.flatMap((l) => l.captions), ...symbols, ...links.flatMap((l) => l.points.map((p) => segment(p, p)))];
   const dx = Math.max(0, ...bounds.map((r) => 8 - r.x));
   const dy = Math.max(0, ...bounds.map((r) => 8 - r.y));
   const w = Math.max(width, ...bounds.map((r) => right(r) + 8)) + dx;
   const h = Math.max(root.height + 24, ...bounds.map((r) => bottom(r) + 8)) + dy;
   if (dx || dy) {
-    for (const p of [...boxes, ...frames, ...bounds, ...links.flatMap((l) => l.points)]) {
+    for (const p of [...boxes, ...frames, ...bounds, ...links.flatMap((l) => l.points), ...links.flatMap((l) => l.mark ?? [])]) {
       p.x += dx;
       p.y += dy;
     }

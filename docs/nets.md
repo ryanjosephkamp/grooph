@@ -213,8 +213,8 @@ In [Inputs to attention](../fixtures/nets/valid/projections-example.grooph-net.j
 - A circled plus adds, a pair of bars concatenates, and a circled cross multiplies element by element.
 - A frame shows a block's contents. A folded box has a triangle and a count of the blocks directly inside. An arrow to the whole block ends at its frame when open. An arrow to a hidden block ends at the outermost fold.
 - **N ×** beside a frame or **× N** on a stack means N copies. A fan of copies means they run in parallel.
-- Each arrow points to the block that receives the data. The label near the arrowhead names it, and the text beside the line gives its shape. A skip runs beside the blocks it passes. A dotted line carries a condition. A dashed line carries a gradient or an update. A return runs in the margin. Two slashes across a line stop the gradient.
-- Tags name the paths that use a block or link. Compare [all paths](../fixtures/nets/pictures/training-pipeline.light.svg), [training](../fixtures/nets/pictures/training-pipeline.train.svg), and [inference](../fixtures/nets/pictures/training-pipeline.infer.svg). With one path selected, the rest fades.
+- Each arrow points to the block that receives the data. The label near the arrowhead names it, and the text beside the line gives its shape. A skip runs beside the blocks it passes. A dotted line carries a condition. Short dashes carry a gradient, and alternating dashes and dots carry an update. A fork marks a broadcast to every copy. A return runs in the margin. Two slashes across a line stop the gradient.
+- Tags name the paths that use a block. A link has a tag when it belongs to fewer paths than either end. Compare [all paths](../fixtures/nets/pictures/training-pipeline.light.svg), [training](../fixtures/nets/pictures/training-pipeline.train.svg), and [inference](../fixtures/nets/pictures/training-pipeline.infer.svg). With one path selected, the rest fades.
 - The key below the drawing covers the families, marks, lines, paths, and weight ties in use. The symbols and the first source's credit follow it.
 
 ### Drawing options
@@ -239,7 +239,7 @@ For a PNG, use `--out picture.png`. The default is light at three pixels per uni
 
 `netOutline(net)` gives one line per block in layout order. Indentation shows nesting, even inside folds. Each line includes the kind, parameters, repeat, paths, equation, note, and the shapes coming in and going out. The SVG uses it as its description. `netOutlineMarkdown(net)` and `grooph outline` give the same information as a nested list.
 
-`netMermaid(net)` and `grooph mermaid` write a flowchart in the net's direction. A subgraph shows each block with contents and gives its repeat in the title. Ends use stadiums, joins use circles, and the other blocks use rounded boxes. Classes carry the family colors. A link can say both its label and its shape. Skips are thick, and conditions and returns are dotted. Keep the JSON for editing. The flowchart leaves out parameters, paths, and symbol definitions, and `grooph import` reads Mermaid as a graph.
+`netMermaid(net)` and `grooph mermaid` write a flowchart in the net's direction. A subgraph shows each block with contents and gives its repeat in the title. Ends use stadiums, joins use circles, and the other blocks use rounded boxes. Classes carry the family colors. A link can say both its label and its shape. Skips are thick. Conditions, gradients, updates, and returns are dotted. Each link sits in the innermost subgraph containing both ends. Mermaid can ignore a subgraph's direction when one of its nodes connects outside it. The flowchart omits broadcast marks, gradient stops, and the distinction between parallel and serial copies. Keep the JSON for editing. The flowchart leaves out parameters, paths, and symbol definitions, and `grooph import` reads Mermaid as a graph.
 
 ### Commands
 

@@ -13,7 +13,7 @@ export function asNet(text: string): NetParseResult | undefined {
 }
 
 export function refuseNet(io: Output, command: string): number {
-  io.err(`grooph: ${command} cannot use a net. Use grooph image, grooph outline, or grooph validate (docs/rules.md).`);
+  io.err(`grooph: ${command} cannot use a net. Use grooph image, outline, mermaid, validate, canonicalize, apply, shape, or share (docs/nets.md).`);
   return 1;
 }
 

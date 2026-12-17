@@ -131,6 +131,7 @@ for (const file of readdirSync(join(nets, "valid")).filter((name) => name.endsWi
   };
   for (const theme of ["light", "dark"] as const) {
     write(theme, { theme });
+    write(`${theme}.wide`, { theme, layout: "wide" });
     if (net.blocks.some((b) => b.collapsed)) write(`${theme}.open-all`, { theme, open: "all" });
   }
   for (const path of net.paths ?? []) write(path.id, { theme: "light", path: path.id });

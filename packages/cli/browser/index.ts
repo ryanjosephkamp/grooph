@@ -75,11 +75,17 @@ export function render(doc: unknown, options: RenderOptions = {}): Rendered {
       throw new GroophError("bad-json", `This is not JSON, so there is no grooph document in it: ${(err as Error).message}`);
     }
   }
-  const kind = json !== null && typeof json === "object" && !Array.isArray(json) ? ("groophNet" in json ? "net" : "groophMap" in json ? "map" : "grooph" in json ? "graph" : undefined) : undefined;
+  const kinds = { groophNet: "net", groophMap: "map", grooph: "graph" } as const;
+  const keys = Object.keys(kinds).filter((key) => json !== null && typeof json === "object" && !Array.isArray(json)
+    && Object.hasOwn(json, key) && (json as Record<string, unknown>)[key] !== undefined);
+  if (keys.length > 1) throw new GroophError("not-grooph", "Use only one document kind key.");
+  const kind = kinds[keys[0] as keyof typeof kinds];
   if (kind === undefined) throw new GroophError("not-grooph", 'This is not a grooph document: a graph starts with "grooph": 0, an operation map with "groophMap": 0, and a net with "groophNet": 0.');
   const over = overLimit(json, kind);
   if (over) throw new GroophError("too-large", `This ${kind === "map" ? "operation map" : kind} is too large to draw: ${over.message}.`);
 
+  if (!options || typeof options !== "object" || Array.isArray(options)) throw new GroophError("bad-option", "Options must be an object.");
+  if (options.theme !== undefined && typeof options.theme !== "string") throw new GroophError("bad-option", "The theme must be a string.");
   const asked = readTheme(options.theme ?? "paper");
   if (!asked) throw new GroophError("bad-option", `There is no theme "${String(options.theme)}": paper, blueprint, ink, phosphor, transit or chalk, or light, dark or auto.`);
   if (options.layout !== undefined && options.layout !== "wide" && options.layout !== "phone") throw new GroophError("bad-option", `The layout is wide or phone, not "${String(options.layout)}".`);
@@ -96,10 +102,21 @@ export function render(doc: unknown, options: RenderOptions = {}): Rendered {
   if (kind === "net") {
     const parsed = parseNet(json);
     if (!parsed.net) throw new GroophError("not-grooph", `This is not a net grooph can draw: ${first(parsed.issues)}.`);
-    if (options.path !== undefined && !parsed.net.paths?.some((p) => p.id === options.path)) {
-      throw new GroophError("bad-option", `No path "${options.path}" in this net.`);
+    const { open, close, path, layout, concrete, formulas, notes, legend } = options;
+    for (const [key, ids] of Object.entries({ open, close })) {
+      if (ids === undefined || ids === "all") continue;
+      if (!Array.isArray(ids)) throw new GroophError("bad-option", `${key} takes "all" or a list of block ids.`);
+      for (const id of ids) {
+        if (typeof id !== "string") throw new GroophError("bad-option", "A block id must be a string.");
+        if (!parsed.net.blocks.some((b) => b.id === id)) throw new GroophError("bad-option", `No block "${id}" in this net.`);
+      }
     }
-    svg = netPicture(parsed.net, { ...options, ...drawn });
+    for (const [key, value] of Object.entries({ concrete, formulas, notes, legend })) {
+      if (value !== undefined && typeof value !== "boolean") throw new GroophError("bad-option", `${key} must be true or false.`);
+    }
+    if (path !== undefined && typeof path !== "string") throw new GroophError("bad-option", "The path must be a string.");
+    if (path !== undefined && !parsed.net.paths?.some((p) => p.id === path)) throw new GroophError("bad-option", `No path "${path}" in this net.`);
+    svg = netPicture(parsed.net, { ...drawn, layout, open, close, path, concrete, formulas, notes, legend });
   } else if (kind === "map") {
     const parsed = parseMap(json);
     if (!parsed.map) throw new GroophError("not-grooph", `This is not an operation map grooph can draw: ${first(parsed.issues)}.`);
@@ -187,8 +204,8 @@ export function mount(element: Element, doc: unknown, options: RenderOptions = {
 /**
  * Draw every `<pre class="grooph">` and `<script type="application/grooph+json">` under `root` (the page by default),
  * each holding a document's JSON: each is replaced by a `<div class="grooph">` with the drawing in it. A script
- * keeps the JSON exactly as written; a `<pre>` is read as its text. `data-theme`, `data-layout` and `data-view` on
- * either set its options over those given here. Call it once the page is read; it draws only what it finds then.
+ * keeps the JSON exactly as written; a `<pre>` is read as its text. The data attributes on each element override the options
+ * given here, including the folding, path, and text options for nets. Call it once the page is read; it draws only what it finds then.
  */
 export function drawAll(options: RenderOptions & { root?: ParentNode } = {}): Mounted[] {
   const { root = document, ...given } = options;
@@ -202,6 +219,17 @@ export function drawAll(options: RenderOptions & { root?: ParentNode } = {}): Mo
       ...(data["layout"] ? { layout: data["layout"] as Layout } : {}),
       ...(data["view"] ? { view: data["view"] as View } : {}),
     };
+    for (const key of ["open", "close"] as const) {
+      const value = data[key]?.trim();
+      if (value !== undefined) own[key] = value === "all" ? value : value.split(/[,\s]+/).filter(Boolean);
+    }
+    if (data.path !== undefined) own.path = data.path;
+    for (const key of ["concrete", "notes", "formulas", "legend"] as const) {
+      const value = data[key];
+      if (value === undefined) continue;
+      if (value !== "" && value !== "true" && value !== "false") throw new GroophError("bad-option", `data-${key} takes true or false.`);
+      own[key] = value !== "false";
+    }
     const text = found.textContent ?? "";
     found.replaceWith(holder);
     return mount(holder, text, own);

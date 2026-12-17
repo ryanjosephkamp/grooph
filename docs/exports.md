@@ -222,7 +222,9 @@ For [nets](nets.md#drawing-options), use the script built from this repository (
 <script>grooph.drawAll();</script>
 ```
 
-`grooph.drawAll()` draws every `<pre class="grooph">` and `<script type="application/grooph+json">` on the page, each holding a document's JSON. `data-theme`, `data-layout`, and `data-view` on either set its options. Call it once the page is read; it draws what it finds then.
+`grooph.drawAll()` draws every `<pre class="grooph">` and `<script type="application/grooph+json">` on the page, each holding a document's JSON. `data-theme`, `data-layout`, and `data-view` on either set its options. Call it once the page is read. It draws what it finds then.
+
+For [nets](nets.md#drawing-options), use `data-open` and `data-close` with `all` or a comma- or space-separated list of block ids. Set `data-path` to a path id. The switches `data-concrete`, `data-formulas`, `data-notes`, and `data-legend` take `true` or `false`. An empty switch means `true`. Each attribute overrides the corresponding option passed to `drawAll`.
 - **In a `<pre>`,** write `<` as `&lt;` and `&` as `&amp;`, as for any text in a page.
 - **A script keeps the JSON exactly as written,** so it suits a document that holds `&`. It cannot hold every `<` as it is: `</script` ends it, and `<!--` before a `<script` hides where it ends. Write every `<` in the JSON as `\u003c`, which JSON reads back as `<`: `JSON.stringify(doc).replace(/</g, "\\u003c")`.
 

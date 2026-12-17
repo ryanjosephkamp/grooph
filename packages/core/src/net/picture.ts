@@ -1,12 +1,23 @@
-import { esc, fmt, frame, inkFor, pill, rect, text, textWidth, truncate, wrap, type Ink, type PictureTheme } from "../picture/svg.js";
-import { FAMILY_LABEL, hasWeights, type BlockKind, type Net } from "./types.js";
+import { esc, fmt, frame, inkFor, rect, text, wrap, type Ink, type PictureTheme } from "../picture/svg.js";
+import { FAMILY_HUE, FAMILY_LABEL, type Family, hasWeights, type BlockKind, type Net } from "./types.js";
 import {
-  DETAIL_SIZE, FAMILY_COLOR, NAME_SIZE, footer, isJoin, isWave, layoutNet, nameInset, stack, ties,
+  DETAIL_SIZE, FAMILY_COLOR, NAME_SIZE, annotation, fitText, netWidth, nameOf, repeatLabel, footer, isJoin, isWave, layoutNet, nameInset, stack, ties,
   type NetBox, type NetLayoutOptions, type NetRoute,
 } from "./layout.js";
 import { netOutline } from "./outline.js";
 
 export type NetPictureOptions = NetLayoutOptions & { theme?: PictureTheme; legend?: boolean };
+
+function pill(x: number, y: number, value: string, options: { size: number; ink: string; fill: string }) {
+  const { size, ink, fill } = options;
+  const width = netWidth(value, size, "bold") + size * 1.1;
+  const height = size * 1.55;
+  return {
+    width,
+    svg: rect(x, y - size * 1.08, width, height, { fill, rx: height / 2 }) +
+      text(x + width / 2, y, value, { size, weight: "bold", fill: ink, anchor: "middle" }),
+  };
+}
 
 const move = (x: number, y: number) => `translate(${fmt(x)} ${fmt(y)})`;
 const stroke = (path: string, color: string, width = 1.4, dash = "") =>
@@ -23,7 +34,7 @@ const operators = {
 };
 type Operator = keyof typeof operators;
 function operator(kind: Operator, x: number, y: number, color: string, ink: Ink, scale = 1): string {
-  return `<g data-symbol="${kind}" transform="${move(x, y)} scale(${scale})">` +
+  return `<g data-symbol="${kind}" transform="${move(x, y)} scale(${fmt(scale)})">` +
     circle(0, 0, 11, ink("surface"), color) + stroke(operators[kind], color, 1.8) + "</g>";
 }
 
@@ -42,7 +53,7 @@ const lock = "M2 5H10V11H2ZM3.5 5V3a2.5 2.5 0 0 1 5 0V5";
 const fold = "M1 2L7 6L1 10Z";
 const faded = (paths: string[] | undefined, path?: string) => path && paths && !paths.includes(path) ? ' opacity="0.2"' : "";
 
-function blockSvg(box: NetBox, ink: Ink, path?: string): string {
+function blockSvg(box: NetBox, ink: Ink, path?: string): { shape: string; label: string } {
   const { block, width: w, height: h, family, open, name, params, extra, badge, tag, repeat, inside } = box;
   const token = FAMILY_COLOR[family];
   const color = ink(token);
@@ -52,44 +63,54 @@ function blockSvg(box: NetBox, ink: Ink, path?: string): string {
   const wave = isWave(box);
   const mark = typeof block.kind === "string" && marks[block.kind];
   const dot = hasWeights(block);
-  const title = [name, params, ...extra].filter(Boolean).join(" · ");
-  const parts = [`<g data-block="${esc(box.id)}" data-family="${family}" transform="${move(box.x, box.y)}"${faded(block.paths, path)}><title>${esc(title)}</title>`];
+  const title = [name || nameOf(block), params, ...extra].filter(Boolean).join(" · ");
+  let parts = [`<g data-block="${esc(box.id)}" data-family="${family}" transform="${move(box.x, box.y)}"${faded(block.paths, path)}><title>${esc(title)}</title>`];
   const radius = state ? h / 2 : open ? 13 : 8;
   const draw = (x: number, y: number) => {
     const base = token === "ink-3" && !open ? "surface-2" : "surface";
-    parts.push(rect(x, y, w, h, { rx: radius, fill: ink(base) }));
-    if (token !== "ink-3") parts.push(`<g fill-opacity="${open ? 0.035 : 0.1}">${rect(x, y, w, h, { rx: radius, fill: color })}</g>`);
-    parts.push(rect(x, y, w, h, { rx: radius, stroke: color, width: open ? 1.1 : 1.3, dash: block.frozen ? "4 3" : "", mark: "card" }));
+    parts.push(rect(x, y, w, h, { rx: radius, fill: ink(base), mark: "card" }));
+    parts.push(`<g fill-opacity="${open ? 0.035 : 0.1}">` + rect(x, y, w, h, {
+      rx: radius, fill: token === "ink-3" ? "none" : color, stroke: color, width: open ? 1.1 : 1.3,
+      dash: block.frozen ? "4 3" : "", mark: "card",
+    }) + "</g>");
   };
-  if (stack(box)) {
+  if (!join && !wave && stack(box)) {
     if (block.parallel) {
       for (const d of [8, 4]) {
-        parts.push(`<g transform="rotate(${fmt(Math.min(d / 2, 220 / Math.max(w, h)))} ${fmt(w / 2)} ${fmt(h / 2)})">`);
-        draw(d, d / 2);
+        parts.push(`<g transform="rotate(${fmt(d * Math.min(0.5, 27.5 / Math.max(w, h)))} ${fmt(w / 2)} ${fmt(h / 2)})">`);
+        draw(d, d);
         parts.push("</g>");
       }
-    } else draw(5, 4);
+    } else draw(5, 5);
   }
-  if ((!end && !wave && !join) || block.frozen || repeat && !open) draw(0, 0);
-  if (repeat && open) parts.push(text(-8, h / 2 + 4, `${repeat} ×`, { size: NAME_SIZE, weight: "bold", anchor: "end", fill: ink("ink") }));
+  if (!join && !wave && (!end || block.frozen || repeat && !open)) draw(0, 0);
+  if (wave || join) parts.push(operator(wave ? "wave" : block.kind as Operator, 11, 11, color, ink));
+  const shape = parts.join("") + "</g>";
+  parts = [`<g transform="${move(box.x, box.y)}"${faded(block.paths, path)}>`];
+  const label = repeatLabel(box);
+  if (label) parts.push(text(label.x - box.x, h / 2 + 4, `${repeat} ×`, { size: NAME_SIZE, weight: "bold", fill: ink("ink") }));
   if (dot) parts.push(circle(w - 7, 7, 2.5, color));
 
   const row = box.header - (params ? 15 : 0) - (footer(box) ? 19 : 0) - extra.length * 14;
   const center = row / 2;
-  if (join) parts.push(operator(block.kind as Operator, w / 2, center, color, ink));
-  else {
-    if (wave) parts.push(operator("wave", 13, center, color, ink));
+  const aside = annotation(box);
+  let y = center + 4;
+  if (wave || join) {
+    if (!aside) return { shape, label: "" };
+    parts.push(`<g transform="${move(aside.x - box.x, aside.y - box.y)}">`);
+    y = name ? 11 : -3;
+    if (name) parts.push(text(0, y, fitText(name, aside.width, NAME_SIZE, "bold"), { size: NAME_SIZE, weight: "bold", fill: ink("ink") }));
+  } else {
     if (mark) parts.push(`<g transform="${move(8, center - 6)}">${stroke(mark, color, 1.35)}</g>`);
     const inset = nameInset(box);
     const room = w - inset - 12 - (dot ? 4 : 0);
-    parts.push(text(open ? 10 + inset : (w + inset - (dot ? 3 : 0)) / 2, center + 4, truncate(name, room, NAME_SIZE, "bold"),
+    parts.push(text(open ? 10 + inset : (w + inset - (dot ? 3 : 0)) / 2, center + 4, fitText(name, room, NAME_SIZE, "bold"),
       { size: NAME_SIZE, weight: "bold", fill: ink("ink"), anchor: open ? "start" : "middle" }));
   }
-  let y = center + 4;
   for (const line of [params, ...extra].filter(Boolean)) {
     y += 14;
-    parts.push(text(open ? 10 : w / 2, y, truncate(line, w - 16, DETAIL_SIZE, "mono"),
-      { size: DETAIL_SIZE, weight: "mono", fill: ink("ink-2"), anchor: open ? "start" : "middle" }));
+    parts.push(text(aside ? 0 : open ? 10 : w / 2, y, fitText(line, aside?.width ?? w - 16, DETAIL_SIZE, "mono"),
+      { size: DETAIL_SIZE, weight: "mono", fill: ink("ink-2"), anchor: open || aside ? "start" : "middle" }));
   }
   if (footer(box)) {
     y = box.header - 10;
@@ -100,7 +121,7 @@ function blockSvg(box: NetBox, ink: Ink, path?: string): string {
     }
     for (const s of [badge, tag]) {
       if (!s) continue;
-      const p = pill(x, y, s, { size: 9.6, ink: s === badge ? ink("surface") : ink("accent"), fill: s === badge ? ink("ink-2") : ink("accent-soft") });
+      const p = pill(x, y, s, { size: 9.5, ink: s === badge ? ink("surface") : ink("accent"), fill: s === badge ? ink("ink-2") : ink("accent-soft") });
       parts.push(p.svg);
       x += p.width + 5;
     }
@@ -108,46 +129,54 @@ function blockSvg(box: NetBox, ink: Ink, path?: string): string {
       parts.push(`<g transform="${move(x, y - 9)}">${stroke(fold, color)}</g>`);
       parts.push(text(x + 12, y, `${inside} inside`, { size: DETAIL_SIZE, fill: ink("ink-2") }));
     }
-    if (repeat && !open) parts.push(text(w - 9, y, `× ${repeat}`, { size: NAME_SIZE, weight: "bold", anchor: "end", fill: color }));
+    if (repeat && !open) parts.push(text((aside?.width ?? w) - 9, y, `× ${repeat}`, { size: NAME_SIZE, weight: "bold", anchor: "end", fill: color }));
   }
-  return parts.join("") + "</g>";
+  if (aside) parts.push("</g>");
+  return { shape, label: parts.join("") + "</g>" };
 }
 
-const dash = (role: NetRoute["role"]) => role === "condition" ? "1 4" : role === "gradient" || role === "update" ? "5 3" : "";
-const slash = (x: number, y: number, angle: number, ink: Ink) =>
-  `<g transform="${move(x, y)} rotate(${angle})">${stroke("M-5 5L1 -5M-1 5L5 -5", ink("ink"), 1.8)}</g>`;
+const dash = (role: NetRoute["role"]) => role === "condition" ? "1.5 3" : role === "gradient" ? "5 3" : role === "update" ? "9 3 2 3" : "";
+function shaftMark(ink: Ink, fork: boolean, offset = 0): string {
+  const d = fork ? "M-5 0L0 -5H5M-5 0L0 5H5" : "M-5 5L1 -5M-1 5L5 -5";
+  const mark = fork ? "broadcast" : "stop-gradient";
+  return `<g data-${mark}="" transform="${move(offset, 0)}" fill="none" stroke-linecap="round">` +
+    `<path d="${d}" stroke-width="3.8" style="stroke:${ink("surface")}"/>` +
+    `<g><path d="${d}" stroke-width="1.8" style="stroke:${ink("ink")}"/></g></g>`;
+}
 
 function linkSvg(link: NetRoute, ink: Ink, path?: string): string {
   const { points, role } = link;
   const first = points[0]!;
   let d = `M${fmt(first.x)} ${fmt(first.y)}`;
-  let longest = 0, stop = "", arrow = "";
+  let arrow = "";
   const color = ink(role === "skip" ? "ink" : "ink-2");
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]!, b = points[i]!, c = points[i + 1];
     const len = Math.hypot(b.x - a.x, b.y - a.y);
-    const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
-    if (link.stopGradient && len > longest) {
-      longest = len;
-      stop = slash((a.x + b.x) / 2, (a.y + b.y) / 2, angle, ink);
-    }
     if (c) {
       const r = Math.min(6, len / 2, Math.hypot(c.x - b.x, c.y - b.y) / 2);
       d += `L${fmt(b.x + Math.sign(a.x - b.x) * r)} ${fmt(b.y + Math.sign(a.y - b.y) * r)}` +
         `Q${fmt(b.x)} ${fmt(b.y)} ${fmt(b.x + Math.sign(c.x - b.x) * r)} ${fmt(b.y + Math.sign(c.y - b.y) * r)}`;
     } else {
-      d += `L${fmt(b.x)} ${fmt(b.y)}`;
-      arrow = `<path transform="${move(b.x, b.y)} rotate(${angle})" d="M0 0L-7 -3.6V3.6Z" style="fill:${color}"/>`;
+      const x = Math.sign(a.x - b.x), y = Math.sign(a.y - b.y);
+      const inset = link.bus ? 0 : Math.min(3, len / 2);
+      d += `L${fmt(b.x + inset * x)} ${fmt(b.y + inset * y)}`;
+      const corner = (side: number) => `L${fmt(b.x + 8 * x + side * y)} ${fmt(b.y + 8 * y + side * x)}`;
+      if (!link.bus) arrow = `<path d="M${fmt(b.x)} ${fmt(b.y)}${corner(4)}${corner(-4)}Z" style="fill:${color}"/>`;
     }
   }
+  const mark = link.mark;
+  const offset = link.broadcast && link.stopGradient ? 8 : 0;
+  const symbols = mark ? `<g transform="${move(mark.x, mark.y)} rotate(${fmt(mark.angle)})">` +
+    (link.stopGradient ? shaftMark(ink, false, -offset) : "") + (link.broadcast ? shaftMark(ink, true, offset) : "") + "</g>" : "";
   return `<g data-link="${esc(link.id)}" data-edge="${esc(link.id)}"${faded(link.paths, path)}>` +
-    stroke(d, color, role === "skip" ? 1.8 : 1.4, dash(role)) + arrow + stop + "</g>";
+    stroke(d, color, role === "skip" ? 1.8 : 1.4, dash(role)) + arrow + symbols + "</g>";
 }
 
 function captions(link: NetRoute, ink: Ink, path?: string): string {
   if (!link.captions.length) return "";
   return `<g${faded(link.paths, path)}>` + link.captions.map(({ x, y, width, height, text: value, kind }) =>
-    kind === "tag" ? pill(x, y + 10.5, value, { size: 9.6, fill: ink("accent-soft"), ink: ink("accent") }).svg :
+    kind === "tag" ? pill(x, y + 10.5, value, { size: 9.5, fill: ink("accent-soft"), ink: ink("accent") }).svg :
       text(x + width / 2, y + height - 3, value, { size: DETAIL_SIZE, fill: ink(kind === "shape" ? "ink-3" : "ink"), weight: kind === "shape" ? "mono" : "bold", anchor: "middle" }),
   ).join("") + "</g>";
 }
@@ -159,20 +188,29 @@ export function netPicture(net: Net, options: NetPictureOptions = {}): string {
   const { boxes, frames, links, width } = layout;
   const blocks = [...frames, ...boxes];
   const title = net.name || net.id;
-  const body = [`<desc>${esc(netOutline(net))}</desc>`];
+  const body = [`<desc>${esc(netOutline(net, options))}</desc>`];
   const margin = 17;
   const room = width - margin * 2;
   let y = 12;
   for (const line of wrap(title, room, 17, 3, "bold")) {
-    body.push(text(margin, y += 21, line, { size: 17, weight: "bold", fill: ink("ink") }));
+    body.push(text(margin, y += 21, fitText(line, room, 17, "bold"), { size: 17, weight: "bold", fill: ink("ink") }));
   }
   const path = net.paths?.find((p) => p.id === options.path);
-  if (path) body.push(text(margin, y += 19, truncate(path.name, room, NAME_SIZE, "bold"), { size: NAME_SIZE, weight: "bold", fill: ink("accent") }));
+  if (path) body.push(text(margin, y += 19, fitText(path.name, room, NAME_SIZE, "bold"), { size: NAME_SIZE, weight: "bold", fill: ink("accent") }));
   y += 9;
   body.push(`<g transform="${move(0, y)}">`);
-  for (const box of frames) body.push(blockSvg(box, ink, options.path));
+  const drawings = blocks.map((box) => blockSvg(box, ink, options.path));
+  body.push('<g data-net-shapes="">');
+  for (const drawing of drawings.slice(0, frames.length)) body.push(drawing.shape);
+  for (const box of boxes) if (stack(box) && (isJoin(box) || isWave(box))) {
+    for (const d of box.block.parallel ? [8, 4] : [5]) {
+      body.push(circle(box.x + 11 + d, box.y + 11 + d, 11, ink("surface"), ink(FAMILY_COLOR[box.family])));
+    }
+  }
   for (const link of links) body.push(linkSvg(link, ink, options.path));
-  for (const box of boxes) body.push(blockSvg(box, ink, options.path));
+  for (const drawing of drawings.slice(frames.length)) body.push(drawing.shape);
+  body.push("</g>");
+  for (const drawing of drawings) body.push(drawing.label);
   for (const link of links) body.push(captions(link, ink, options.path));
   body.push("</g>");
   y += layout.height;
@@ -181,7 +219,7 @@ export function netPicture(net: Net, options: NetPictureOptions = {}): string {
     const weight = mono ? "mono" : "regular";
     y += 4;
     for (const line of wrap(value, room, 11, Infinity, weight)) {
-      body.push(text(margin, y += 15, line, { size: 11, weight, fill: ink("ink-2") }));
+      body.push(text(margin, y += 15, fitText(line, room, 11, weight), { size: 11, weight, fill: ink("ink-2") }));
     }
   }
   if (options.legend !== false && blocks.length) {
@@ -189,8 +227,8 @@ export function netPicture(net: Net, options: NetPictureOptions = {}): string {
     let x = margin;
     y += 19;
     function key(label: string, icon: (x: number, y: number) => string, space = 18): void {
-      const value = truncate(label, room - space, 11);
-      const w = textWidth(value, 11) + space;
+      const value = fitText(label, room - space, 11);
+      const w = netWidth(value, 11) + space;
       if (x > margin && x + w > width - margin) {
         x = margin;
         y += 21;
@@ -198,40 +236,44 @@ export function netPicture(net: Net, options: NetPictureOptions = {}): string {
       body.push(icon(x, y - 4), text(x + space, y, value, { size: 11, fill: ink("ink-2") }));
       x += w + 13;
     }
-    for (const family of new Set(blocks.map((b) => b.family))) {
+    for (const family of Object.keys(FAMILY_HUE) as Family[]) {
+      if (!blocks.some((b) => b.family === family)) continue;
       const color = ink(FAMILY_COLOR[family]);
       key(FAMILY_LABEL[family], (x, y) => rect(x, y - 5, 11, 10, { fill: color, rx: 3 }));
     }
     for (const [kind, name] of [["add", "Add"], ["concat", "Concatenate"], ["multiply", "Multiply element by element"], ["wave", "Sinusoidal encoding"]] as const) {
       if (boxes.some((b) => kind === "wave" ? isWave(b) : isJoin(b) && b.block.kind === kind)) {
-        key(name, (x, y) => operator(kind, x + 7, y, ink("ink-2"), ink, 0.63), 19);
+        key(name, (x, y) => operator(kind, x + 7, y, ink(kind === "wave" ? FAMILY_COLOR.embedding : "ink-2"), ink, 0.63), 19);
       }
     }
     if (blocks.some((b) => hasWeights(b.block))) key("Trained weights", (x, y) => circle(x + 5, y, 2.8, ink("ink-2")), 13);
     if (blocks.some((b) => b.block.frozen)) key("Frozen", (x, y) => `<g transform="${move(x, y - 6)}">${stroke(lock, ink("ink-2"))}</g>`);
-    for (const role of new Set(links.map((l) => l.role ?? "data"))) {
+    const roles = new Set(links.map((l) => l.role ?? "data"));
+    for (const role of roles) {
+      if (role === "data" && roles.size === 1) continue;
       const label = role[0]!.toUpperCase() + role.slice(1);
-      key(label, (x, y) => stroke(`M${fmt(x)} ${fmt(y)}h20`, ink("ink-2"), role === "skip" ? 1.8 : 1.4, dash(role)), 26);
+      key(label, (x, y) => stroke(`M${fmt(x)} ${fmt(y)}h20`, ink(role === "skip" ? "ink" : "ink-2"), role === "skip" ? 1.8 : 1.4, dash(role)), 26);
     }
-    if (links.some((l) => l.back)) key("Return", (x, y) => stroke(`M${fmt(x)} ${fmt(y + 4)}h11v-8h-11m3 -3l-3 3 3 3`, ink("ink-2")));
-    if (links.some((l) => l.stopGradient)) key("Stop gradient", (x, y) => slash(x + 6, y, 0, ink));
-    if (net.paths?.length) {
+    for (const [field, name] of [["broadcast", "Broadcast"], ["stopGradient", "Stop gradient"]] as const) {
+      if (links.some((l) => l[field])) key(name, (x, y) =>
+        `<g transform="${move(x + 7, y)}">${stroke("M-7 0H7", ink("ink-2"))}${shaftMark(ink, field === "broadcast")}</g>`, 20);
+    }
+    if (net.paths?.length && !options.path) {
       x = margin;
       y += 22;
-      for (const p of net.paths) {
-        key(p.description ? `${p.name} · ${p.description}` : p.name,
-          (x, y) => rect(x, y - 6, 14, 12, { fill: ink("accent-soft"), stroke: ink("accent"), rx: 6 }), 19);
+      for (const [i, p] of net.paths.entries()) {
+        key(p.description ? `${p.name} · ${p.description}` : p.name, (x, y) =>
+          `<g data-path="${esc(p.id)}">${pill(x, y + 3, String(i + 1), { size: 9.5, ink: ink("accent"), fill: ink("accent-soft") }).svg}</g>`, 28);
       }
     }
     for (const [name, badge] of ties(net)) {
-      if (!blocks.some((b) => b.badge === badge)) continue;
-      const names = blocks.filter((b) => b.badge === badge).map((b) => b.name);
+      const names = net.blocks.filter((b) => b.weights === name).map(nameOf);
       paragraph(`${badge} · Shared weights “${name}” · ${names.join(", ")}`);
     }
     body.push("</g>");
   }
   if (net.symbols?.length) paragraph(net.symbols.map((s) =>
-    s.name + (s.value !== undefined ? ` = ${s.value}` : "") + (s.meaning ? ` (${s.meaning})` : ""),
+    s.name + (s.value !== undefined ? ` = ${s.value}` : "") + (s.meaning ? `: ${s.meaning.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : ""),
   ).join(" · "), true);
   const source = net.sources?.[0];
   if (source) {
