@@ -79,8 +79,14 @@
   ],
   "blocks": [
     {
-      "id": "tokens",
+      "id": "prompt",
       "kind": "input",
+      "name": "Initial tokens",
+      "note": "Start with a training sequence or a prompt."
+    },
+    {
+      "id": "tokens",
+      "kind": "state",
       "name": "Token sequence",
       "note": "Use up to n_ctx tokens."
     },
@@ -88,6 +94,10 @@
       "id": "token-embedding",
       "kind": "embedding",
       "name": "Token embedding",
+      "params": {
+        "dim": "d_model",
+        "vocab": "V"
+      },
       "weights": "tokens"
     },
     {
@@ -95,6 +105,8 @@
       "kind": "positional-encoding",
       "name": "Position embedding",
       "params": {
+        "dim": "d_model",
+        "max": "n_ctx",
         "type": "learned"
       }
     },
@@ -130,10 +142,11 @@
       "name": "Masked self-attention",
       "parent": "decoder",
       "params": {
+        "d_k": "d_k",
         "heads": "h",
         "masked": true
       },
-      "formula": "head = softmax(mask(QKᵀ / √d_k)) V"
+      "formula": "headᵢ = softmax(mask(Qᵢ Kᵢᵀ / √d_k)) Vᵢ, MHA = Concat(head₁, …, headₕ) Wᴼ"
     },
     {
       "id": "attn-add",
@@ -218,7 +231,10 @@
       "name": "Next tokens",
       "paths": [
         "train"
-      ]
+      ],
+      "place": {
+        "rank": 3
+      }
     },
     {
       "id": "loss",
@@ -227,7 +243,8 @@
       "formula": "L = −Σᵢ log softmax(logitsᵢ)[targetᵢ] / n",
       "paths": [
         "train"
-      ]
+      ],
+      "note": "Average the loss over the batch before backpropagation."
     },
     {
       "id": "softmax",
@@ -254,9 +271,35 @@
         "infer"
       ],
       "note": "Append to the current sequence and keep at most n_ctx tokens."
+    },
+    {
+      "id": "generated",
+      "kind": "output",
+      "name": "Generated token",
+      "paths": [
+        "infer"
+      ],
+      "place": {
+        "rank": 10
+      }
+    },
+    {
+      "id": "optimizer",
+      "kind": "optimizer",
+      "name": "Optimizer",
+      "paths": [
+        "train"
+      ],
+      "note": "Update all trained weights, including the embeddings and output projection."
     }
   ],
   "links": [
+    {
+      "id": "prompt-to-tokens",
+      "from": "prompt",
+      "to": "tokens",
+      "shape": "B × n"
+    },
     {
       "id": "tokens-to-token-embedding",
       "from": "tokens",
@@ -418,6 +461,35 @@
       "back": true,
       "paths": [
         "infer"
+      ]
+    },
+    {
+      "id": "sample-to-generated",
+      "from": "sample",
+      "to": "generated",
+      "shape": "B × 1",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "loss-to-optimizer",
+      "from": "loss",
+      "to": "optimizer",
+      "label": "∇θ L",
+      "role": "gradient",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "optimizer-to-decoder",
+      "from": "optimizer",
+      "to": "decoder",
+      "role": "update",
+      "back": true,
+      "paths": [
+        "train"
       ]
     }
   ]

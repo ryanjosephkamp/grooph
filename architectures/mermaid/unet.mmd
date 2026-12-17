@@ -70,7 +70,7 @@ flowchart TB
     n_up_4_conv_2("Convolution")
     n_up_4_relu_2("ReLU")
     n_up_4_upconv -->|"B × 512 × 56 × 56"| n_up_4_concat
-    n_up_4_crop ==>|"B × 512 × 56 × 56"| n_up_4_concat
+    n_up_4_crop -->|"B × 512 × 56 × 56"| n_up_4_concat
     n_up_4_concat -->|"B × 1024 × 56 × 56"| n_up_4_conv_1
     n_up_4_conv_1 -->|"B × 512 × 54 × 54"| n_up_4_relu_1
     n_up_4_relu_1 -->|"B × 512 × 54 × 54"| n_up_4_conv_2
@@ -86,7 +86,7 @@ flowchart TB
     n_up_3_conv_2("Convolution")
     n_up_3_relu_2("ReLU")
     n_up_3_upconv -->|"B × 256 × 104 × 104"| n_up_3_concat
-    n_up_3_crop ==>|"B × 256 × 104 × 104"| n_up_3_concat
+    n_up_3_crop -->|"B × 256 × 104 × 104"| n_up_3_concat
     n_up_3_concat -->|"B × 512 × 104 × 104"| n_up_3_conv_1
     n_up_3_conv_1 -->|"B × 256 × 102 × 102"| n_up_3_relu_1
     n_up_3_relu_1 -->|"B × 256 × 102 × 102"| n_up_3_conv_2
@@ -102,7 +102,7 @@ flowchart TB
     n_up_2_conv_2("Convolution")
     n_up_2_relu_2("ReLU")
     n_up_2_upconv -->|"B × 128 × 200 × 200"| n_up_2_concat
-    n_up_2_crop ==>|"B × 128 × 200 × 200"| n_up_2_concat
+    n_up_2_crop -->|"B × 128 × 200 × 200"| n_up_2_concat
     n_up_2_concat -->|"B × 256 × 200 × 200"| n_up_2_conv_1
     n_up_2_conv_1 -->|"B × 128 × 198 × 198"| n_up_2_relu_1
     n_up_2_relu_1 -->|"B × 128 × 198 × 198"| n_up_2_conv_2
@@ -118,7 +118,7 @@ flowchart TB
     n_up_1_conv_2("Convolution")
     n_up_1_relu_2("ReLU")
     n_up_1_upconv -->|"B × 64 × 392 × 392"| n_up_1_concat
-    n_up_1_crop ==>|"B × 64 × 392 × 392"| n_up_1_concat
+    n_up_1_crop -->|"B × 64 × 392 × 392"| n_up_1_concat
     n_up_1_concat -->|"B × 128 × 392 × 392"| n_up_1_conv_1
     n_up_1_conv_1 -->|"B × 64 × 390 × 390"| n_up_1_relu_1
     n_up_1_relu_1 -->|"B × 64 × 390 × 390"| n_up_1_conv_2

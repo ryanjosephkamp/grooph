@@ -41,7 +41,7 @@ flowchart TB
   n_reconstruction -->|"B × 784"| n_recon_loss
   n_recon_loss -->|"B"| n_loss
   n_kl -->|"B"| n_loss
-  n_loss -->|"B"| n_optimizer
+  n_loss -.->|"∇θ L"| n_optimizer
   n_optimizer -.-> n_encoder
   n_optimizer -.-> n_decoder
   classDef ends fill:#e8edeb,stroke:#5f6764,color:#1a201e

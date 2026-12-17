@@ -118,7 +118,8 @@
       "formula": "z = μ + exp(½ log σ²) ⊙ ε",
       "paths": [
         "train"
-      ]
+      ],
+      "note": "Draw ε independently. For fixed ε, z is a deterministic, differentiable function of μ and log σ², so gradients reach both encoder heads."
     },
     {
       "id": "prior",
@@ -194,15 +195,20 @@
       "formula": "−½ Σ (1 + log σ² − μ² − σ²)",
       "paths": [
         "train"
-      ]
+      ],
+      "place": {
+        "rank": 5
+      }
     },
     {
       "id": "loss",
       "kind": "add",
       "name": "Loss",
+      "formula": "−ELBO = L_recon + D_KL",
       "paths": [
         "train"
-      ]
+      ],
+      "note": "Minimizing the sum maximizes the evidence lower bound (ELBO). Average the loss over the batch before backpropagation."
     },
     {
       "id": "optimizer",
@@ -381,7 +387,8 @@
       "id": "loss-to-optimizer",
       "from": "loss",
       "to": "optimizer",
-      "shape": "B",
+      "label": "∇θ L",
+      "role": "gradient",
       "paths": [
         "train"
       ]

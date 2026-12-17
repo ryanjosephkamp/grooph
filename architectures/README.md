@@ -11,9 +11,9 @@ grooph image translation.grooph-net.json --open dec-layer --out decoder.svg
 
 ## [Image classifier](cnn-classifier.grooph-net.json)
 
-`cnn-classifier` · 19 blocks · 17 links · [Light](pictures/cnn-classifier.svg) · [Dark](pictures/cnn-classifier.dark.svg) · [Mermaid](mermaid/cnn-classifier.mmd)
+`cnn-classifier` · 19 blocks · 16 links · [Light](pictures/cnn-classifier.svg) · [Dark](pictures/cnn-classifier.dark.svg) · [Mermaid](mermaid/cnn-classifier.mmd)
 
-Two convolution stages turn a grayscale image into 16 small feature maps. Follow the logits to the loss during training or through softmax to see the probability of each digit.
+This modern adaptation of LeNet-5 classifies 28 × 28 grayscale images. It uses ReLU, max pooling, and a linear classifier trained with cross-entropy.
 
 - [Gradient-Based Learning Applied to Document Recognition](https://doi.org/10.1109/5.726791), LeCun et al., 1998
 
@@ -27,7 +27,7 @@ Training teaches the U-Net to predict the noise added to a clean image. To sampl
 
 ## [GPT-2 small](gpt-decoder.grooph-net.json)
 
-`gpt-decoder` · 22 blocks · 23 links · [Light](pictures/gpt-decoder.svg) · [Dark](pictures/gpt-decoder.dark.svg) · [Mermaid](mermaid/gpt-decoder.mmd)
+`gpt-decoder` · 25 blocks · 27 links · [Light](pictures/gpt-decoder.svg) · [Dark](pictures/gpt-decoder.dark.svg) · [Mermaid](mermaid/gpt-decoder.mmd)
 
 GPT-2 predicts the next token from the tokens to its left. Trace the two shortcuts around the normalization and the operation that follows it. At inference, each new token extends the sequence.
 
@@ -38,7 +38,7 @@ GPT-2 predicts the next token from the tokens to its left. Trace the two shortcu
 
 `rag-pipeline` · 10 blocks · 11 links · [Light](pictures/rag-pipeline.svg) · [Dark](pictures/rag-pipeline.dark.svg) · [Mermaid](mermaid/rag-pipeline.mmd)
 
-This pipeline looks up passages before answering a question. Follow the question to both the search and the prompt, and notice that the two embedding blocks share weights. Lewis et al. used separate query and document encoders, froze the document encoder, and marginalized a BART generator’s predictions over the retrieved passages.
+A shared text encoder maps questions and passages into the same vector space. This pipeline sends the closest passages to a language model with the question. Lewis et al. used separate encoders and combined predictions over passages.
 
 - [Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401), Lewis et al., 2020
 
@@ -52,7 +52,7 @@ A residual block learns a change to its input. Compare the identity shortcuts on
 
 ## [Transformer](transformer.grooph-net.json)
 
-`transformer` · 77 blocks · 69 links · [Light](pictures/transformer.svg) · [Dark](pictures/transformer.dark.svg) · [Mermaid](mermaid/transformer.mmd)
+`transformer` · 82 blocks · 78 links · [Light](pictures/transformer.svg) · [Dark](pictures/transformer.dark.svg) · [Mermaid](mermaid/transformer.mmd)
 
 The encoder reads the input sequence, and the decoder predicts the next output token. Follow the keys and values from the encoder to every decoder layer. Open the decoder’s masked attention and then its scaled dot-product attention to see where the mask hides future tokens.
 

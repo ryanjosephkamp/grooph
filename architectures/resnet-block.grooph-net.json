@@ -494,8 +494,7 @@
       "id": "downsample-projection-bn-to-downsample-add",
       "from": "downsample-projection-bn",
       "to": "downsample-add",
-      "shape": "B × 128 × 28 × 28",
-      "role": "skip"
+      "shape": "B × 128 × 28 × 28"
     },
     {
       "id": "downsample-add-to-downsample-relu",

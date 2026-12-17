@@ -146,9 +146,14 @@ flowchart BT
     n_dec_cross_norm ==>|"B × m × d_model"| n_dec_ff_add
   end
   n_linear("Linear")
+  n_loss("Cross-entropy")
+  n_optimizer("Optimizer")
   n_softmax("Softmax")
   n_probabilities(["Output probabilities"])
   n_next_token("Next token")
+  n_bos(["#lt;bos#gt;"])
+  n_append("Append token")
+  n_generated(["Generated sequence"])
   n_inputs -->|"B × n"| n_enc_embedding
   n_enc_embedding -->|"B × n × d_model"| n_enc_add
   n_enc_position -->|"B × n × d_model"| n_enc_add
@@ -164,9 +169,18 @@ flowchart BT
   n_linear -->|"B × m × V"| n_softmax
   n_softmax -->|"B × m × V"| n_probabilities
   n_probabilities -->|"B × m × V"| n_next_token
-  n_next_token -.->|"Append · B × 1"| n_shifted_outputs
+  n_bos -->|"B × 1"| n_shifted_outputs
+  n_shifted_outputs -->|"B × m"| n_append
+  n_next_token -->|"B × 1"| n_append
+  n_append -.->|"B × m_next"| n_shifted_outputs
+  n_append -->|"At #lt;eos#gt; · B × m_out"| n_generated
+  n_linear -->|"B × m × V"| n_loss
+  n_targets -->|"B × m"| n_loss
+  n_loss -.->|"∇θ L"| n_optimizer
+  n_optimizer -.-> n_enc_layer
+  n_optimizer -.-> n_dec_layer
   classDef ends fill:#e8edeb,stroke:#5f6764,color:#1a201e
-  class n_inputs,n_enc_input,n_targets,n_shifted_outputs,n_dec_input,n_probabilities ends
+  class n_inputs,n_enc_input,n_targets,n_shifted_outputs,n_dec_input,n_probabilities,n_bos,n_generated ends
   classDef embedding fill:#fdfefe,stroke:#b5306e,color:#1a201e
   class n_enc_embedding,n_enc_position,n_dec_embedding,n_dec_position embedding
   classDef join fill:#e8edeb,stroke:#5f6764,color:#1a201e
@@ -174,10 +188,12 @@ flowchart BT
   classDef layers fill:#fdfefe,stroke:#2b5f9e,color:#1a201e
   class n_enc_self_q,n_enc_self_k,n_enc_self_v,n_enc_self_out,n_enc_ff_expand,n_enc_ff_project,n_dec_self_q,n_dec_self_k,n_dec_self_v,n_dec_self_out,n_dec_cross_q,n_dec_cross_k,n_dec_cross_v,n_dec_cross_out,n_dec_ff_expand,n_dec_ff_project,n_linear layers
   classDef math fill:#e8edeb,stroke:#5f6764,color:#1a201e
-  class n_enc_self_sdpa_dot,n_enc_self_sdpa_scale,n_enc_self_sdpa_sum,n_dec_self_sdpa_dot,n_dec_self_sdpa_scale,n_dec_self_sdpa_mask,n_dec_self_sdpa_sum,n_dec_cross_sdpa_dot,n_dec_cross_sdpa_scale,n_dec_cross_sdpa_sum math
+  class n_enc_self_sdpa_dot,n_enc_self_sdpa_scale,n_enc_self_sdpa_sum,n_dec_self_sdpa_dot,n_dec_self_sdpa_scale,n_dec_self_sdpa_mask,n_dec_self_sdpa_sum,n_dec_cross_sdpa_dot,n_dec_cross_sdpa_scale,n_dec_cross_sdpa_sum,n_append math
   classDef activation fill:#fdfefe,stroke:#1f7a4d,color:#1a201e
   class n_enc_self_sdpa_softmax,n_enc_ff_relu,n_dec_self_sdpa_softmax,n_dec_cross_sdpa_softmax,n_dec_ff_relu,n_softmax activation
   classDef normalization fill:#fdfefe,stroke:#955500,color:#1a201e
   class n_enc_self_norm,n_enc_ff_norm,n_dec_self_norm,n_dec_cross_norm,n_dec_ff_norm normalization
+  classDef pipeline fill:#fdfefe,stroke:#0f7c8c,color:#1a201e
+  class n_loss,n_optimizer pipeline
   classDef sampling fill:#fdfefe,stroke:#7a4cc2,color:#1a201e
   class n_next_token sampling

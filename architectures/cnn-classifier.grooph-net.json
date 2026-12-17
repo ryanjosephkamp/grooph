@@ -3,7 +3,7 @@
   "id": "cnn-classifier",
   "name": "Image classifier",
   "version": 1,
-  "description": "Two convolution stages turn a grayscale image into 16 small feature maps. Follow the logits to the loss during training or through softmax to see the probability of each digit.",
+  "description": "This modern adaptation of LeNet-5 classifies 28 × 28 grayscale images. It uses ReLU, max pooling, and a linear classifier trained with cross-entropy.",
   "sources": [
     {
       "title": "Gradient-Based Learning Applied to Document Recognition",
@@ -37,12 +37,13 @@
     {
       "id": "classifier",
       "kind": "model",
-      "name": "Classifier"
+      "name": "Classifier",
+      "note": "LeNet-5 used 32 × 32 inputs, scaled tanh, learned average subsampling, and sparse connections in the second convolution. Here, every filter sees every input channel. The last pool yields 256 features instead of 400. We omit the 84-unit hidden layer and replace the radial basis outputs with logits."
     },
     {
       "id": "stage-1",
       "kind": "block",
-      "name": "Stage 1 · 6 channels",
+      "name": "6 channels",
       "parent": "classifier",
       "collapsed": true
     },
@@ -82,7 +83,7 @@
     {
       "id": "stage-2",
       "kind": "block",
-      "name": "Stage 2 · 16 channels",
+      "name": "16 channels",
       "parent": "classifier",
       "collapsed": true
     },
@@ -161,10 +162,7 @@
       "name": "Class labels",
       "paths": [
         "train"
-      ],
-      "place": {
-        "rank": 0
-      }
+      ]
     },
     {
       "id": "cross-entropy",
@@ -174,7 +172,7 @@
       "paths": [
         "train"
       ],
-      "note": "Cross-entropy takes logits and applies the softmax itself."
+      "note": "Cross-entropy takes logits and applies the softmax itself. Average the loss over the batch before backpropagation."
     },
     {
       "id": "optimizer",
@@ -281,22 +279,11 @@
       ]
     },
     {
-      "id": "cross-entropy-to-classifier",
-      "from": "cross-entropy",
-      "to": "classifier",
-      "shape": "B × 10",
-      "role": "gradient",
-      "back": true,
-      "paths": [
-        "train"
-      ]
-    },
-    {
       "id": "cross-entropy-to-optimizer",
       "from": "cross-entropy",
       "to": "optimizer",
-      "shape": "B",
-      "label": "Loss",
+      "label": "∇θ L",
+      "role": "gradient",
       "paths": [
         "train"
       ]

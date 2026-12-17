@@ -121,6 +121,8 @@ The `shape` is text such as `B × n × d_model`, and its `label` names what it c
 | `gradient` | A gradient from the loss. |
 | `update` | A change to the weights from the optimizer. |
 
+In the built-in training loops, the loss block averages the batch loss and sends its parameter gradients (`∇θ L`) to the optimizer. The optimizer sends an `update` back to the blocks with trained weights.
+
 Set `broadcast` to `true` to reach every copy in a series. Set `stopGradient` to `true` to prevent a gradient from flowing back along the link.
 
 Set `back` to `true` on the link that closes a loop, including a self-link. In the training pipeline, the link from the optimizer back to the classifier has both `"role": "update"` and `"back": true`.
@@ -207,14 +209,14 @@ In [Inputs to attention](../fixtures/nets/valid/projections-example.grooph-net.j
 
 ### Reading the picture
 
-- A box gives the block's name and parameters. The color tells you the family (see section 1). A true setting such as `masked` appears by name. The SVG keeps the full name and parameters in the box's title if the text runs long.
-- A corner dot marks a block with trained weights. A dashed border and a lock mean the weights stay fixed here. Matching badges such as **W1** identify blocks that share weights. The key names the tie.
+- A box gives the block's name and parameters. The color tells you the family (see section 1). The Ink theme uses one ink and omits the family swatches. A true setting such as `masked` appears by name. The SVG keeps the full name and parameters in the box's title if the text runs long.
+- A corner dot marks a block with trained weights, including a folded box that contains such a block. A dashed border and a lock mean the weights stay fixed here. Matching badges such as **W1** identify blocks that share weights. The key names the tie.
 - Inputs and outputs are plain text. A pill holds a state. A wave in a circle means sinusoidal position information. Other position encodings use the embedding color in a box. A pipeline block has a small mark for its kind, such as a cylinder for a dataset or store.
 - A circled plus adds, a pair of bars concatenates, and a circled cross multiplies element by element.
 - A frame shows a block's contents. A folded box has a triangle and a count of the blocks directly inside. An arrow to the whole block ends at its frame when open. An arrow to a hidden block ends at the outermost fold.
 - **N ×** beside a frame or **× N** on a stack means N copies. A fan of copies means they run in parallel.
 - Each arrow points to the block that receives the data. The label near the arrowhead names it, and the text beside the line gives its shape. A skip runs beside the blocks it passes. A dotted line carries a condition. Short dashes carry a gradient, and alternating dashes and dots carry an update. A fork marks a broadcast to every copy. A return runs in the margin. Two slashes across a line stop the gradient.
-- Tags name the paths that use a block. A link has a tag when it belongs to fewer paths than either end. Compare [all paths](../fixtures/nets/pictures/training-pipeline.light.svg), [training](../fixtures/nets/pictures/training-pipeline.train.svg), and [inference](../fixtures/nets/pictures/training-pipeline.infer.svg). With one path selected, the rest fades.
+- Tags name the paths that use a block. A link has a tag when it belongs to fewer paths than both ends. Compare [all paths](../fixtures/nets/pictures/training-pipeline.light.svg), [training](../fixtures/nets/pictures/training-pipeline.train.svg), and [inference](../fixtures/nets/pictures/training-pipeline.infer.svg). With one path selected, the rest fades.
 - The key below the drawing covers the families, marks, lines, path tags, and weight ties in use. The symbols and the first source's credit follow it.
 
 ### Drawing options
@@ -251,7 +253,7 @@ With ES modules, add `import "grooph/browser/net"` alongside `import { render, m
 
 `netOutline(net)` gives one line per block in layout order. Indentation shows nesting, even inside folds. Each line includes the kind, parameters, repeat, paths, equation, note, and the shapes coming in and going out. The SVG uses it as its description. `netOutlineMarkdown(net)` and `grooph outline` give the same information as a nested list.
 
-`netMermaid(net)` and `grooph mermaid` write a flowchart in the net's direction. A subgraph shows each block with contents and gives its repeat in the title. Ends use stadiums, joins use circles, and the other blocks use rounded boxes. Classes carry the family colors. A link can say both its label and its shape. Skips are thick. Conditions, gradients, updates, and returns are dotted. Each link sits in the innermost subgraph containing both ends. Mermaid can ignore a subgraph's direction when one of its nodes connects outside it. The flowchart omits broadcast marks, gradient stops, and the distinction between parallel and serial copies. Keep the JSON for editing. The flowchart leaves out parameters, paths, and symbol definitions, and `grooph import` reads Mermaid as a graph.
+`netMermaid(net)` and `grooph mermaid` write a flowchart in the net's direction. A subgraph shows each block with contents and gives its repeat in the title. Ends use stadiums, joins use circles, and the other blocks use rounded boxes. Classes carry the family colors. A link can say both its label and its shape. Skips are thick. Conditions, gradients, updates, and returns are dotted. Each link sits in the innermost subgraph containing both ends. A self-link on a whole subgraph appears as a comment because Mermaid cannot lay out that loop. Mermaid can ignore a subgraph's direction when one of its nodes connects outside it. The flowchart omits broadcast marks, gradient stops, and the distinction between parallel and serial copies. Keep the JSON for editing. The flowchart leaves out parameters, paths, and symbol definitions, and `grooph import` reads Mermaid as a graph.
 
 ### Commands
 

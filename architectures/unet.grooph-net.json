@@ -374,7 +374,7 @@
       "params": {
         "border": 4
       },
-      "note": "Unpadded convolutions shrink the feature maps. Crop the copy to match the up-convolution."
+      "note": "The border gives the number of pixels per side. Crop the copied features to match the up-convolution after the unpadded convolutions shrink the image."
     },
     {
       "id": "up-4-concat",
@@ -455,7 +455,7 @@
       "params": {
         "border": 16
       },
-      "note": "Unpadded convolutions shrink the feature maps. Crop the copy to match the up-convolution."
+      "note": "The border gives the number of pixels per side. Crop the copied features to match the up-convolution after the unpadded convolutions shrink the image."
     },
     {
       "id": "up-3-concat",
@@ -536,7 +536,7 @@
       "params": {
         "border": 40
       },
-      "note": "Unpadded convolutions shrink the feature maps. Crop the copy to match the up-convolution."
+      "note": "The border gives the number of pixels per side. Crop the copied features to match the up-convolution after the unpadded convolutions shrink the image."
     },
     {
       "id": "up-2-concat",
@@ -617,7 +617,7 @@
       "params": {
         "border": 88
       },
-      "note": "Unpadded convolutions shrink the feature maps. Crop the copy to match the up-convolution."
+      "note": "The border gives the number of pixels per side. Crop the copied features to match the up-convolution after the unpadded convolutions shrink the image."
     },
     {
       "id": "up-1-concat",
@@ -859,8 +859,7 @@
       "id": "up-4-crop-to-up-4-concat",
       "from": "up-4-crop",
       "to": "up-4-concat",
-      "shape": "B × 512 × 56 × 56",
-      "role": "skip"
+      "shape": "B × 512 × 56 × 56"
     },
     {
       "id": "up-4-concat-to-up-4-conv-1",
@@ -909,8 +908,7 @@
       "id": "up-3-crop-to-up-3-concat",
       "from": "up-3-crop",
       "to": "up-3-concat",
-      "shape": "B × 256 × 104 × 104",
-      "role": "skip"
+      "shape": "B × 256 × 104 × 104"
     },
     {
       "id": "up-3-concat-to-up-3-conv-1",
@@ -959,8 +957,7 @@
       "id": "up-2-crop-to-up-2-concat",
       "from": "up-2-crop",
       "to": "up-2-concat",
-      "shape": "B × 128 × 200 × 200",
-      "role": "skip"
+      "shape": "B × 128 × 200 × 200"
     },
     {
       "id": "up-2-concat-to-up-2-conv-1",
@@ -1009,8 +1006,7 @@
       "id": "up-1-crop-to-up-1-concat",
       "from": "up-1-crop",
       "to": "up-1-concat",
-      "shape": "B × 64 × 392 × 392",
-      "role": "skip"
+      "shape": "B × 64 × 392 × 392"
     },
     {
       "id": "up-1-concat-to-up-1-conv-1",

@@ -14,12 +14,12 @@ flowchart LR
   n_documents --> n_chunk
   n_chunk --> n_doc_embedding
   n_chunk -->|"Text"| n_store
-  n_doc_embedding -->|"B × d"| n_store
+  n_doc_embedding -->|"M × d"| n_store
   n_question --> n_query_embedding
   n_query_embedding -->|"B × d"| n_retrieve
   n_store -->|"Index"| n_retrieve
   n_question -->|"Question"| n_prompt
-  n_retrieve -.->|"Passages"| n_prompt
+  n_retrieve -.->|"Passages · B × k"| n_prompt
   n_prompt -->|"Prompt"| n_generator
   n_generator --> n_answer
   classDef pipeline fill:#fdfefe,stroke:#0f7c8c,color:#1a201e

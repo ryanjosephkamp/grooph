@@ -147,6 +147,7 @@
       "kind": "model",
       "name": "U-Net",
       "formula": "ε_θ(x_t, t)",
+      "note": "This padded, time-conditioned U-Net preserves H × W. It adds residual blocks, timestep embeddings, and self-attention to the original U-Net, whose unpadded convolutions shrink the image.",
       "place": {
         "rank": 2,
         "lane": 1
@@ -160,6 +161,7 @@
       "paths": [
         "train"
       ],
+      "note": "Average the loss over the batch before backpropagation.",
       "place": {
         "rank": 3,
         "lane": 0
@@ -171,7 +173,11 @@
       "name": "Optimizer",
       "paths": [
         "train"
-      ]
+      ],
+      "place": {
+        "rank": 4,
+        "lane": 0
+      }
     },
     {
       "id": "z",
@@ -194,7 +200,7 @@
       "paths": [
         "sample"
       ],
-      "note": "Libraries call the reverse step a scheduler.",
+      "note": "Libraries call this step a scheduler. Ho et al. fix the variance at σ_t² = β_t or σ_t² = β̃_t = ((1 − ᾱ_{t−1}) / (1 − ᾱ_t)) β_t.",
       "place": {
         "rank": 4,
         "lane": 2
@@ -285,7 +291,8 @@
       "id": "loss-to-optimizer",
       "from": "loss",
       "to": "optimizer",
-      "shape": "B",
+      "label": "∇θ L",
+      "role": "gradient",
       "paths": [
         "train"
       ]

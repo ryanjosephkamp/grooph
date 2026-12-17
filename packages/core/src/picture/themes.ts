@@ -29,6 +29,7 @@ export type ThemeStyle = {
   scope: string;
   cards: string;
   transitDashes: string;
+  finish?: (svg: string, name: string) => string;
   chalkShapes: string;
   chalkFilter: string;
 };
@@ -207,13 +208,13 @@ const transit: ThemeValues = {
   face: SANS,
   rules: (c, style) =>
     // The plain edges take the route's color. Their own is written on them, so the rule has to outrank it.
-    `& [data-edge] [style="stroke:${c("ink-2")}"]{stroke:${c("route")}!important}& [data-edge] [style="fill:${c("ink-2")}"]{fill:${c("route")}!important}` +
+    (style ? "" : `& [data-edge] [style="stroke:${c("ink-2")}"]{stroke:${c("route")}!important}& [data-edge] [style="fill:${c("ink-2")}"]{fill:${c("route")}!important}`) +
     `${LINE}{stroke-width:4.5}` +
     `& [data-edge] path[stroke-dasharray="5 3"]{stroke-dasharray:10 5;stroke-linecap:butt}& [data-edge] path[stroke-dasharray="1.5 3"]{stroke-dasharray:.1 8}` +
     (style?.transitDashes ?? "") +
     // The arrowheads, larger about their own middle. Only where that can be said: a renderer that knows `transform`
     // and not `transform-box` (the CLI's, for a PNG) would move each one across the picture.
-    `@supports (transform-box:fill-box){& [data-edge] path+path,& [data-edge] circle+path{transform-box:fill-box;transform-origin:center;transform:scale(1.6)}}` +
+    (style ? "" : `@supports (transform-box:fill-box){& [data-edge] path+path,& [data-edge] circle+path{transform-box:fill-box;transform-origin:center;transform:scale(1.6)}}`) +
     `& [data-edge] circle{r:4.2px;stroke:${c("bg")};stroke-width:1.5}` +
     `${CARD}{stroke-width:2.6}${GATE}{stroke-width:4.2}${PERSON}{stroke-width:3.4}` +
     `${plain(style)}{rx:22px;ry:22px}${STOP}{rx:5px;ry:5px}` +
@@ -342,6 +343,7 @@ export function themedWith(svg: string, name: string | undefined, form: PictureT
   // so none of them can stand where these are looked for.
   const frame = /^(<svg [^>]* data-picture="[a-z]+")([^>]*>)(<title>[^<]*<\/title>)<style>[^<]*<\/style>(<rect [^>]*\/>)/;
   if (!frame.test(svg) || /^<svg [^>]* data-look=/.test(svg)) throw new Error("themed() takes a picture as core draws it to follow the viewer: picture(doc), with no theme of its own");
+  if (style?.finish) svg = style.finish(svg, parts.name);
   const out = svg.replace(frame, (_, root: string, rest: string, title: string, background: string) => `${root} data-look="${parts.name}"${rest}${title}<style>${parts.css}</style>${parts.defs ? `<defs>${parts.defs}</defs>` : ""}${background}${parts.ground}`);
   if (form === "auto") return out;
   // Only in a `style` attribute, which is where a picture's colors are; a word a document holds is never one.

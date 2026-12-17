@@ -28,6 +28,10 @@
       "meaning": "tokens in the shifted output sequence"
     },
     {
+      "name": "m_next",
+      "meaning": "prefix length after appending one token"
+    },
+    {
       "name": "N",
       "value": "6",
       "meaning": "layers per stack"
@@ -60,6 +64,10 @@
     {
       "name": "V",
       "meaning": "shared vocabulary size"
+    },
+    {
+      "name": "m_out",
+      "meaning": "generated tokens before the end token"
     }
   ],
   "paths": [
@@ -91,6 +99,7 @@
     {
       "id": "enc-position",
       "kind": "positional-encoding",
+      "name": "Positional encoding",
       "params": {
         "type": "sinusoidal"
       },
@@ -227,10 +236,13 @@
     },
     {
       "id": "enc-self-add-norm",
-      "kind": "block",
+      "kind": "norm",
       "name": "Add & norm",
       "parent": "enc-layer",
       "collapsed": true,
+      "params": {
+        "type": "layer"
+      },
       "formula": "LayerNorm(x + Sublayer(x))"
     },
     {
@@ -286,10 +298,13 @@
     },
     {
       "id": "enc-ff-add-norm",
-      "kind": "block",
+      "kind": "norm",
       "name": "Add & norm",
       "parent": "enc-layer",
       "collapsed": true,
+      "params": {
+        "type": "layer"
+      },
       "formula": "LayerNorm(x + Sublayer(x))"
     },
     {
@@ -313,13 +328,16 @@
       "paths": [
         "train"
       ],
-      "note": "Teacher forcing supplies the full target sequence at once."
+      "note": "Teacher forcing supplies the full target sequence at once.",
+      "place": {
+        "rank": 0
+      }
     },
     {
       "id": "shifted-outputs",
       "kind": "state",
       "name": "Outputs (shifted right)",
-      "note": "Start with a start token. During inference, append each prediction to the prefix."
+      "note": "For training, prepend <bos> and drop the last target. For inference, start with <bos> and extend the prefix one token at a time."
     },
     {
       "id": "dec-embedding",
@@ -334,6 +352,7 @@
     {
       "id": "dec-position",
       "kind": "positional-encoding",
+      "name": "Positional encoding",
       "params": {
         "type": "sinusoidal"
       },
@@ -478,10 +497,13 @@
     },
     {
       "id": "dec-self-add-norm",
-      "kind": "block",
+      "kind": "norm",
       "name": "Add & norm",
       "parent": "dec-layer",
       "collapsed": true,
+      "params": {
+        "type": "layer"
+      },
       "formula": "LayerNorm(x + Sublayer(x))"
     },
     {
@@ -527,7 +549,7 @@
         "in": "d_model",
         "out": "d_k"
       },
-      "formula": "Q = X W_Q"
+      "formula": "Q = X_dec W_Q"
     },
     {
       "id": "dec-cross-k",
@@ -538,7 +560,7 @@
         "in": "d_model",
         "out": "d_k"
       },
-      "formula": "K = X W_K"
+      "formula": "K = H_enc W_K"
     },
     {
       "id": "dec-cross-v",
@@ -549,7 +571,7 @@
         "in": "d_model",
         "out": "d_v"
       },
-      "formula": "V = X W_V"
+      "formula": "V = H_enc W_V"
     },
     {
       "id": "dec-cross-sdpa",
@@ -603,10 +625,13 @@
     },
     {
       "id": "dec-cross-add-norm",
-      "kind": "block",
+      "kind": "norm",
       "name": "Add & norm",
       "parent": "dec-layer",
       "collapsed": true,
+      "params": {
+        "type": "layer"
+      },
       "formula": "LayerNorm(x + Sublayer(x))"
     },
     {
@@ -662,10 +687,13 @@
     },
     {
       "id": "dec-ff-add-norm",
-      "kind": "block",
+      "kind": "norm",
       "name": "Add & norm",
       "parent": "dec-layer",
       "collapsed": true,
+      "params": {
+        "type": "layer"
+      },
       "formula": "LayerNorm(x + Sublayer(x))"
     },
     {
@@ -694,13 +722,31 @@
       "weights": "tokens"
     },
     {
+      "id": "loss",
+      "kind": "loss",
+      "name": "Cross-entropy",
+      "paths": [
+        "train"
+      ],
+      "note": "Compare logits with the unshifted targets. Vaswani et al. use label smoothing with ε_ls = 0.1 (§5.4). Average the loss over the batch before backpropagation."
+    },
+    {
+      "id": "optimizer",
+      "kind": "optimizer",
+      "name": "Optimizer",
+      "paths": [
+        "train"
+      ],
+      "note": "Update all trained weights, including the embeddings and output projection."
+    },
+    {
       "id": "softmax",
       "kind": "softmax",
       "formula": "pᵢ = exp(logitᵢ) / Σⱼ exp(logitⱼ)"
     },
     {
       "id": "probabilities",
-      "kind": "output",
+      "kind": "state",
       "name": "Output probabilities"
     },
     {
@@ -711,6 +757,31 @@
         "infer"
       ],
       "note": "Draw from the last position’s distribution."
+    },
+    {
+      "id": "bos",
+      "kind": "input",
+      "name": "<bos>",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "append",
+      "kind": "op",
+      "name": "Append token",
+      "paths": [
+        "infer"
+      ],
+      "note": "Append the predicted token to the prefix. Return the longer prefix until <eos>, then emit the sequence without the start and end tokens."
+    },
+    {
+      "id": "generated",
+      "kind": "output",
+      "name": "Generated sequence",
+      "paths": [
+        "infer"
+      ]
     }
   ],
   "links": [
@@ -1160,14 +1231,98 @@
       ]
     },
     {
-      "id": "next-token-to-shifted-outputs",
-      "from": "next-token",
+      "id": "bos-to-shifted-outputs",
+      "from": "bos",
       "to": "shifted-outputs",
       "shape": "B × 1",
-      "label": "Append",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "shifted-outputs-to-append",
+      "from": "shifted-outputs",
+      "to": "append",
+      "shape": "B × m",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "next-token-to-append",
+      "from": "next-token",
+      "to": "append",
+      "shape": "B × 1",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "append-to-shifted-outputs",
+      "from": "append",
+      "to": "shifted-outputs",
+      "shape": "B × m_next",
       "back": true,
       "paths": [
         "infer"
+      ]
+    },
+    {
+      "id": "append-to-generated",
+      "from": "append",
+      "to": "generated",
+      "shape": "B × m_out",
+      "label": "At <eos>",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "linear-to-loss",
+      "from": "linear",
+      "to": "loss",
+      "shape": "B × m × V",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "targets-to-loss",
+      "from": "targets",
+      "to": "loss",
+      "shape": "B × m",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "loss-to-optimizer",
+      "from": "loss",
+      "to": "optimizer",
+      "label": "∇θ L",
+      "role": "gradient",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "optimizer-to-enc-layer",
+      "from": "optimizer",
+      "to": "enc-layer",
+      "role": "update",
+      "back": true,
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "optimizer-to-dec-layer",
+      "from": "optimizer",
+      "to": "dec-layer",
+      "role": "update",
+      "back": true,
+      "paths": [
+        "train"
       ]
     }
   ]

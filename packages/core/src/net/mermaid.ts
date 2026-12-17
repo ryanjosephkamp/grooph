@@ -20,9 +20,15 @@ export function netMermaid(net: Net): string {
     for (let p = parents.get(id); p && !chain.includes(p); p = parents.get(p)) chain.push(p);
     return chain.reverse();
   }
+  const containers = new Set(parents.values());
   const links = new Map<string | undefined, Net["links"]>();
   for (const link of net.links) {
     const a = ancestors(link.from), b = ancestors(link.to);
+    if (a.includes(link.to) || b.includes(link.from)) continue;
+    if (link.from === link.to && containers.has(link.from)) {
+      lines.push(`  %% Loop on ${mid(link.from)}: ${headerName(link.label || link.id)}`);
+      continue;
+    }
     const parent = a[siblingDepth(a, b) - 1];
     if (!links.has(parent)) links.set(parent, []);
     links.get(parent)!.push(link);
@@ -36,7 +42,7 @@ export function netMermaid(net: Net): string {
       const id = mid(b.id);
       const title = quoted(nameOf(b) + (b.repeat ? ` × ${b.repeat}` : ""));
       const family = familyOf(b);
-      if (net.blocks.some((child) => child.parent === b.id)) {
+      if (containers.has(b.id)) {
         lines.push(`${pad}subgraph ${id}[${title}]`);
         if (b.flow) lines.push(`${pad}  direction ${direction[b.flow]}`);
         emit(b.id, pad + "  ");

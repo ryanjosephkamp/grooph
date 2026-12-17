@@ -48,9 +48,9 @@ for (const id of ids) test(`${id} is canonical, has no issues, fits a phone, and
   assert.equal(symbols.get("B"), "batch size");
   for (const meaning of symbols.values()) assert.match(meaning!, /^[a-z]/);
   for (const link of net.links) {
-    if (link.role === "update" || (id === "rag-pipeline" && !link.shape)) continue;
+    if (link.role === "update" || link.role === "gradient" || (id === "rag-pipeline" && !link.shape)) continue;
     const dims = link.shape!.split(" × ");
-    assert.equal(dims[0], "B");
+    assert.equal(dims[0], link.id === "doc-embedding-to-store" ? "M" : "B");
     for (const dim of dims) assert.ok(/^\d+$/.test(dim) || symbols.has(dim), link.id + " " + dim);
   }
   assert.equal(layoutNet(net).width, 400);
@@ -96,7 +96,24 @@ test("the Transformer broadcasts encoder keys and values and masks only decoder 
   assert.equal(net.links.filter((l) => l.role === "skip").length, 5);
   assert.deepEqual(["enc-embedding", "dec-embedding", "linear"].map((id) => block(id).weights), ["tokens", "tokens", "tokens"]);
   assert.deepEqual(edge("targets", "shifted-outputs").paths, ["train"]);
-  assert.equal(edge("next-token", "shifted-outputs").back, true);
+  for (const prefix of ["enc", "dec"]) assert.equal(block(prefix + "-position").name, "Positional encoding");
+  const wrappers = net.blocks.filter((b) => b.name === "Add & norm");
+  assert.equal(wrappers.length, 5);
+  for (const b of wrappers) {
+    assert.equal(b.kind, "norm");
+    assert.equal(b.params?.type, "layer");
+  }
+  assert.match(block("dec-cross-q").formula!, /X_dec/);
+  for (const p of ["k", "v"]) assert.match(block("dec-cross-" + p).formula!, /H_enc/);
+  assert.match(block("loss").note!, /label smoothing.*0\.1/i);
+  for (const from of ["linear", "targets"]) assert.deepEqual(edge(from, "loss").paths, ["train"]);
+  assert.deepEqual(edge("bos", "shifted-outputs").paths, ["infer"]);
+  assert.equal(edge("next-token", "append").shape, "B × 1");
+  assert.equal(edge("shifted-outputs", "append").shape, "B × m");
+  assert.equal(edge("append", "shifted-outputs").shape, "B × m_next");
+  assert.equal(edge("append", "shifted-outputs").back, true);
+  assert.equal(block("generated").kind, "output");
+  assert.match(block("append").note!, /<eos>/);
 });
 
 test("GPT-2 normalizes inside the shortcuts and ties its head to the input", () => {
@@ -116,22 +133,80 @@ test("GPT-2 normalizes inside the shortcuts and ties its head to the input", () 
   assert.equal(block("lm-head").weights, block("token-embedding").weights);
   assert.deepEqual(edge("lm-head", "loss").paths, ["train"]);
   assert.equal(edge("append", "tokens").back, true);
+  assert.equal(block("tokens").kind, "state");
+  edge("prompt", "tokens");
+  assert.equal(block("generated").kind, "output");
+  assert.match(block("masked-attn").formula!, /Concat.*Wᴼ/);
+  assert.equal(block("masked-attn").params?.d_k, "d_k");
+  assert.deepEqual(block("token-embedding").params, { vocab: "V", dim: "d_model" });
+  assert.equal(block("position").params?.max, "n_ctx");
 });
 
-for (const id of ["resnet-block", "unet", "cnn-classifier"]) test(`${id} computes every spatial size from its settings`, () => {
-  const { net, incoming } = architecture(id);
+for (const id of ids) test(`${id} has consistent dimensions through spatial operations, projections, joins, and reshapes`, () => {
+  const { net, incoming, block } = architecture(id);
+  const values = settings(net);
+  const dim = (s: string | number) => values[s] ?? (Number(s) || s);
+  const product = (s: string | number) => {
+    const parts = String(s).split(" × ").map(dim);
+    return parts.length === 1 ? parts[0] : parts.reduce<number>((n, x) => n * Number(x), 1);
+  };
   for (const b of net.blocks) {
-    if (b.kind !== "conv" && b.kind !== "pool" && b.kind !== "crop") continue;
-    const [, channels, height, width] = incoming(b.id)[0]!.shape!.split(" × ");
-    assert.equal(height, width);
+    if (!["conv", "pool", "crop", "linear", "concat", "reshape"].includes(String(b.kind))) continue;
+    const inputs = incoming(b.id).map((l) => l.shape!.split(" × ").map(dim));
+    const expected = [...inputs[0]!];
     const p = b.params!;
-    const k = Number(String(p.kernel).split(" × ")[0]), s = Number(p.stride), pad = Number(p.padding);
-    const n = Number(width);
-    const out = b.kind === "crop" ? n - 2 * Number(p.border) : p.transposed ? (n - 1) * s - 2 * pad + k : Math.floor((n + 2 * pad - k) / s) + 1;
-    assert.ok(Number.isInteger(out) && out > 0);
+    if (b.kind === "linear") {
+      assert.equal(expected.pop(), product(p.in as string), b.id);
+      expected.push(product(p.out as string)!);
+    } else if (b.kind === "reshape") {
+      expected.splice(1, expected.length, expected.slice(1).reduce<number>((a, n) => a * Number(n), 1));
+    } else if (b.kind === "concat") {
+      const axis = expected.length === 4 ? 1 : expected.length - 1;
+      const rest = (dims: (string | number)[]) => dims.filter((_, i) => i !== axis);
+      expected[axis] = incoming(b.id).reduce((sum, l, i) => {
+        assert.deepEqual(rest(inputs[i]!), rest(expected));
+        let source = block(l.from), copies = 1;
+        while (source.parent && source.parent !== b.parent) {
+          source = block(source.parent);
+          if (source.parallel) copies *= Number(dim(source.repeat!));
+        }
+        return sum + copies * Number(inputs[i]![axis]);
+      }, 0);
+    } else {
+      if (p.channels) expected[1] = Number(p.channels);
+      const kernels = String(p.kernel).split(" × ").map(Number);
+      for (const axis of [2, 3]) {
+        const n = Number(expected[axis]), k = kernels[axis - 2] ?? kernels[0]!, stride = Number(p.stride), pad = Number(p.padding);
+        const out = b.kind === "crop" ? n - 2 * Number(p.border) : p.transposed ?
+          (n - 1) * stride - 2 * pad + k : Math.floor((n + 2 * pad - k) / stride) + 1;
+        assert.ok(Number.isInteger(out) && out > 0);
+        expected[axis] = out;
+      }
+    }
     const outputs = net.links.filter((l) => l.from === b.id);
     assert.ok(outputs.length);
-    for (const link of outputs) assert.equal(link.shape, `B × ${p.channels ?? channels} × ${out} × ${out}`, b.id);
+    for (const l of outputs) assert.deepEqual(l.shape!.split(" × ").map(dim), expected, l.id);
+  }
+});
+
+for (const [id, targets] of Object.entries({
+  "cnn-classifier": ["classifier"], "diffusion-loop": ["unet"], "gpt-decoder": ["decoder"],
+  transformer: ["enc-layer", "dec-layer"], vae: ["encoder", "decoder"],
+})) test(`${id} sends batch-mean gradients to its optimizer and returns parameter updates`, () => {
+  const { net, incoming, block, edge } = architecture(id);
+  const [gradient] = incoming("optimizer");
+  assert.ok(gradient);
+  assert.deepEqual(net.links.filter((l) => l.role === "gradient"), [gradient]);
+  assert.equal(incoming("optimizer").length, 1);
+  assert.equal(gradient.label, "∇θ L");
+  assert.equal(gradient.shape, undefined);
+  assert.deepEqual(gradient.paths, ["train"]);
+  assert.match(block(gradient.from).note!, /averag.*batch/i);
+  for (const id of targets) {
+    const update = edge("optimizer", id);
+    assert.equal(update.role, "update");
+    assert.equal(update.back, true);
+    assert.deepEqual(update.paths, ["train"]);
   }
 });
 
@@ -139,7 +214,7 @@ test("both branches downsample in the middle ResNet block", () => {
   const { block, incoming, edge } = architecture("resnet-block");
   for (const branch of ["conv-1", "projection"]) assert.equal(block("downsample-" + branch).params?.stride, 2);
   assert.deepEqual(incoming("downsample-add").map((l) => l.shape), Array(2).fill("B × 128 × 28 × 28"));
-  assert.equal(edge("downsample-projection-bn", "downsample-add").role, "skip");
+  assert.equal(edge("downsample-projection-bn", "downsample-add").role, undefined);
   assert.deepEqual([1, 2, 3].map((i) => block("bottleneck-conv-" + i).params?.channels), [64, 64, 256]);
 });
 
@@ -155,7 +230,8 @@ test("U-Net crops four copies to the matching up-convolutions", () => {
     assert.equal(block(up + "-crop").kind, "crop");
     assert.equal(edge(down + "-relu-2", up + "-crop").role, "skip");
     const copy = edge(up + "-crop", up + "-concat");
-    assert.equal(copy.role, "skip");
+    assert.equal(copy.role, undefined);
+    assert.match(block(up + "-crop").note!, /pixels per side/);
     assert.equal(copy.shape, edge(up + "-upconv", up + "-concat").shape);
     assert.equal(Number(incoming(up + "-conv-1")[0]!.shape!.split(" × ")[1]), 2 * Number(block(up + "-upconv").params?.channels));
   }
@@ -173,7 +249,7 @@ test("the classifier flattens 256 features, separates the linear layers, and tra
   assert.equal(block("relu").params?.fn, "ReLU");
   assert.deepEqual(edge("logits", "cross-entropy").paths, ["train"]);
   assert.deepEqual(edge("logits", "softmax").paths, ["infer"]);
-  assert.equal(edge("cross-entropy", "classifier").role, "gradient");
+  assert.match(architecture("cnn-classifier").net.description!, /modern.*LeNet-5/i);
   assert.equal(edge("optimizer", "classifier").role, "update");
   assert.doesNotMatch(netPicture(architecture("cnn-classifier").net, { open: "all" }), /…<\/text>/);
 });
@@ -181,6 +257,8 @@ test("the classifier flattens 256 features, separates the linear layers, and tra
 test("the VAE computes KL from both heads and samples the prior independently", () => {
   const { block, incoming, edge } = architecture("vae");
   assert.match(block("reparameterize").formula!, /exp\(½ log σ²\) ⊙ ε/);
+  assert.match(block("loss").formula!, /−ELBO/);
+  assert.match(block("reparameterize").note!, /differentiable/);
   assert.deepEqual(incoming("kl").map((l) => l.from), ["mu", "log-var"]);
   assert.deepEqual(incoming("recon-loss").map((l) => l.from), ["x", "reconstruction"]);
   assert.deepEqual(edge("prior", "dec-linear").paths, ["generate"]);
@@ -189,6 +267,8 @@ test("the VAE computes KL from both heads and samples the prior independently", 
 
 test("diffusion uses the actual training noise and closes the reverse cycle through the state", () => {
   const { block, edge, incoming } = architecture("diffusion-loop");
+  assert.match(block("reverse").note!, /σ_t² = β_t/);
+  assert.match(block("unet").note!, /padded.*time-conditioned/i);
   edge("epsilon", "loss");
   assert.equal(edge("train-t", "unet").role, "condition");
   assert.deepEqual(incoming("reverse").map((l) => l.from).sort(), ["state", "t", "unet", "z"]);
@@ -206,7 +286,9 @@ test("retrieval keeps the chunk text, ties the embeddings, and passes the origin
   assert.equal(block("doc-embedding").weights, "retrieval");
   assert.equal(block("query-embedding").weights, "retrieval");
   assert.deepEqual(edge("chunk", "store").paths, ["index"]);
-  assert.equal(edge("doc-embedding", "store").shape, "B × d");
+  assert.equal(edge("doc-embedding", "store").shape, "M × d");
+  assert.equal(edge("retrieve", "prompt").shape, "B × k");
+  for (const id of ["doc-embedding", "query-embedding"]) assert.match(block(id).note!, /text encoder/);
   assert.deepEqual(edge("question", "prompt").paths, ["query"]);
   assert.equal(edge("retrieve", "prompt").role, "condition");
 });

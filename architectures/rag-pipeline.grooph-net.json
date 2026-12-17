@@ -3,7 +3,7 @@
   "id": "rag-pipeline",
   "name": "Retrieval-augmented generation",
   "version": 1,
-  "description": "This pipeline looks up passages before answering a question. Follow the question to both the search and the prompt, and notice that the two embedding blocks share weights. Lewis et al. used separate query and document encoders, froze the document encoder, and marginalized a BART generator’s predictions over the retrieved passages.",
+  "description": "A shared text encoder maps questions and passages into the same vector space. This pipeline sends the closest passages to a language model with the question. Lewis et al. used separate encoders and combined predictions over passages.",
   "sources": [
     {
       "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
@@ -17,6 +17,10 @@
     {
       "name": "B",
       "meaning": "batch size"
+    },
+    {
+      "name": "M",
+      "meaning": "number of indexed chunks"
     },
     {
       "name": "d",
@@ -61,7 +65,8 @@
       "weights": "retrieval",
       "paths": [
         "index"
-      ]
+      ],
+      "note": "A pretrained text encoder maps each whole chunk to one d-dimensional vector."
     },
     {
       "id": "store",
@@ -84,7 +89,8 @@
       "weights": "retrieval",
       "paths": [
         "query"
-      ]
+      ],
+      "note": "The same pretrained text encoder maps each whole question to one d-dimensional vector."
     },
     {
       "id": "retrieve",
@@ -115,7 +121,8 @@
       "name": "Language model",
       "paths": [
         "query"
-      ]
+      ],
+      "note": "Lewis et al. froze the document encoder and marginalized the BART generator’s predictions over the retrieved passages."
     },
     {
       "id": "answer",
@@ -156,7 +163,7 @@
       "id": "doc-embedding-to-store",
       "from": "doc-embedding",
       "to": "store",
-      "shape": "B × d",
+      "shape": "M × d",
       "paths": [
         "index"
       ]
@@ -200,6 +207,7 @@
       "id": "retrieve-to-prompt",
       "from": "retrieve",
       "to": "prompt",
+      "shape": "B × k",
       "label": "Passages",
       "role": "condition",
       "paths": [

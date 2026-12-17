@@ -52,8 +52,13 @@ export async function bundleBrowser(outDir, modules) {
     [{ "grooph.global": entry("global.ts") }, { format: "iife", name: "grooph", codeSplitting: false }],
     [{ "grooph-net.global": entry("net-global.ts") }, { format: "iife", codeSplitting: false }],
   ]) {
+    // Both classic scripts use the main script's SVG helpers. Keep the object alive if the
+    // drawer arrives first. The drawer reads its properties only when asked to render.
+    const shared = join(netDir, "../picture/svg.js");
+    if ("grooph-net.global" in input) options.globals = { [shared]: '(globalThis[Symbol.for("grooph.internal.net")]??={})' };
     const bundle = await rolldown({
       input,
+      external: (id) => !!options.globals && id === shared,
       platform: "browser",
       logLevel: "warn",
       treeshake: { moduleSideEffects: false },

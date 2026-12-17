@@ -131,7 +131,7 @@ In every theme a gate is the card with the heavy outline and the words "Human ga
 
 **What a theme costs.** Paper needs no file. The other five are one file of about 6.8 KB, fetched only when one of them is chosen, kept, or named in an address. No theme fetches a font: each asks for a face the site serves, then for one the device has.
 
-**Limits.** A PNG from the command line has a theme's colors, lettering, and wobble, but not its corner rules or Transit's larger arrowheads; the SVG and a PNG saved from the app have them. On the canvas, nodes and edges take a theme's colors, corners, and lettering, and the canvas keeps its own dotted ground. A subgrooph's box takes a theme's colors and little else. A 3D view takes a theme's colors and lettering, not its wobble, grid, or corners; on a screen narrower than 360 pixels its dot steps aside, and the theme is chosen from the picture.
+**Limits.** A PNG from the command line keeps the theme's colors, lettering, and wobble. Corner changes and automatic capitals need the SVG or a PNG saved from the app. In Transit, nets keep their own line colors and larger arrowheads in both formats. Graphs and maps need the SVG or the app for the route color and larger arrowheads. On the canvas, nodes and edges take a theme's colors, corners, and lettering, and the canvas keeps its own dotted ground. A subgrooph's box takes a theme's colors and little else. A 3D view takes a theme's colors and lettering, not its wobble, grid, or corners; on a screen narrower than 360 pixels its dot steps aside, and the theme is chosen from the picture.
 
 ## Theming
 

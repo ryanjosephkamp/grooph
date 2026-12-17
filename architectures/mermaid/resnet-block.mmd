@@ -40,7 +40,7 @@ flowchart BT
     n_downsample_bn_2 -->|"B × 128 × 28 × 28"| n_downsample_add
     n_downsample_x -->|"B × 64 × 56 × 56"| n_downsample_projection
     n_downsample_projection -->|"B × 128 × 28 × 28"| n_downsample_projection_bn
-    n_downsample_projection_bn ==>|"B × 128 × 28 × 28"| n_downsample_add
+    n_downsample_projection_bn -->|"B × 128 × 28 × 28"| n_downsample_add
     n_downsample_add -->|"B × 128 × 28 × 28"| n_downsample_relu
   end
   n_downsample_input(["Input"])

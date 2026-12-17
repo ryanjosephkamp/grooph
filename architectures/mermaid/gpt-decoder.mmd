@@ -1,6 +1,7 @@
 %% grooph mermaid: GPT-2 small
 %% Params, paths, symbols, broadcast, stopGradient, and parallel live only in the net document.
 flowchart TB
+  n_prompt(["Initial tokens"])
   n_tokens(["Token sequence"])
   n_token_embedding("Token embedding")
   n_position("Position embedding")
@@ -35,6 +36,9 @@ flowchart TB
   n_softmax("Vocabulary softmax")
   n_sample("Sample a token")
   n_append("Append token")
+  n_generated(["Generated token"])
+  n_optimizer("Optimizer")
+  n_prompt -->|"B × n"| n_tokens
   n_tokens -->|"B × n"| n_token_embedding
   n_token_embedding -->|"B × n × d_model"| n_embedding_sum
   n_position -->|"B × n × d_model"| n_embedding_sum
@@ -48,8 +52,11 @@ flowchart TB
   n_sample -->|"B × 1"| n_append
   n_tokens -->|"B × n"| n_append
   n_append -.->|"B × n_next"| n_tokens
+  n_sample -->|"B × 1"| n_generated
+  n_loss -.->|"∇θ L"| n_optimizer
+  n_optimizer -.-> n_decoder
   classDef ends fill:#e8edeb,stroke:#5f6764,color:#1a201e
-  class n_tokens,n_block_input,n_targets ends
+  class n_prompt,n_tokens,n_block_input,n_targets,n_generated ends
   classDef embedding fill:#fdfefe,stroke:#b5306e,color:#1a201e
   class n_token_embedding,n_position embedding
   classDef join fill:#e8edeb,stroke:#5f6764,color:#1a201e
@@ -63,7 +70,7 @@ flowchart TB
   classDef activation fill:#fdfefe,stroke:#1f7a4d,color:#1a201e
   class n_gelu,n_softmax activation
   classDef pipeline fill:#fdfefe,stroke:#0f7c8c,color:#1a201e
-  class n_loss pipeline
+  class n_loss,n_optimizer pipeline
   classDef sampling fill:#fdfefe,stroke:#7a4cc2,color:#1a201e
   class n_sample sampling
   classDef math fill:#e8edeb,stroke:#5f6764,color:#1a201e

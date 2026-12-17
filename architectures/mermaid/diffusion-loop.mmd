@@ -21,7 +21,7 @@ flowchart TB
   n_train_t -.->|"B"| n_unet
   n_unet -->|"ε_θ · B × C × H × W"| n_loss
   n_epsilon -->|"ε · B × C × H × W"| n_loss
-  n_loss -->|"B"| n_optimizer
+  n_loss -.->|"∇θ L"| n_optimizer
   n_optimizer -.-> n_unet
   n_initial -->|"B × C × H × W"| n_state
   n_state -->|"B × C × H × W"| n_unet

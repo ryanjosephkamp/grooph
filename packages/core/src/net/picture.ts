@@ -1,5 +1,5 @@
 import { esc, fmt, frame, inkFor, rect, text, wrap, type Ink, type PictureTheme } from "../picture/svg.js";
-import { FAMILY_HUE, FAMILY_LABEL, type Family, hasWeights, type BlockKind, type Net } from "./types.js";
+import { FAMILY_HUE, FAMILY_LABEL, type Family, type BlockKind, type Net } from "./types.js";
 import {
   DETAIL_SIZE, FAMILY_COLOR, NAME_SIZE, annotation, fitText, netWidth, nameOf, repeatLabel, footer, isJoin, isWave, layoutNet, nameInset, stack, ties,
   type NetBox, type NetLayoutOptions, type NetRoute,
@@ -62,7 +62,7 @@ function blockSvg(box: NetBox, ink: Ink, path?: string): { shape: string; label:
   const join = isJoin(box);
   const wave = isWave(box);
   const mark = typeof block.kind === "string" && marks[block.kind];
-  const dot = hasWeights(block);
+  const dot = box.weighted;
   const title = [name || nameOf(block), params, ...extra].filter(Boolean).join(" · ");
   let parts = [`<g data-block="${esc(box.id)}" data-family="${family}" transform="${move(box.x, box.y)}"${faded(block.paths, path)}><title>${esc(title)}</title>`];
   const radius = state ? h / 2 : open ? 13 : 8;
@@ -99,12 +99,15 @@ function blockSvg(box: NetBox, ink: Ink, path?: string): { shape: string; label:
     if (!aside) return { shape, label: "" };
     parts.push(`<g transform="${move(aside.x - box.x, aside.y - box.y)}">`);
     y = name ? 11 : -3;
-    if (name) parts.push(text(0, y, fitText(name, aside.width, NAME_SIZE, "bold"), { size: NAME_SIZE, weight: "bold", fill: ink("ink") }));
+    if (name) for (const [i, line] of (box.aside?.lines ?? [name]).entries()) {
+      if (i) y += 14;
+      parts.push(text(aside.width / 2, y, fitText(line, aside.width, NAME_SIZE, "bold"), { size: NAME_SIZE, weight: "bold", anchor: "middle", fill: ink("ink") }));
+    }
   } else {
     if (mark) parts.push(`<g transform="${move(8, center - 6)}">${stroke(mark, color, 1.35)}</g>`);
     const inset = nameInset(box);
     const room = w - inset - 12 - (dot ? 4 : 0);
-    parts.push(text(open ? 10 + inset : (w + inset - (dot ? 3 : 0)) / 2, center + 4, fitText(name, room, NAME_SIZE, "bold"),
+    parts.push(text(open ? 10 + inset + (box.titleRight ? w - box.titleWidth : 0) : (w + inset - (dot ? 3 : 0)) / 2, center + 4, fitText(name, room, NAME_SIZE, "bold"),
       { size: NAME_SIZE, weight: "bold", fill: ink("ink"), anchor: open ? "start" : "middle" }));
   }
   for (const line of [...box.paramLines, ...extra]) {
@@ -161,8 +164,10 @@ function linkSvg(link: NetRoute, ink: Ink, path?: string): string {
       const x = Math.sign(a.x - b.x), y = Math.sign(a.y - b.y);
       const inset = link.bus ? 0 : Math.min(3, len / 2);
       d += `L${fmt(b.x + inset * x)} ${fmt(b.y + inset * y)}`;
-      const corner = (side: number) => `L${fmt(b.x + 8 * x + side * y)} ${fmt(b.y + 8 * y + side * x)}`;
-      if (!link.bus) arrow = `<path d="M${fmt(b.x)} ${fmt(b.y)}${corner(4)}${corner(-4)}Z" style="fill:${color}"/>`;
+      if (!link.bus) {
+        const angle = Math.atan2(-y, -x) * 180 / Math.PI;
+        arrow = `<g transform="${move(b.x, b.y)} rotate(${angle})"><path d="M0 0L-8 4L-8 -4Z" style="fill:${color}"/></g>`;
+      }
     }
   }
   const mark = link.mark;
@@ -175,7 +180,8 @@ function linkSvg(link: NetRoute, ink: Ink, path?: string): string {
 
 function captions(link: NetRoute, ink: Ink, path?: string): string {
   if (!link.captions.length) return "";
-  return `<g${faded(link.paths, path)}>` + link.captions.map(({ x, y, width, height, text: value, kind }) =>
+  return `<g${faded(link.paths, path)}>` + link.captions.map(({ x, y, width, height, text: value, kind, rotate }) =>
+    rotate ? `<g transform="${move(x + width / 2, y + height / 2)} rotate(-90)">${text(0, 3, value, { size: DETAIL_SIZE, fill: ink("ink-3"), weight: "mono", anchor: "middle" })}</g>` :
     kind === "tag" ? pill(x, y + 10.5, value, { size: 9.5, fill: ink("accent-soft"), ink: ink("accent") }).svg :
       text(x + width / 2, y + height - 3, value, { size: DETAIL_SIZE, fill: ink(kind === "shape" ? "ink-3" : "ink"), weight: kind === "shape" ? "mono" : "bold", anchor: "middle" }),
   ).join("") + "</g>";
@@ -203,9 +209,11 @@ export function netPicture(net: Net, options: NetPictureOptions = {}): string {
   body.push('<g data-net-shapes="">');
   for (const drawing of drawings.slice(0, frames.length)) body.push(drawing.shape);
   for (const box of boxes) if (stack(box) && (isJoin(box) || isWave(box))) {
+    body.push(`<g${faded(box.block.paths, options.path)}>`);
     for (const d of box.block.parallel ? [8, 4] : [5]) {
       body.push(circle(box.x + 11 + d, box.y + 11 + d, 11, ink("surface"), ink(FAMILY_COLOR[box.family])));
     }
+    body.push("</g>");
   }
   for (const link of links) body.push(linkSvg(link, ink, options.path));
   for (const drawing of drawings.slice(frames.length)) body.push(drawing.shape);
@@ -223,9 +231,16 @@ export function netPicture(net: Net, options: NetPictureOptions = {}): string {
     }
   }
   if (options.legend !== false && blocks.length) {
+    const start = body.length, top = y;
+    const active = blocks.filter((b) => !faded(b.block.paths, options.path));
+    const visible = links.filter((l) => !faded(l.paths, options.path));
     body.push(`<g data-key="">`, rect(margin, y += 6, room, 1, { fill: ink("line-strong") }));
     let x = margin;
     y += 19;
+    function row() {
+      if (x > margin) y += 21;
+      x = margin;
+    }
     function key(label: string, icon: (x: number, y: number) => string, space = 18): void {
       const value = fitText(label, room - space, 11);
       const w = netWidth(value, 11) + space;
@@ -237,33 +252,42 @@ export function netPicture(net: Net, options: NetPictureOptions = {}): string {
       x += w + 13;
     }
     for (const family of Object.keys(FAMILY_HUE) as Family[]) {
-      if (!blocks.some((b) => b.family === family)) continue;
+      if (!active.some((b) => b.family === family)) continue;
       const color = ink(FAMILY_COLOR[family]);
       key(FAMILY_LABEL[family], (x, y) => rect(x, y - 5, 11, 10, { fill: color, rx: 3 }));
     }
+    if (x > margin) {
+      row();
+      body.splice(start + 2, 0, `<g data-families="${y - top - 25}">`);
+      body.push("</g>");
+    }
     for (const [kind, name] of [["add", "Add"], ["concat", "Concatenate"], ["multiply", "Multiply element by element"], ["wave", "Sinusoidal encoding"]] as const) {
-      if (boxes.some((b) => kind === "wave" ? isWave(b) : isJoin(b) && b.block.kind === kind)) {
+      if (active.some((b) => kind === "wave" ? isWave(b) : isJoin(b) && b.block.kind === kind)) {
         key(name, (x, y) => operator(kind, x + 7, y, ink(kind === "wave" ? FAMILY_COLOR.embedding : "ink-2"), ink, 0.63), 19);
       }
     }
-    if (blocks.some((b) => hasWeights(b.block))) key("Trained weights", (x, y) => circle(x + 5, y, 2.8, ink("ink-2")), 13);
-    if (blocks.some((b) => b.block.frozen)) key("Frozen", (x, y) => `<g transform="${move(x, y - 6)}">${stroke(lock, ink("ink-2"))}</g>`);
-    const roles = new Set(links.map((l) => l.role ?? "data"));
-    for (const role of roles) {
-      if (role === "data" && roles.size === 1) continue;
+    if (active.some((b) => b.weighted)) key("Trained weights", (x, y) => circle(x + 5, y, 2.8, ink("ink-2")), 13);
+    if (active.some((b) => b.block.frozen)) key("Frozen", (x, y) => `<g transform="${move(x, y - 6)}">${stroke(lock, ink("ink-2"))}</g>`);
+    row();
+    const roles = new Set(visible.map((l) => l.role ?? "data"));
+    if (roles.size === 1 && !visible.some((l) => l.broadcast || l.stopGradient)) roles.delete("data");
+    for (const role of ["data", "skip", "condition", "gradient", "update"] as const) {
+      if (!roles.has(role)) continue;
       const label = role[0]!.toUpperCase() + role.slice(1);
-      key(label, (x, y) => stroke(`M${fmt(x)} ${fmt(y)}h20`, ink(role === "skip" ? "ink" : "ink-2"), role === "skip" ? 1.8 : 1.4, dash(role)), 26);
+      key(label, (x, y) => '<g data-edge="">' +
+        stroke(`M${fmt(x)} ${fmt(y)}h24`, ink(role === "skip" ? "ink" : "ink-2"), role === "skip" ? 1.8 : 1.4, dash(role)) + "</g>", 30);
     }
     for (const [field, name] of [["broadcast", "Broadcast"], ["stopGradient", "Stop gradient"]] as const) {
-      if (links.some((l) => l[field])) key(name, (x, y) =>
-        `<g transform="${move(x + 7, y)}">${stroke("M-7 0H7", ink("ink-2"))}${shaftMark(ink, field === "broadcast")}</g>`, 20);
+      if (visible.some((l) => l[field])) key(name, (x, y) =>
+        `<g data-edge="" transform="${move(x + 7, y)}">${stroke("M-7 0H7", ink("ink-2"))}${shaftMark(ink, field === "broadcast")}</g>`, 20);
     }
     if (net.paths?.length && !options.path) {
+      row();
       for (const p of net.paths) {
         const name = fitText(p.name, 145, 9.5, "bold");
         const tag = pill(0, 0, name, { size: 9.5, ink: ink("accent"), fill: ink("accent-soft") });
         const w = tag.width + (p.description ? 7 + netWidth(p.description, 11) : 0);
-        if (x + w > width - margin) {
+        if (x > margin && x + w > width - margin) {
           x = margin;
           y += 21;
         }
@@ -273,14 +297,19 @@ export function netPicture(net: Net, options: NetPictureOptions = {}): string {
         x += w + 13;
       }
     }
+    if (x === margin && y > top + 25) y -= 21;
     for (const [name, badge] of ties(net)) {
-      const names = net.blocks.filter((b) => b.weights === name).map(nameOf);
+      const names = net.blocks.filter((b) => b.weights === name && !faded(b.paths, options.path)).map(nameOf);
+      if (!names.length) continue;
       paragraph(`${badge} · Shared weights “${name}” · ${names.join(", ")}`);
     }
-    body.push("</g>");
+    if (body.length === start + 2) {
+      body.length = start;
+      y = top;
+    } else body.push("</g>");
   }
   if (net.symbols?.length) paragraph(net.symbols.map((s) =>
-    s.name + (s.value !== undefined ? ` = ${s.value}` : "") + (s.meaning ? `: ${s.meaning.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : ""),
+    s.name + (s.value?.trim() ? ` = ${s.value}` : "") + (s.meaning ? `: ${s.meaning.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : ""),
   ).join(" · "), true);
   const source = net.sources?.[0];
   if (source) {

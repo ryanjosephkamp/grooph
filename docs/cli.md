@@ -416,9 +416,10 @@ phone, 400 wide, things standing one under another as the app has them there.
   --out <file.png>       write a PNG, 3 pixels to the unit (1,200 px wide for the phone's
                          picture); --scale changes that. A PNG is light unless told dark
                          (Phosphor has one form, and is dark either way). Its renderer knows
-                         a theme's colors, line weights, lettering, ground and Chalk's wobble,
-                         and not the rules for corners, capitals, and Transit's route color
-                         and larger arrowheads: for those, the SVG, or Keep a copy in the app.
+                         a theme's colors, line weights, lettering, ground, and Chalk's wobble.
+                         For corners and capitals, use SVG or Keep a copy in the app. In Transit,
+                         nets keep their line colors and larger tips in PNGs. Graphs and maps
+                         need SVG or the app for the route color and larger tips.
 
   --events <id>=<src>    for an operation map: draw what the event hook has seen on the
                          session with that id (working, waiting or ended; subagents running
