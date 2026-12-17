@@ -44,6 +44,7 @@ export type RegistryEnv = {
   builtinDir: string;
   /** the plan templates bundled beside it; none are read when this is left out */
   plansDir?: string;
+  /** the net architectures bundled beside it, listed by their index.json; none are read when this is left out */
   architecturesDir?: string;
   /** the remote index consulted when no --registry is given */
   defaultRegistry: string;

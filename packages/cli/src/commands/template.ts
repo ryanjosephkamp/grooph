@@ -64,9 +64,11 @@ type Architecture = Pick<Net, "id" | "name" | "description"> & {
   links: number;
 };
 
+/** A folder with no index.json holds no architectures. */
 function catalog(env: RegistryEnv): Architecture[] {
   if (!env.architecturesDir) return [];
-  return JSON.parse(readText(join(env.architecturesDir, "index.json"))).architectures;
+  const index = join(env.architecturesDir, "index.json");
+  return existsSync(index) ? JSON.parse(readText(index)).architectures : [];
 }
 
 /** A local graph with the same id still wins. Only the catalog supplies file names. */
