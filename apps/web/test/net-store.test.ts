@@ -1,7 +1,8 @@
 import type { Net } from "@grooph/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { copyNet, deleteNet, duplicateNet, getNet, listNets, netHref, saveNet, type NetRecord } from "../src/store/nets.js";
+import { NetStore } from "../src/doc/netStore.js";
+import { copyNet, createNet, deleteNet, duplicateNet, getNet, listNets, netHref, saveNet, type NetRecord } from "../src/store/nets.js";
 
 const net: Net = {
   groophNet: 0, version: 3, id: "encoder", name: "Encoder",
@@ -96,4 +97,24 @@ it("reports a transaction that aborts after the write request", async () => {
   await expect(saveNet(net)).rejects.toThrow("Storage full");
   fake.db.abort = false;
   expect(await listNets()).toEqual([]);
+});
+
+it("starts with two unconnected ends and avoids id collisions with them and other nets", async () => {
+  const first = await createNet("Input");
+  expect((await getNet(first.key))?.net).toEqual({
+    groophNet: 0, id: "input-2", name: "Input", version: 1, links: [],
+    blocks: [{ id: "input", kind: "input" }, { id: "output", kind: "output" }],
+  });
+  expect((await createNet("Input")).net.id).toBe("input-3");
+});
+
+it("flushes edits and undo to the same library record", async () => {
+  const record = await createNet("Stages");
+  const store = new NetStore(record.net, (net) => saveNet(net, record.key));
+  store.apply([{ op: "setBlock", id: "input", patch: { name: "Image" } }], "input/name");
+  await store.flush();
+  expect((await getNet(record.key))?.net.blocks[0].name).toBe("Image");
+  store.undo();
+  await store.flush();
+  expect((await listNets()).map((r) => r.net)).toEqual([record.net]);
 });

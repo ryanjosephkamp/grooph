@@ -24,6 +24,9 @@
   user-select: none;
   cursor: grab;
 }
+.net-picture.net-whole {
+  width: calc(var(--whole) * var(--zoom, 1));
+}
 .net-picture svg {
   display: block;
   width: 100%;
@@ -158,6 +161,21 @@
   }
 }
 @media (min-width: 900px) {
+  .net-controls {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .net-controls .net-tools {
+    flex: none;
+    margin-left: auto;
+  }
+  .net-view .net-controls :is(.btn, .chip, .status) {
+    flex: none;
+  }
+  .net-controls .site-theme-list {
+    left: auto;
+    right: -96px;
+  }
   .editor.net-view {
     grid-template-columns: minmax(0, 1fr) clamp(340px, 31vw, 460px);
     grid-template-rows: auto auto minmax(0, 1fr);

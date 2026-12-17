@@ -3,15 +3,18 @@ import { useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref 
 
 import { hitAt, prepareTargets, type Hit } from "./hits.js";
 
-export type ViewportHandle = { fit(): void; zoom(factor: number): void };
+export type ViewportHandle = { fit(whole?: boolean): void; zoom(factor: number): void };
 
 type Point = { x: number; y: number };
 export const zoomOffset = (before: number, after: number, from: number, to: number, ratio: number) =>
   after + (from - before) * ratio - to;
 
+type Tap = (hit: Hit | undefined, twice: boolean) => void;
+
 /** Native scrolling handles the wheel, trackpad, keyboard, and the phone's outline. Scale about the fingers or pointer. */
-function gestures(scroller: HTMLElement, picture: HTMLElement, wide: boolean, tap: (hit: Hit) => void) {
+function gestures(scroller: HTMLElement, picture: HTMLElement, wide: boolean, flow: NetLayout["flow"], tap: Tap) {
   let zoom = 1;
+  let last: { at: number; hit: Hit } | undefined;
   const pointers = new Map<number, Point>();
   let pressed: { start: Point; hit?: Hit } | undefined;
   const point = (e: PointerEvent | WheelEvent) => ({ x: e.clientX, y: e.clientY });
@@ -51,10 +54,14 @@ function gestures(scroller: HTMLElement, picture: HTMLElement, wide: boolean, ta
   }
   function end(e: PointerEvent) {
     if (!pointers.delete(e.pointerId)) return;
-    const hit = pressed?.hit;
+    const click = pressed;
     pressed = undefined;
     if (!pointers.size) picture.classList.remove("dragging");
-    if (hit && e.type === "pointerup") tap(hit);
+    if (!click || e.type !== "pointerup") return;
+    const { hit } = click;
+    const twice = !!hit && hit.id === last?.hit.id && e.timeStamp - last.at < 400;
+    last = hit && !twice ? { hit, at: e.timeStamp } : undefined;
+    tap(hit, twice);
   }
   function wheel(e: WheelEvent) {
     if (!e.ctrlKey && !e.metaKey) return;
@@ -72,10 +79,15 @@ function gestures(scroller: HTMLElement, picture: HTMLElement, wide: boolean, ta
   picture.addEventListener("wheel", wheel, { signal, passive: false });
   return {
     stop: () => controller.abort(),
-    fit() {
+    fit(whole = false) {
       zoom = 1;
       picture.style.removeProperty("--zoom");
-      scroller.scrollTo(0, 0);
+      picture.classList.toggle("net-whole", whole);
+      const x = scroller.scrollWidth - scroller.clientWidth;
+      // A wide drawing can still have its outline below it on a tablet.
+      const outline = picture.parentElement?.nextElementSibling;
+      const y = scroller.scrollHeight - scroller.clientHeight - (outline?.getBoundingClientRect().height ?? 0);
+      scroller.scrollTo(!wide || flow === "right" ? 0 : flow === "left" ? x : x / 2, wide && flow === "up" ? y : 0);
     },
     zoom(factor: number) {
       const { left, top } = scroller.getBoundingClientRect();
@@ -92,7 +104,7 @@ export function Viewport({ ref, svg, layout, wide, name, selected, onTap, childr
   wide: boolean;
   name: string;
   selected?: Hit;
-  onTap: (hit: Hit) => void;
+  onTap: Tap;
   children?: ReactNode;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
@@ -101,13 +113,7 @@ export function Viewport({ ref, svg, layout, wide, name, selected, onTap, childr
   const tap = useRef(onTap);
   tap.current = onTap;
 
-  useImperativeHandle(ref, () => ({ fit: () => controls.current?.fit(), zoom: (factor) => controls.current?.zoom(factor) }), []);
-  useLayoutEffect(() => {
-    const active = gestures(scroll.current!, drawing.current!, wide, (hit) => tap.current(hit));
-    controls.current = active;
-    active.fit();
-    return active.stop;
-  }, [wide]);
+  useImperativeHandle(ref, () => ({ fit: (whole) => controls.current?.fit(whole), zoom: (factor) => controls.current?.zoom(factor) }), []);
   useLayoutEffect(() => {
     const host = drawing.current!;
     host.innerHTML = svg;
@@ -115,16 +121,28 @@ export function Viewport({ ref, svg, layout, wide, name, selected, onTap, childr
     root.setAttribute("aria-label", name);
     // The viewBox includes the title, key, and credits. The scroll container supplies the padded height.
     const { width, height } = root.viewBox.baseVal;
-    host.style.setProperty("--fit", wide ? `min(100%, ${width}px, ${100 * width / height}cqh)` : "100%");
+    const whole = `min(100%, ${width}px, ${100 * width / height}cqh)`;
+    host.style.setProperty("--whole", whole);
+    host.style.setProperty("--fit", wide ? `max(${width * 0.75}px, ${whole})` : "100%");
     return prepareTargets(root, layout);
   }, [svg, layout, name, wide]);
+  useLayoutEffect(() => {
+    const active = gestures(scroll.current!, drawing.current!, wide, layout.flow, (...args) => tap.current(...args));
+    controls.current = active;
+    active.fit();
+    return active.stop;
+  }, [wide, layout.flow]);
   useLayoutEffect(() => {
     const host = drawing.current!;
     host.querySelector(".is-on")?.classList.remove("is-on");
     if (!selected) return;
-    const group = host.querySelector<SVGGElement>(`[data-${selected.kind === "link" ? "edge" : "block"}="${CSS.escape(selected.id)}"]`);
+    const link = selected.kind === "link";
+    const id = link ? layout.links.find((l) => l.ids.includes(selected.id))?.id : selected.id;
+    if (!id) return;
+    const group = host.querySelector<SVGGElement>(`[data-${link ? "edge" : "block"}="${CSS.escape(id)}"]`);
     group?.classList.add("is-on");
-    if (selected.kind === "block") group?.querySelector(".net-target")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const target = link ? host.querySelector(`[data-link="${CSS.escape(id)}"] .net-target`) : group?.querySelector(".net-target");
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [svg, layout, selected]);
   return (
     <div className="net-scroll" ref={scroll} tabIndex={0} aria-label="Net picture">

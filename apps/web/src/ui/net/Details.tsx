@@ -78,13 +78,15 @@ export function details(net: Net, hit: Hit, layout: NetLayout, concrete: boolean
   };
 }
 
-export function Outline({ net, concrete, selected, onSelect }: {
+export function Outline({ net, concrete, selected, onSelect, onLink }: {
   net: Net;
   concrete: boolean;
   selected?: string;
   onSelect: (id: string) => void;
+  onLink?: (id: string) => void;
 }) {
   const tree = useMemo(() => outlineTree(net, concrete), [net, concrete]);
+  const names = new Map(net.blocks.map((b) => [b.id, blockName(b)]));
   function list(nodes: Branch[], depth = 0): ReactNode {
     if (!nodes.length) return null;
     return (
@@ -114,6 +116,20 @@ export function Outline({ net, concrete, selected, onSelect }: {
         <h2 className="list-title" id="net-outline-title">Outline</h2>
         {list(tree) ?? <p>No blocks.</p>}
       </section>
+      {onLink && !!net.links.length && (
+        <section aria-label="Links">
+          <h2 className="list-title">Links</h2>
+          <ul>
+            {net.links.map((l) => (
+              <li key={l.id}>
+                <button type="button" aria-current={l.id === selected || undefined} onClick={() => onLink(l.id)}>
+                  <strong>{names.get(l.from)} → {names.get(l.to)}</strong> · {l.label || l.id}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </aside>
   );
 }

@@ -10,7 +10,10 @@ function door<P extends object>(load: () => Promise<{ default: ComponentType<P> 
   return (props: P) => <Suspense fallback={null}><Part {...props} /></Suspense>;
 }
 
-export const NetLibrary = door(() => piece("NetLibrary", () => import("./NetLibrary.js")));
+const library = () => piece("NetLibrary", () => import("./NetLibrary.js"));
+export const NetLibrary = door(library);
+export const NewNet = door(async () => ({ default: (await library()).NewNet }));
+export const NetEditor = door(() => piece("NetEditor", () => import("./NetEditor.js")));
 export const architectures = () => piece("Architectures", () => import("./Architectures.js"));
 export const Architectures = door(architectures);
 export const NetScreen = door(() => piece("NetScreen", () => import("./NetScreen.js")));

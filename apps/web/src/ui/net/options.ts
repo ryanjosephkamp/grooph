@@ -33,11 +33,11 @@ export function outlineTree(net: Net, concrete: boolean): Branch[] {
 
 export function revealBlock(net: Net, folds: Folds, id: string): Folds {
   const parents = new Map(net.blocks.map((b) => [b.id, b.parent]));
-  const next = new Map(folds);
+  let next: Map<string, boolean> | undefined;
   const seen = new Set<string>();
   for (let p = parents.get(id); p && !seen.has(p); p = parents.get(p)) {
-    next.set(p, true);
+    if (folds.get(p) !== true) (next ??= new Map(folds)).set(p, true);
     seen.add(p);
   }
-  return next;
+  return next ?? folds;
 }

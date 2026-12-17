@@ -131,6 +131,7 @@ describe("which address asks for which piece", () => {
       later: string[];
       netLibrary: string[];
       netView: string[];
+      netEdit: string[];
       architectures: string[];
       netReader: string[];
     };
@@ -142,8 +143,10 @@ describe("which address asks for which piece", () => {
     expect(sources(routes.netReader).some((s) => /net\/picture\.ts$/.test(s))).toBe(false);
     expect(sources(routes.architectures).filter((s) => s.endsWith(".grooph-net.json"))).toHaveLength(8);
     expect(sources(routes.netView)).toContainEqual(expect.stringMatching(/net\/picture\.ts$/));
+    expect(sources(routes.netEdit)).toContainEqual(expect.stringMatching(/net\/ops\.ts$/));
+    expect(sources(routes.netView).some((s) => /net\/ops\.ts$/.test(s))).toBe(false);
     const page = read("index.html");
-    for (const file of [...routes.netLibrary, ...routes.netReader, ...routes.netView, ...routes.architectures]) {
+    for (const file of [...routes.netLibrary, ...routes.netReader, ...routes.netView, ...routes.netEdit, ...routes.architectures]) {
       expect(routes.later).toContain(file);
       expect(routes.app.css).not.toContain(file);
       expect(page).toContain("/grooph/" + file);

@@ -27,7 +27,7 @@ import { Glyph, hasLongGlyph } from "./Glyph.js";
 import { SiteLooks } from "./landing/Chrome.js";
 import { Landing } from "./landing/Landing.js";
 import { PersistNotice } from "./Notices.js";
-import { NetLibrary } from "./net/doors.js";
+import { NetLibrary, NewNet } from "./net/doors.js";
 import { piece } from "../piece.js";
 import { templateHref } from "./templates/TemplatesScreen.js";
 
@@ -80,6 +80,7 @@ const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" :
  * every device: the ways to start one sit in it, with the way to the graphs already here.
  */
 export function Library({ open, front = false }: { open: (key: string, fresh?: boolean) => void; front?: boolean }) {
+  const [newNet, setNewNet] = useState(false);
   const [records, setRecords] = useState<GraphRecord[] | null>(null);
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [persistent, setPersistent] = useState(true);
@@ -143,6 +144,9 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
         >
           New graph
         </button>
+        <button type="button" className="btn btn-large" aria-expanded={newNet} onClick={() => setNewNet(!newNet)}>
+          New net
+        </button>
         <a className="btn btn-large" href="#/templates">
           Templates
         </a>
@@ -174,6 +178,7 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
         </button>
       </div>
 
+      {newNet && <NewNet cancel={() => setNewNet(false)} />}
       {PasteBox ? <PasteBox host={host} /> : null}
 
       {!persistent ? (

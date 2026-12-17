@@ -280,9 +280,15 @@ grooph apply copy.grooph-net.json ops.json --write
 
 In [Templates](https://ryanjosephkamp.github.io/grooph/#/templates), pick an architecture below the plans. **Use** asks for a name and makes a copy with a new id. In the [library](https://ryanjosephkamp.github.io/grooph/#/build), import a `.grooph-net.json` file or paste its JSON. The **Nets** list shows the copies in this browser on this device. Open the menu beside a net to duplicate or delete it.
 
-A link opens read-only. **Keep** saves a copy on this device. Anyone with the link can read the whole net, including the insides of shut blocks.
+Choose **New net** in the library and give it a name. It starts with an input and an output. To put a layer between them, select the input, choose **Add**, and pick **Linear**. The new layer is already connected to the input. Choose **Connect**, then tap the output.
 
-Tap a block to open or shut it. A block with no insides or a link shows its details. Choose a path to fade the rest of the picture. Under **Show**, switch concrete values, formulas, notes, or the key on or off, or open or shut all blocks. **Fit** centers the whole picture in a wide column. In a narrow column, it fits the picture to the width so you can scroll down to read it. Choose a block in the outline to reveal it in the picture. The issue count opens the checks.
+Tap a block or link in the picture or outline to edit it. Tap the net’s title to edit its name, description, flow, sources, symbols, and paths. Changes save on this device. **Undo** and **Redo** work in text fields too. Choose an issue in the checks to see the object it names.
+
+**Add** puts a new block inside a group or a block with contents. To open or shut a box, select it and choose **Open** or **Shut**, or double-tap it. **Shut by default** sets how it opens next time. Under **More**, set a rank or lane to guide the layout.
+
+Architecture previews and shared links open read-only. Tap a box to open or shut it. **Keep** saves an editable copy of a shared net on this device. Anyone with the link can read the whole net, including the insides of shut blocks.
+
+Choose a path to fade the rest of the picture. Under **Show**, switch concrete values, formulas, notes, or the key on or off, or open or shut all blocks. On a phone, **Fit** fits the width. On a computer, **Fit** keeps the scale between 75% and 100% and starts at the input end. **Whole** shows the entire picture.
 
 **Export** saves the current picture as SVG or PNG (twice the width and height). The Mermaid flowchart, Markdown outline, JSON document, and **Copy link** carry the whole net. Changing the view leaves the saved document alone.
 

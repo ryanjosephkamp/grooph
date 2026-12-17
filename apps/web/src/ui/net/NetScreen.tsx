@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { copyNet, getNet, netHref } from "../../store/nets.js";
 import { TextInput } from "../fields.js";
-import { architectures } from "./doors.js";
+import { architectures, NetEditor } from "./doors.js";
 import { NetView } from "./NetView.js";
 
 type Source = { netKey: string } | { id: string; use: boolean } | { net: Net; issues: readonly IssueLike[] };
@@ -39,7 +39,7 @@ function StoredOrBuiltIn({ source }: { source: Exclude<Source, { net: Net }> }) 
   );
   if (!net) return <div className="loading">Opening…</div>;
   if (builtIn) return source.use ? <Use net={net} /> : <NetView net={net} origin="architecture" />;
-  return <NetView net={net} origin="device" toolbar={null} inspector={null} />;
+  return <NetEditor initial={net} netKey={id} />;
 }
 
 function Use({ net }: { net: Net }) {

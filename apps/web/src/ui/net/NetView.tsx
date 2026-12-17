@@ -14,17 +14,30 @@ import { defaults, pictureOptions, revealBlock, toggles, wideAt, type Folds, typ
 import { Viewport, type ViewportHandle } from "./Viewport.js";
 import "./net.css";
 
-type Panel = "issues" | "export" | "share" | Hit;
+export type ViewPanel = "issues" | "export" | "share";
+type Panel = ViewPanel | Hit;
+export type Inspector = { title: string; subtitle?: string; body: ReactNode };
 type Look = ReturnType<typeof import("../theme/themes.js").look>;
 type Props = {
   net: Net;
   origin: "architecture" | "link" | "device";
   issues?: readonly IssueLike[];
-  toolbar?: ReactNode;
-  inspector?: ReactNode;
+  edit?: {
+    selected?: Hit;
+    pick: (hit?: Hit, twice?: boolean) => void;
+    folds: Folds;
+    setFolds: (folds: Folds) => void;
+    status: string;
+    notice: ReactNode;
+    toolbar: (issues: ReactNode) => ReactNode;
+    inspector?: Inspector;
+    panel?: ViewPanel;
+    open: (panel?: ViewPanel) => void;
+    issue: (issue: IssueLike) => void;
+  };
 };
 
-function useMedia(query: string) {
+export function useMedia(query: string) {
   const [on, setOn] = useState(() => matchMedia(query).matches);
   useEffect(() => {
     const media = matchMedia(query);
@@ -78,7 +91,7 @@ function ShowMenu({ show, onChange, foldAll }: {
   );
 }
 
-export function NetView({ net, origin, issues: checked, toolbar, inspector }: Props) {
+export function NetView({ net, origin, issues: checked, edit }: Props) {
   const beside = useMedia("(min-width: 900px)");
   const form = useMedia("(prefers-color-scheme: dark)") ? "dark" : "light";
   const stage = useRef<HTMLElement>(null);
@@ -93,11 +106,16 @@ export function NetView({ net, origin, issues: checked, toolbar, inspector }: Pr
   }, []);
   const view = useRef<ViewportHandle>(null);
   const look = useLook(stage);
-  const [folds, setFolds] = useState<Folds>(new Map());
-  const [path, setPath] = useState<string>();
+  const [localFolds, setLocalFolds] = useState<Folds>(new Map());
+  const folds = edit?.folds ?? localFolds;
+  const setFolds = edit?.setFolds ?? setLocalFolds;
+  const [filter, setPath] = useState<string>();
+  const path = net.paths?.find((p) => p.id === filter)?.id;
   const [show, setShow] = useState(defaults);
-  const [selected, setSelected] = useState<Hit>();
-  const [panel, setPanel] = useState<Panel>();
+  const [localSelection, setSelected] = useState<Hit>();
+  const selected = edit?.selected ?? localSelection;
+  const [localPanel, setPanel] = useState<Panel>();
+  const panel = edit?.panel ?? localPanel;
   const [expanded, setExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");
@@ -114,10 +132,13 @@ export function NetView({ net, origin, issues: checked, toolbar, inspector }: Pr
   const count = `${issues.length} issue${issues.length === 1 ? "" : "s"}`;
 
   function open(next?: Panel) {
-    setPanel(next);
+    if (edit && typeof next !== "object") edit.open(next);
+    else setPanel(next);
     setExpanded(false);
   }
-  function pick(hit: Hit) {
+  function pick(hit: Hit | undefined, twice: boolean) {
+    if (edit) return edit.pick(hit, twice);
+    if (!hit) return;
     setSelected(hit);
     if (hit.kind === "block" && parents.has(hit.id)) {
       const shut = layout.frames.some((frame) => frame.id === hit.id);
@@ -126,10 +147,12 @@ export function NetView({ net, origin, issues: checked, toolbar, inspector }: Pr
     } else open(hit);
   }
   function foldAll(visible: boolean) {
-    open();
-    setSelected(undefined);
+    if (!edit) {
+      open();
+      setSelected(undefined);
+    }
     setFolds(new Map([...parents].map((id) => [id, visible])));
-    view.current?.fit();
+    requestAnimationFrame(() => view.current?.fit());
   }
   async function keep() {
     setSaving(true);
@@ -142,32 +165,44 @@ export function NetView({ net, origin, issues: checked, toolbar, inspector }: Pr
     }
   }
   const outline = (
-    <Outline net={net} concrete={show.concrete} selected={selected?.kind === "block" ? selected.id : undefined}
+    <Outline net={net} concrete={show.concrete} selected={selected?.id}
+      onLink={edit && ((id) => edit.pick({ kind: "link", id }))}
       onSelect={(id) => {
+        if (edit) return edit.pick({ kind: "block", id });
         setFolds(revealBlock(net, folds, id));
         setSelected({ kind: "block", id });
         open();
       }} />
   );
-  const sheet = !panel ? undefined : typeof panel === "object" ? details(net, panel, layout, show.concrete) :
+  const validation = (
+    <button type="button" className={`status status-${status}`} aria-label={`Validation: ${count}`} onClick={() => open("issues")}>{count}</button>
+  );
+  const sheet = !panel ? edit?.inspector : typeof panel === "object" ? details(net, panel, layout, show.concrete) :
     panel === "issues" ? {
       title: "Validation", subtitle: count,
-      body: issues.length ? <IssueList issues={issues} /> : <p className="inspector all-clear">No issues. The net validates.</p>,
+      body: issues.length ? <IssueList issues={issues} onChoose={edit?.issue} /> : <p className="inspector all-clear">No issues. The net validates.</p>,
     } : {
       title: panel === "export" ? "Export" : "Share", subtitle: net.id,
       body: <Exports net={net} svg={svg} shareOnly={panel === "share"} />,
     };
 
+  const sheetKey = sheet && (panel === "issues" ? "issues" : sheet.title + (sheet.subtitle ?? ""));
+  useLayoutEffect(() => setExpanded(false), [sheetKey]);
   return (
-    <div className={`editor viewer net-view${sheet ? " has-sheet" : ""}${expanded ? " sheet-expanded" : ""}`}>
+    <div className={`editor viewer net-view${edit ? " net-editor" : ""}${sheet ? " has-sheet" : ""}${expanded ? " sheet-expanded" : ""}`}>
       <header className="topbar">
         <a className="icon-btn" href={builtIn ? "#/templates" : "#/build"} aria-label={builtIn ? "All templates" : "Back to the library"}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" /></svg>
         </a>
-        <div className="title-btn">
+        {edit ? (
+          <button type="button" className="title-btn" aria-label={`Edit net ${net.name}`} onClick={() => edit.pick()}>
+            <span className="title-name">{net.name}</span>
+            <span className="title-sub" role="status">Net · {edit.status}</span>
+          </button>
+        ) : <div className="title-btn">
           <span className="title-name">{net.name}</span>
-          <span className="title-sub">{builtIn ? "Architecture · read-only" : origin === "link" ? "Net · read-only" : "Net · on this device"}</span>
-        </div>
+          <span className="title-sub">{builtIn ? "Architecture · read-only" : "Net · read-only"}</span>
+        </div>}
         <button type="button" className="btn" onClick={() => open("export")}>Export</button>
         {builtIn ? <a className="btn btn-primary" href={`#/templates/architecture/${net.id}/use`}>Use</a> :
           origin === "link" ? <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void keep()}>Keep</button> :
@@ -175,11 +210,11 @@ export function NetView({ net, origin, issues: checked, toolbar, inspector }: Pr
       </header>
       <main className="stage net-stage" ref={stage}>
         {problem && <p className="refusal" role="alert">{problem}</p>}
-        <Viewport ref={view} svg={svg} layout={layout} wide={wide} name={net.name} onTap={pick} selected={selected}>
+        {edit?.notice}
+        <Viewport ref={view} svg={svg} layout={layout} wide={wide || beside} name={net.name} onTap={pick} selected={selected}>
           {!beside && outline}
         </Viewport>
         <div className="net-controls">
-          {toolbar}
           {!!net.paths?.length && (
             <div className="chips net-paths" role="group" aria-label="Paths">
               {[{ id: undefined, name: "All paths" }, ...net.paths].map((p, i) => (
@@ -188,18 +223,19 @@ export function NetView({ net, origin, issues: checked, toolbar, inspector }: Pr
               ))}
             </div>
           )}
-          <div className="chips" role="group" aria-label="View">
+          <div className="chips net-tools" role="group" aria-label="View">
             <ShowMenu show={show} onChange={setShow} foldAll={parents.size ? foldAll : undefined} />
             <button type="button" className="btn" aria-label="Zoom out" onClick={() => view.current?.zoom(0.8)}>−</button>
             <button type="button" className="btn" aria-label="Zoom in" onClick={() => view.current?.zoom(1.25)}>+</button>
             <button type="button" className="btn" onClick={() => view.current?.fit()}>Fit</button>
-            <button type="button" className={`status status-${status}`} aria-label={`Validation: ${count}`} onClick={() => open("issues")}>{count}</button>
+            {(wide || beside) && <button type="button" className="btn" onClick={() => view.current?.fit(true)}>Whole</button>}
+            {!edit && validation}
           </div>
         </div>
+        {edit?.toolbar(validation)}
       </main>
-      {inspector}
       {sheet && (
-        <Sheet key={sheet.title + sheet.subtitle} title={sheet.title} subtitle={sheet.subtitle} expanded={expanded}
+        <Sheet key={sheetKey} title={sheet.title} subtitle={sheet.subtitle} expanded={expanded}
           onToggle={() => setExpanded(!expanded)} onClose={() => open()}>
           {sheet.body}
         </Sheet>

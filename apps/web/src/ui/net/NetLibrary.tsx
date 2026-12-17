@@ -1,6 +1,32 @@
 import { useEffect, useState } from "react";
 
-import { deleteNet, duplicateNet, listNets, netHref, type NetRecord } from "../../store/nets.js";
+import { createNet, deleteNet, duplicateNet, listNets, netHref, type NetRecord } from "../../store/nets.js";
+
+export function NewNet({ cancel }: { cancel: () => void }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function create() {
+    setBusy(true);
+    try {
+      location.hash = netHref((await createNet(name.trim())).key);
+    } catch {
+      setFailed(true);
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="offer" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !busy) void create(); }}>
+      <label className="field-label" htmlFor="net-name">Net name</label>
+      <input className="input" id="net-name" autoFocus required value={name} onChange={(e) => setName(e.target.value)} />
+      {failed && <p className="refusal" role="alert">Could not save the net on this device.</p>}
+      <div className="offer-actions">
+        <button type="submit" className="btn btn-primary" disabled={!name.trim() || busy}>Create net</button>
+        <button type="button" className="btn" disabled={busy} onClick={cancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
 
 export default function NetLibrary({ when }: { when: (ms: number) => string }) {
   const [records, setRecords] = useState<NetRecord[]>([]);

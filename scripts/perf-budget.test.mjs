@@ -46,7 +46,7 @@ function scratch(t) {
   put("apps/web/dist/assets/SketchView-a.js", randomBytes(220));
   const screens = {};
   const limits = {};
-  for (const key of ["mapView", "netLibrary", "architectures", "netReader", "netView"]) {
+  for (const key of ["mapView", "netLibrary", "architectures", "netReader", "netView", "netEdit"]) {
     const file = `assets/${key}-a.js`;
     put("apps/web/dist/" + file, randomBytes(240));
     screens[key] = [file];

@@ -16,7 +16,7 @@ const block = (page: Page, id: string) => drawing(page).locator(`[data-block="${
 const option = (page: Page, name: string) => page.getByRole("menuitemcheckbox", { name, exact: true });
 const errors = new WeakMap<Page, string[]>();
 
-async function fittedPicture(page: Page, phone: boolean) {
+async function fittedPicture(page: Page, phone: boolean, whole = false) {
   const bounds = await drawing(page).evaluate((el) => {
     const svg = el as SVGSVGElement;
     const box = svg.getBoundingClientRect();
@@ -29,21 +29,24 @@ async function fittedPicture(page: Page, phone: boolean) {
     const bottom = room.top + column.clientHeight - parseFloat(style.paddingBottom);
     return {
       left: box.left - left, top: box.top - top, right: right - box.right, bottom: bottom - box.bottom,
+      ideal: Math.min(1, (right - left) / svg.viewBox.baseVal.width, (bottom - top) / svg.viewBox.baseVal.height),
       width: box.width, scale: box.width / svg.viewBox.baseVal.width,
       padding: Math.min(parseFloat(style.paddingLeft), parseFloat(style.paddingRight)),
     };
   });
-  expect(Math.min(bounds.left, bounds.right)).toBeGreaterThanOrEqual(-0.5);
   if (phone) {
+    expect(Math.min(bounds.left, bounds.right)).toBeGreaterThanOrEqual(-0.5);
     expect(bounds.padding).toBeGreaterThan(0);
     expect(bounds.width).toBeGreaterThan(380);
     expect(bounds.width).toBeLessThanOrEqual(400);
     expect(Math.max(bounds.left, bounds.right)).toBeLessThan(0.5);
   } else {
-    expect(Math.min(bounds.top, bounds.bottom)).toBeGreaterThanOrEqual(-0.5);
-    expect(bounds.left).toBeCloseTo(bounds.right, 0);
-    expect(bounds.top).toBeCloseTo(bounds.bottom, 0);
-    expect(bounds.scale).toBeLessThanOrEqual(1);
+    expect(bounds.scale).toBeCloseTo(whole ? bounds.ideal : Math.max(0.75, bounds.ideal), 3);
+    expect(Math.abs(bounds.left - bounds.right)).toBeLessThan(1.1);
+    if (whole || bounds.ideal >= 0.75) {
+      expect(Math.min(bounds.top, bounds.bottom, bounds.left, bounds.right)).toBeGreaterThanOrEqual(-0.5);
+      expect(bounds.top).toBeCloseTo(bounds.bottom, 0);
+    }
   }
   return bounds.width;
 }
@@ -318,6 +321,41 @@ test.describe("net on a phone", () => {
 test.describe("net on a computer", () => {
   test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
   checks(false);
+  test("Fit starts at the entrance, Whole fits all of the Transformer, and either can zoom", async ({ page }) => {
+    await page.goto(transformer);
+    await expect(drawing(page)).toBeVisible();
+    const bottom = () => page.locator(".net-scroll").evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+    await expect.poll(bottom).toBeLessThan(1);
+    const fit = await fittedPicture(page, false);
+    expect(await drawing(page).evaluate((el) => el.getBoundingClientRect().width / (el as SVGSVGElement).viewBox.baseVal.width)).toBeCloseTo(0.75, 3);
+    await button(page, "Whole").click();
+    const whole = await fittedPicture(page, false, true);
+    expect(whole).toBeLessThan(fit);
+    await button(page, "Zoom in").click();
+    expect((await drawing(page).boundingBox())!.width).toBeCloseTo(whole * 1.25, 0);
+    await button(page, "Fit").click();
+    expect(await fittedPicture(page, false)).toBeCloseTo(fit, 0);
+    expect(await bottom()).toBeLessThan(1);
+    await button(page, "Zoom out").click();
+    expect((await drawing(page).boundingBox())!.width).toBeCloseTo(fit * 0.8, 0);
+
+    await page.goto("./#/templates/architecture/gpt-decoder");
+    await expect(drawing(page)).toHaveAccessibleName("GPT-2 small");
+    await button(page, "Fit").click();
+    expect(await page.locator(".net-scroll").evaluate((el) => el.scrollTop)).toBe(0);
+    expect(await bottom()).toBeGreaterThan(0);
+  });
+
+  test("the U-Net controls keep their natural widths at the right", async ({ page }) => {
+    await page.goto("./#/templates/architecture/unet");
+    await expect(button(page, "Whole")).toBeVisible();
+    const row = await page.locator(".net-controls").boundingBox();
+    const group = await page.getByRole("group", { name: "View", exact: true }).boundingBox();
+    expect(group!.width).toBeLessThan(row!.width * 0.65);
+    expect(row!.x + row!.width - group!.x - group!.width).toBeLessThan(12);
+    await fittedPicture(page, false);
+  });
+
   test("the Transformer follows the picture column through both layout thresholds", async ({ page }) => {
     await page.goto(transformer);
     const units = () => drawing(page).evaluate((svg) => (svg as SVGSVGElement).viewBox.baseVal.width);

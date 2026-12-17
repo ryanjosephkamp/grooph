@@ -55,6 +55,14 @@ export async function deleteNet(key: string): Promise<void> {
   await run("readwrite", (store) => store.delete(key));
 }
 
+export async function createNet(name: string) {
+  const taken = new Set(["input", "output", ...(await listNets()).map((r) => r.net.id)]);
+  return saveNet({
+    groophNet: 0, version: 1, name, id: uniqueId(slugify(name, "net"), taken),
+    blocks: [{ id: "input", kind: "input" }, { id: "output", kind: "output" }], links: [],
+  });
+}
+
 /** A copy gets an id distinct from the original, the nets here, and everything inside it. */
 export async function copyNet(net: Net, name: string, base = slugify(name, "net")) {
   const taken = new Set((await listNets()).map((record) => record.net.id));

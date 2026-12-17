@@ -146,7 +146,13 @@ export function GraphDetails({ doc }: { doc: Graph }) {
  * `needs` is what only a package for a harness asks for, already said in words (`ui/IssuesPanel.tsx`'s
  * `PackageNeeds`): a graph that names no harness or states no goal is a plan, and has no issue for it.
  */
-export function IssueList({ issues, needs, whole = true }: { issues: readonly IssueLike[]; needs?: ReactNode; whole?: boolean }) {
+export function IssueList({ issues, needs, whole = true, onChoose }: {
+  issues: readonly IssueLike[];
+  needs?: ReactNode;
+  whole?: boolean;
+  onChoose?: (issue: IssueLike) => void;
+}) {
+  const Row = onChoose ? "button" : "div";
   if (issues.length === 0) {
     return (
       <div className="inspector">
@@ -161,13 +167,13 @@ export function IssueList({ issues, needs, whole = true }: { issues: readonly Is
       <ul className="issues">
         {issues.map((issue, i) => (
           <li key={`${issue.code}-${i}`}>
-            <div className={`issue issue-${issue.severity}`}>
+            <Row className={`issue issue-${issue.severity}`} onClick={onChoose && (() => onChoose(issue))}>
               <span className="issue-head">
                 <span className="issue-severity">{issue.severity}</span>
                 <span className="issue-code mono">{issue.code}</span>
               </span>
               <span className="issue-message">{issue.message}</span>
-            </div>
+            </Row>
           </li>
         ))}
       </ul>

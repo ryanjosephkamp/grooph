@@ -75,7 +75,7 @@ const graphSceneSource = fileURLToPath(new URL("../../packages/core/src/picture/
  */
 function routes(): Plugin {
   type Files = { js: string[]; css: string[] };
-  let found: { app: Files; canvas: Files; embed: Files; entry: string[]; later: string[]; space: string[]; templates?: string[]; front?: string[]; stage?: string[]; views?: string[]; more?: string[]; offline?: string[]; exporting?: string[]; plans?: string[]; sketch?: string[]; mapView: string[]; netLibrary: string[]; netView: string[]; architectures: string[]; netReader: string[] } | undefined;
+  let found: { app: Files; canvas: Files; embed: Files; entry: string[]; later: string[]; space: string[]; templates?: string[]; front?: string[]; stage?: string[]; views?: string[]; more?: string[]; offline?: string[]; exporting?: string[]; plans?: string[]; sketch?: string[]; mapView: string[]; netLibrary: string[]; netView: string[]; netEdit: string[]; architectures: string[]; netReader: string[] } | undefined;
   let outDir = "dist";
   return {
     name: "grooph-routes",
@@ -149,7 +149,8 @@ function routes(): Plugin {
           netView: screenFiles("ui/net/NetScreen.tsx", true),
           netReader: screenFiles("doc/netReader.ts"),
         };
-        const screenAssets = Object.values(pieces).flat();
+        const netEdit = screenFiles("ui/net/NetEditor.tsx", true).filter((f) => !pieces.netView.includes(f));
+        const screenAssets = Object.values(pieces).flat().concat(netEdit);
         // The app's shared styles. Their order decides which of two equal rules
         // wins, so it is fixed here and not left to the order the bundle lists them in: React Flow's base, then the
         // app's shared sheet (styles.css), then the sheets screens keep beside their components, which build on it.
@@ -159,7 +160,7 @@ function routes(): Plugin {
           .map((a) => a.fileName)
           .sort((x, y) => rank(x) - rank(y) || x.localeCompare(y));
         found = {
-          ...pieces,
+          ...pieces, netEdit,
           entry: [...inEntry],
           app: { js: [...inApp].filter((f) => !inEntry.has(f)), css: appCss },
           canvas: { js: [...closure(screens)].filter((f) => !inEntry.has(f) && !inApp.has(f)), css: [] },
