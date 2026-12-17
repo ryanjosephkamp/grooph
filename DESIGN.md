@@ -34,7 +34,7 @@ type Net = {
   version: number;
   description?: string;
   sources?: Source[];             // the papers or pages it is drawn from
-  flow?: "down" | "up" | "right"; // which way data moves in the picture; default "down"
+  flow?: "down" | "up" | "right" | "left";   // which way data moves in the picture; default "down"
   symbols?: NetSymbol[];          // names used in shapes and repeats: N, d_model, h
   paths?: NetPath[];              // named routes through the net: training and inference, indexing and querying
   blocks: Block[];
@@ -193,7 +193,7 @@ Shape checks read shapes as text and never compute them. Inferring shapes throug
 
 ## Mermaid
 
-`netMermaid(net)` writes a Mermaid flowchart: `TB`, `BT`, or `LR` from `flow`; a subgraph for each open block with insides, titled with its repeat ("Encoder layer × N"); node shapes by family (circles for joins, stadiums for ends); a `classDef` for each family, so the colors carry over; link labels from `label` and `shape`; `skip` links thick (`==>`), `condition` links dotted, and `back` links dotted with their label. A header comment names the net and says that params, paths, and symbols live only in the document. Reading a net back from Mermaid is a later step (see "Seams").
+`netMermaid(net)` writes a Mermaid flowchart: `TB`, `BT`, `LR`, or `RL` from `flow`; a subgraph for each open block with insides, titled with its repeat ("Encoder layer × N"); node shapes by family (circles for joins, stadiums for ends); a `classDef` for each family, so the colors carry over; link labels from `label` and `shape`; `skip` links thick (`==>`), `condition` links dotted, and `back` links dotted with their label. A header comment names the net and says that params, paths, and symbols live only in the document. Reading a net back from Mermaid is a later step (see "Seams").
 
 ## Commands
 

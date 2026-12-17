@@ -16,7 +16,7 @@ type Net = {
   version: number;
   description?: string;
   sources?: Source[];
-  flow?: "down" | "up" | "right";
+  flow?: "down" | "up" | "right" | "left";
   symbols?: NetSymbol[];
   paths?: NetPath[];
   blocks: Block[];
@@ -39,39 +39,57 @@ type Block = {
   name?: string;
   parent?: Id;
   repeat?: number | string;
+  parallel?: boolean;
   collapsed?: boolean;
+  flow?: "down" | "up" | "right" | "left";
   params?: Record<string, string | number | boolean>;
+  formula?: string;
+  weights?: string;
+  frozen?: boolean;
   paths?: Id[];
   note?: string;
   place?: { rank?: number; lane?: number };
 };
 ```
 
-A block can hold other blocks. Set the inner block's `parent` to the outer block's id. For example, a block of kind `attention` can hold three projections and a smaller attention block. Set `collapsed` to `true` to show the outer block as one box. Its contents and their links stay in the document.
+A block can hold other blocks. Set the inner block's `parent` to the outer block's id. For example, an attention block can hold several heads, a concatenation, and an output projection. Set `collapsed` to `true` to show the outer block as one box. Its contents and their links stay in the document.
 
-Use `repeat` for a stack of identical layers. Give a positive integer, or give a symbol's name and list it in `symbols`. Six encoder layers need just one block with `"repeat": 6`. The links into and out of the block describe each copy.
+A block's `flow` sets the direction of its contents. By default, it inherits its parent's direction or the net's direction at the top level. For example, each level of a U-Net can run to the right while the net runs down. Use `place.rank` and `place.lane` to pin the block to a rank, a lane, or both among its siblings.
 
-`params` holds the settings a reader needs. Each value is a string, a number, or a boolean. A `note` gives the reader one line of explanation. The optional `place` suggests a rank and a lane among the block's siblings.
+Use `params` for settings such as `{ "heads": 8, "masked": true }`. Each value is a string, a number, or a boolean. A `formula` gives an equation as plain text, such as `z = μ + exp(½ log σ²) ⊙ ε`. A `note` gives a reader one line of explanation.
+
+Blocks with the same `weights` name share one set of weights. For example, an embedding and the final linear layer can both use `"weights": "tokens"`. Set `frozen` to `true` to keep a block's weights fixed during training.
+
+### Repeats
+
+Write a repeated block once. Give `repeat` a whole number of at least 2 or the name of a symbol in `symbols`. The links describe how data reaches the copies.
+
+- **In series**, the default, each copy feeds the next. With `"repeat": 6`, a link in reaches the first layer, and a link out leaves the sixth.
+- **In parallel**, with `"parallel": true`, every copy receives the input, and a link out gathers the copies' outputs. A single link from eight parallel heads gives a `concat` eight inputs.
+- **Broadcast** a link into a series with `"broadcast": true` on that link. It reaches every copy. For example, each decoder layer can receive the encoder's output.
+
+In the [training pipeline](../fixtures/nets/valid/training-pipeline.grooph-net.json), a frozen embedding feeds both refinement steps. Three parallel projections then give one class score each.
 
 ### Block kinds
 
 Each built-in `BlockKind` belongs to one family. When a block has no `name`, its kind supplies one. For example, `positional-encoding` gives “Positional encoding,” `feed-forward` gives “Feed forward,” and `norm` gives “Norm.” For a kind outside the table, use one line of text, such as `{ "custom": "Rotate pairs" }`.
 
-| Family | Kinds | What they describe |
-|---|---|---|
-| Ends | `input`, `output` | What enters and leaves the net. |
-| Embedding | `embedding`, `positional-encoding` | A vector for each item and the information about its position. |
-| Attention | `attention` | The number of `heads` and whether attention is `masked` or `cross`. |
-| Dense | `feed-forward`, `linear` | A feed-forward network or one linear projection. |
-| Normalization | `norm` | The `type` can be `layer`, `batch`, `group`, or `rms`. |
-| Activation | `activation`, `softmax`, `dropout` | Use `fn` to name an activation such as ReLU. |
-| Convolution | `conv`, `pool`, `upsample` | A convolution can give `kernel`, `stride`, `padding`, `channels`, and `transposed`. A pool can give its `op`, such as `max`, `avg`, or `global-avg`. |
-| Join | `add`, `concat`, `multiply` | Add, concatenate, or multiply two or more inputs. |
-| Shape | `reshape` | Flatten a tensor, split it into heads, or merge the heads. |
-| Math | `op` | A named operation such as a matrix product, a scale, or a mask. |
-| Sampling | `sample`, `scheduler` | A sample or the update at one diffusion step. |
-| Pipeline | `dataset`, `preprocess`, `model`, `loss`, `optimizer`, `metric`, `store`, `retriever`, `prompt` | Steps in training, inference, or retrieval. A store can hold an index or a checkpoint. |
-| Plain | `block`, `{ custom: string }` | A group such as an encoder layer, or a kind you name. |
+| Family | Hue | Kinds | What they describe |
+|---|---|---|---|
+| Embedding | Pink | `embedding`, `positional-encoding` | A vector for each item and its position information. The encoding's `type` can be `sinusoidal`, `learned`, `rotary`, or `alibi`. |
+| Attention and routing | Orange | `attention`, `route` | Attention can give `heads`, `masked`, and `cross`. A gate can use `top-k` to choose experts. |
+| Layers | Blue | `feed-forward`, `linear`, `conv`, `recurrent` | A convolution can give `kernel`, `stride`, `padding`, `channels`, and `transposed`. A recurrent layer's `type` can be `rnn`, `lstm`, `gru`, or `ssm`. |
+| Normalization and regularization | Amber | `norm`, `dropout` | The normalization `type` can be `layer`, `batch`, `group`, or `rms`. Dropout masks some inputs during training. |
+| Activation | Green | `activation`, `softmax` | Use `fn` to name an activation such as ReLU. |
+| Sampling | Violet | `sample`, `scheduler` | A sample or an update at one diffusion step. |
+| Pipeline | Teal | `dataset`, `preprocess`, `model`, `loss`, `optimizer`, `metric`, `store`, `retriever`, `prompt` | Steps in training, inference, or retrieval. A store can hold an index or a checkpoint. |
+| Ends | Neutral | `input`, `output`, `state` | What enters and leaves the net. A state names a tensor such as `h_t` where a loop begins again. |
+| Join | Neutral | `add`, `concat`, `multiply` | Add, concatenate, or multiply two or more inputs. |
+| Shape | Neutral | `reshape`, `split`, `crop`, `pool`, `upsample` | A pool's `op` can be `max`, `avg`, or `global-avg`. Upsampling can give a `scale` and a `mode` of `nearest` or `bilinear`. |
+| Math | Neutral | `op` | A named operation such as a matrix product, a scale, or a mask. |
+| Plain | Neutral | `block`, `{ custom: string }` | A group such as an encoder layer, or a kind you name. |
+
+The kinds with trained weights are `embedding`, `attention`, `route`, `feed-forward`, `linear`, `conv`, `recurrent`, and `norm`. A `positional-encoding` has trained weights only when its `type` is `learned`. Frozen blocks still hold their weights.
 
 ### Links
 
@@ -84,12 +102,16 @@ type Link = {
   label?: string;
   role?: "data" | "skip" | "condition" | "gradient" | "update";
   back?: boolean;
+  broadcast?: boolean;
+  stopGradient?: boolean;
   paths?: Id[];
   note?: string;
 };
 ```
 
-Each link runs from one block id to another. Its `shape` is text such as `B × n × d_model`, and its `label` names what it carries, such as `Q` or `K, V`.
+A link's `from` and `to` name blocks. A link can meet a whole block or one of its contents. It cannot connect a block to its own ancestor or descendant. A self-link is a loop.
+
+The `shape` is text such as `B × n × d_model`, and its `label` names what it carries, such as `Q` or `K, V`.
 
 | Role | What the link carries |
 |---|---|
@@ -99,13 +121,17 @@ Each link runs from one block id to another. Its `shape` is text such as `B × n
 | `gradient` | A gradient from the loss. |
 | `update` | A change to the weights from the optimizer. |
 
-Set `back` to `true` on the link that closes a loop. The role alone leaves the direction unchanged. In the [training pipeline](../fixtures/nets/valid/training-pipeline.grooph-net.json), the link from the optimizer back to the classifier has both `"role": "update"` and `"back": true`.
+Set `broadcast` to `true` to reach every copy in a series. Set `stopGradient` to `true` to prevent a gradient from flowing back along the link.
+
+Set `back` to `true` on the link that closes a loop, including a self-link. In the training pipeline, the link from the optimizer back to the classifier has both `"role": "update"` and `"back": true`.
 
 ## 2. Paths, symbols, and sources
 
 A path names a route through the net. In the training pipeline, training and inference both use the classifier. The classifier leaves out `paths`, so it belongs to every path. The loss lists only `["train"]`, and the prediction lists only `["infer"]`. The same rule applies to links. An empty list puts a block or link on no path.
 
-Each symbol has a name and can give its value and meaning. With `{ "name": "N", "value": "6", "meaning": "Encoder layers" }` in `symbols`, an encoder block can say `"repeat": "N"`. A symbol can also stand for a dimension in a shape.
+A link can use only paths shared by both ends. A child can use only its parent's paths. For example, a link from the classifier to the loss needs `"paths": ["train"]` too. Each path needs at least one block or link that names it explicitly.
+
+Each symbol has a unique, case-sensitive name and can give its value and meaning. With `{ "name": "N", "value": "6", "meaning": "Encoder layers" }` in `symbols`, an encoder block can say `"repeat": "N"`. A symbol can also stand for a dimension in a shape. The `concrete` drawing option substitutes known values in repeats and shapes, so `N` becomes `6` and `B × n × d_model` becomes `B × n × 512` when `d_model` is `512`.
 
 List the papers or pages the net comes from in `sources`. Give each a title. The authors, year, URL, and figure number help a reader find the original.
 
@@ -115,23 +141,31 @@ Each issue has `{ code, severity, message, at }`. The `at` list names the ids in
 
 | Code | Rule |
 |---|---|
-| `E_SCHEMA` | The text is invalid JSON, a field fails the schema, or a list exceeds its limit. The message gives the JSON pointer. |
+| `E_SCHEMA` | The text is invalid JSON, a field fails the schema, or a list exceeds its limit. A numeric `repeat` must be a whole number of at least 2. The message gives the JSON pointer. |
 | `E_DUPLICATE_ID` | An id occurs more than once across the net, its paths, its blocks, and its links. |
+| `E_DUPLICATE_SYMBOL` | Two symbols have the same name. |
 | `E_DANGLING_REF` | A link endpoint or parent names no block, or a block or link lists an unknown path. |
 | `E_NEST_CYCLE` | Following a block's parents leads back to that block. |
+| `E_LINK_TO_OWN_INSIDE` | A link connects a block and one of its contents, in either direction and at any depth. |
 | `W_CYCLE_NOT_MARKED` | After removing the links marked `back`, a cycle remains. Each group of blocks that can all reach one another gets one warning, as does a block linked to itself. |
-| `W_JOIN_ONE_INPUT` | An `add`, `concat`, or `multiply` has fewer than two incoming links. |
-| `W_ADD_SHAPES_DIFFER` | Two links into an `add` or `multiply` give different shapes. |
-| `W_KEEPS_SHAPE_CHANGED` | A `norm`, `activation`, `dropout`, or `softmax` has one link in and one out, both give shapes, and the shapes differ. |
+| `W_BACK_NOT_CYCLE` | A link marked `back` closes no cycle. No route leads from its `to` block to its `from` block. |
+| `W_JOIN_ONE_INPUT` | An `add`, `concat`, or `multiply` has fewer than two inputs. A parallel repeat supplies one per copy. |
+| `W_ADD_SHAPES_DIFFER` | Two inputs to an `add` or `multiply` give shapes that cannot broadcast together. |
+| `W_KEEPS_SHAPE_CHANGED` | A `norm`, `activation`, `dropout`, or `softmax` has a single `data` input with a shape, and a `data` or `skip` output gives a different shape. Activations with `fn` of `glu`, `swiglu`, `geglu`, or `maxout` are exempt in any letter case. |
 | `W_ISOLATED_BLOCK` | A block contains no other block and has no links in or out. |
 | `W_REPEAT_UNDEFINED` | A string in `repeat` matches no symbol's name. |
-| `W_PATH_EMPTY` | No block explicitly lists the path, even if a link does. |
+| `W_PATH_EMPTY` | No block or link explicitly lists the path. |
+| `W_PATH_MISMATCH` | A link is on a path missing from one of its ends, or a block is on a path missing from its parent. |
+| `W_UNKNOWN_PARAM_VALUE` | A parameter with a list of choices in the kinds table has a value outside that list. The document keeps the value. |
+| `W_PLACE_COLLISION` | Two siblings pin both the same rank and the same lane. This includes blocks at the top level. |
 | `W_UNKNOWN_KEY` | The schema does not recognize a key. The document keeps it. |
-| `W_DOC_TOO_LARGE` | The canonical form exceeds 24,000 characters. Use `repeat` for identical layers or split the net. |
+| `W_DOC_TOO_LARGE` | The canonical form exceeds 48,000 characters. Use `repeat` for identical layers or split the net. |
 
 Before checking the fields, grooph refuses more than 1,000 blocks, 4,000 links, 50 paths, or 200 symbols.
 
 The shape checks compare the text you give. They ignore case, whitespace, and surrounding parentheses or brackets. They read `×`, `*`, and `,` as the same separator. An `x` between dimensions counts when it has spaces or digits on both sides. So `64x56x56` and `(64, 56, 56)` agree, and the letters in `max` and `x_t` stay put. The checks never infer a missing shape.
+
+For `add` and `multiply`, line up dimensions from the right. Fill in missing dimensions on the left with `1`. Each pair must be equal or include a `1`. For example, `B × h × n × n` and `n × n` broadcast together. A single dimension such as `x_t` broadcasts with any shape. A block that keeps its input shape needs an exact match after the text cleanup, even when the two shapes could broadcast.
 
 ## 4. Canonical form
 
@@ -160,7 +194,3 @@ Each operation has an `op` field and the arguments below. A patch replaces the f
 | `setNet` | `patch` | Change the name, description, flow, or sources. |
 
 `newBlockId(net, kind)` and `newLinkId(net, from, to)` suggest unused ids. If `linear` is taken, the next block gets `linear-2`, then `linear-3`, and so on.
-
-## 6. Pictures and commands
-
-Drawing comes with the `grooph image` command.

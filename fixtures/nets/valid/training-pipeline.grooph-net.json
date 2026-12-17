@@ -33,7 +33,61 @@
     },
     {
       "id": "classifier",
-      "kind": "model"
+      "kind": "model",
+      "flow": "down"
+    },
+    {
+      "id": "training-features",
+      "kind": "embedding",
+      "name": "Training features",
+      "parent": "classifier",
+      "weights": "tokens",
+      "frozen": true,
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "inference-features",
+      "kind": "embedding",
+      "name": "Inference features",
+      "parent": "classifier",
+      "weights": "tokens",
+      "frozen": true,
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "state",
+      "kind": "state",
+      "name": "h_t",
+      "parent": "classifier"
+    },
+    {
+      "id": "refine",
+      "kind": "recurrent",
+      "name": "Refine state",
+      "parent": "classifier",
+      "repeat": 2,
+      "params": {
+        "type": "rnn"
+      },
+      "formula": "h_{t+1} = tanh(W h_t + U x + b)"
+    },
+    {
+      "id": "head",
+      "kind": "linear",
+      "name": "Class score",
+      "parent": "classifier",
+      "repeat": 3,
+      "parallel": true
+    },
+    {
+      "id": "scores",
+      "kind": "concat",
+      "name": "Class scores",
+      "parent": "classifier"
     },
     {
       "id": "loss",
@@ -59,10 +113,10 @@
   ],
   "links": [
     {
-      "id": "examples-to-classifier",
+      "id": "examples-to-features",
       "from": "examples",
-      "to": "classifier",
-      "label": "Features",
+      "to": "training-features",
+      "label": "Tokens",
       "paths": [
         "train"
       ]
@@ -78,12 +132,60 @@
       ]
     },
     {
-      "id": "request-to-classifier",
+      "id": "request-to-features",
       "from": "request",
-      "to": "classifier",
+      "to": "inference-features",
+      "label": "Tokens",
       "paths": [
         "infer"
       ]
+    },
+    {
+      "id": "train-input",
+      "from": "training-features",
+      "to": "refine",
+      "label": "x",
+      "broadcast": true,
+      "stopGradient": true,
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "infer-input",
+      "from": "inference-features",
+      "to": "refine",
+      "label": "x",
+      "broadcast": true,
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "state-to-refine",
+      "from": "state",
+      "to": "refine",
+      "shape": "B × 64"
+    },
+    {
+      "id": "refine-to-state",
+      "from": "refine",
+      "to": "state",
+      "shape": "B × 64",
+      "label": "Next step",
+      "back": true
+    },
+    {
+      "id": "refine-to-head",
+      "from": "refine",
+      "to": "head",
+      "shape": "B × 64"
+    },
+    {
+      "id": "head-to-scores",
+      "from": "head",
+      "to": "scores",
+      "shape": "B × 1"
     },
     {
       "id": "classifier-to-loss",

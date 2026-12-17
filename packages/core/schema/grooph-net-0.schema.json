@@ -32,7 +32,8 @@
       "enum": [
         "down",
         "up",
-        "right"
+        "right",
+        "left"
       ]
     },
     "symbols": {
@@ -80,25 +81,18 @@
           "anyOf": [
             {
               "enum": [
-                "input",
-                "output",
                 "embedding",
                 "positional-encoding",
                 "attention",
+                "route",
                 "feed-forward",
                 "linear",
+                "conv",
+                "recurrent",
                 "norm",
+                "dropout",
                 "activation",
                 "softmax",
-                "dropout",
-                "conv",
-                "pool",
-                "upsample",
-                "add",
-                "concat",
-                "multiply",
-                "reshape",
-                "op",
                 "sample",
                 "scheduler",
                 "dataset",
@@ -110,6 +104,18 @@
                 "store",
                 "retriever",
                 "prompt",
+                "input",
+                "output",
+                "state",
+                "add",
+                "concat",
+                "multiply",
+                "reshape",
+                "split",
+                "crop",
+                "pool",
+                "upsample",
+                "op",
                 "block"
               ]
             },
@@ -138,15 +144,26 @@
           "anyOf": [
             {
               "type": "integer",
-              "minimum": 1
+              "minimum": 2
             },
             {
               "type": "string"
             }
           ]
         },
+        "parallel": {
+          "type": "boolean"
+        },
         "collapsed": {
           "type": "boolean"
+        },
+        "flow": {
+          "enum": [
+            "down",
+            "up",
+            "right",
+            "left"
+          ]
         },
         "params": {
           "type": "object",
@@ -163,6 +180,15 @@
               }
             ]
           }
+        },
+        "formula": {
+          "type": "string"
+        },
+        "weights": {
+          "type": "string"
+        },
+        "frozen": {
+          "type": "boolean"
         },
         "paths": {
           "type": "array",
@@ -222,6 +248,12 @@
           ]
         },
         "back": {
+          "type": "boolean"
+        },
+        "broadcast": {
+          "type": "boolean"
+        },
+        "stopGradient": {
           "type": "boolean"
         },
         "paths": {

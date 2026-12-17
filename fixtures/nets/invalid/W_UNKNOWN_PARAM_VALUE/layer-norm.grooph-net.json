@@ -1,0 +1,26 @@
+{
+  "groophNet": 0,
+  "id": "layer-norm",
+  "name": "Unrecognized normalization type",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input"
+    },
+    {
+      "id": "norm",
+      "kind": "norm",
+      "params": {
+        "type": "LayerNorm"
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-norm",
+      "from": "features",
+      "to": "norm"
+    }
+  ]
+}

@@ -1,34 +1,31 @@
 {
   "groophNet": 0,
-  "id": "link-only",
-  "name": "Only a link lists the path",
+  "id": "same-lane",
+  "name": "Two siblings in the same place",
   "version": 1,
-  "paths": [
-    {
-      "id": "train",
-      "name": "Training"
-    }
-  ],
   "blocks": [
     {
       "id": "features",
       "kind": "input",
-      "name": "Features"
+      "place": {
+        "rank": 0,
+        "lane": 0
+      }
     },
     {
       "id": "scores",
       "kind": "linear",
-      "name": "Class scores"
+      "place": {
+        "rank": 0,
+        "lane": 0
+      }
     }
   ],
   "links": [
     {
       "id": "features-to-scores",
       "from": "features",
-      "to": "scores",
-      "paths": [
-        "train"
-      ]
+      "to": "scores"
     }
   ]
 }

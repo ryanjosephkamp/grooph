@@ -1,0 +1,24 @@
+{
+  "groophNet": 0,
+  "id": "repeat-once",
+  "name": "A single copy",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input"
+    },
+    {
+      "id": "scores",
+      "kind": "linear",
+      "repeat": 1
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-scores",
+      "from": "features",
+      "to": "scores"
+    }
+  ]
+}

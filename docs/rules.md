@@ -515,7 +515,7 @@ Core checks a `*.grooph-net.json` against the rules in [nets.md](nets.md) §3.
 
 ### `E_SCHEMA`
 
-The text is invalid JSON, a field fails the schema, or a list exceeds its limit. The message gives the JSON pointer.
+The text is invalid JSON, a field fails the schema, or a list exceeds its limit. A numeric `repeat` must be a whole number of at least 2. The message gives the JSON pointer.
 
 **Fails:** [`fixtures/nets/invalid/E_SCHEMA/missing-kind.grooph-net.json`](../fixtures/nets/invalid/E_SCHEMA/missing-kind.grooph-net.json) prints
 
@@ -533,6 +533,18 @@ An id occurs more than once across the net, its paths, its blocks, and its links
 
 ```text
 error  E_DUPLICATE_ID  The id "scores" is used by block "Class scores" and link "scores". Give each a different id.  [at: scores]
+```
+
+**Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.
+
+### `E_DUPLICATE_SYMBOL`
+
+Two symbols have the same name.
+
+**Fails:** [`fixtures/nets/invalid/E_DUPLICATE_SYMBOL/two-counts.grooph-net.json`](../fixtures/nets/invalid/E_DUPLICATE_SYMBOL/two-counts.grooph-net.json) prints
+
+```text
+error  E_DUPLICATE_SYMBOL  The symbol "N" is defined more than once. Give each symbol a different name.  [at: two-counts]
 ```
 
 **Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.
@@ -561,6 +573,18 @@ error  E_NEST_CYCLE  The parent chain through "outer" and "inner" forms a cycle.
 
 **Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.
 
+### `E_LINK_TO_OWN_INSIDE`
+
+A link connects a block and one of its contents, in either direction and at any depth.
+
+**Fails:** [`fixtures/nets/invalid/E_LINK_TO_OWN_INSIDE/into-head.grooph-net.json`](../fixtures/nets/invalid/E_LINK_TO_OWN_INSIDE/into-head.grooph-net.json) prints
+
+```text
+error  E_LINK_TO_OWN_INSIDE  Link "attention-to-query" joins "attention" and "query", one inside the other. Connect the inner block to a block outside its container.  [at: attention-to-query, attention, query]
+```
+
+**Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.
+
 ### `W_CYCLE_NOT_MARKED`
 
 After removing the links marked `back`, a cycle remains. Each group of blocks that can all reach one another gets one warning, as does a block linked to itself.
@@ -573,9 +597,21 @@ warning  W_CYCLE_NOT_MARKED  The links through "sample" and "step" form a cycle.
 
 **Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.
 
+### `W_BACK_NOT_CYCLE`
+
+A link marked `back` closes no cycle. No route leads from its `to` block to its `from` block.
+
+**Fails:** [`fixtures/nets/invalid/W_BACK_NOT_CYCLE/one-way.grooph-net.json`](../fixtures/nets/invalid/W_BACK_NOT_CYCLE/one-way.grooph-net.json) prints
+
+```text
+warning  W_BACK_NOT_CYCLE  Link "features-to-scores" is marked "back", but no links lead from "scores" to "features". Check the endpoints or remove "back".  [at: features-to-scores, features, scores]
+```
+
+**Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.
+
 ### `W_JOIN_ONE_INPUT`
 
-An `add`, `concat`, or `multiply` has fewer than two incoming links.
+An `add`, `concat`, or `multiply` has fewer than two inputs. A parallel repeat supplies one per copy.
 
 **Fails:** [`fixtures/nets/invalid/W_JOIN_ONE_INPUT/missing-branch.grooph-net.json`](../fixtures/nets/invalid/W_JOIN_ONE_INPUT/missing-branch.grooph-net.json) prints
 
@@ -587,19 +623,19 @@ warning  W_JOIN_ONE_INPUT  Block "sum" needs at least two inputs. Connect anothe
 
 ### `W_ADD_SHAPES_DIFFER`
 
-Two links into an `add` or `multiply` give different shapes.
+Two inputs to an `add` or `multiply` give shapes that cannot broadcast together.
 
 **Fails:** [`fixtures/nets/invalid/W_ADD_SHAPES_DIFFER/unequal-heights.grooph-net.json`](../fixtures/nets/invalid/W_ADD_SHAPES_DIFFER/unequal-heights.grooph-net.json) prints
 
 ```text
-warning  W_ADD_SHAPES_DIFFER  Block "join" receives "(32, 8, 8)" and "(32, 4, 8)". Make the input shapes match.  [at: join, left-to-join, right-to-join]
+warning  W_ADD_SHAPES_DIFFER  Block "join" receives "(32, 8, 8)" and "(32, 4, 8)". These shapes cannot broadcast together.  [at: join, left-to-join, right-to-join]
 ```
 
 **Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.
 
 ### `W_KEEPS_SHAPE_CHANGED`
 
-A `norm`, `activation`, `dropout`, or `softmax` has one link in and one out, both give shapes, and the shapes differ.
+A `norm`, `activation`, `dropout`, or `softmax` has a single `data` input with a shape, and a `data` or `skip` output gives a different shape. Activations with `fn` of `glu`, `swiglu`, `geglu`, or `maxout` are exempt in any letter case.
 
 **Fails:** [`fixtures/nets/invalid/W_KEEPS_SHAPE_CHANGED/changed-width.grooph-net.json`](../fixtures/nets/invalid/W_KEEPS_SHAPE_CHANGED/changed-width.grooph-net.json) prints
 
@@ -635,12 +671,48 @@ warning  W_REPEAT_UNDEFINED  Block "Class scores" repeats an unknown number of t
 
 ### `W_PATH_EMPTY`
 
-No block explicitly lists the path, even if a link does.
+No block or link explicitly lists the path.
 
-**Fails:** [`fixtures/nets/invalid/W_PATH_EMPTY/link-only.grooph-net.json`](../fixtures/nets/invalid/W_PATH_EMPTY/link-only.grooph-net.json) prints
+**Fails:** [`fixtures/nets/invalid/W_PATH_EMPTY/unused-path.grooph-net.json`](../fixtures/nets/invalid/W_PATH_EMPTY/unused-path.grooph-net.json) prints
 
 ```text
-warning  W_PATH_EMPTY  No block lists the path "Training". Add "train" to a block's paths or remove the path.  [at: train]
+warning  W_PATH_EMPTY  No block or link lists the path "Training". Add "train" to a block or link's paths or remove the path.  [at: train]
+```
+
+**Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.
+
+### `W_PATH_MISMATCH`
+
+A link is on a path missing from one of its ends, or a block is on a path missing from its parent.
+
+**Fails:** [`fixtures/nets/invalid/W_PATH_MISMATCH/training-only.grooph-net.json`](../fixtures/nets/invalid/W_PATH_MISMATCH/training-only.grooph-net.json) prints
+
+```text
+warning  W_PATH_MISMATCH  Link "features-to-scores" is on "infer", but block "features" is not. Check their paths.  [at: features-to-scores, features, infer]
+```
+
+**Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.
+
+### `W_UNKNOWN_PARAM_VALUE`
+
+A parameter with a list of choices in the kinds table has a value outside that list. The document keeps the value.
+
+**Fails:** [`fixtures/nets/invalid/W_UNKNOWN_PARAM_VALUE/layer-norm.grooph-net.json`](../fixtures/nets/invalid/W_UNKNOWN_PARAM_VALUE/layer-norm.grooph-net.json) prints
+
+```text
+warning  W_UNKNOWN_PARAM_VALUE  Block "norm" has type = "LayerNorm". The listed values for norm are "layer", "batch", "group", and "rms".  [at: norm]
+```
+
+**Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.
+
+### `W_PLACE_COLLISION`
+
+Two siblings pin both the same rank and the same lane. This includes blocks at the top level.
+
+**Fails:** [`fixtures/nets/invalid/W_PLACE_COLLISION/same-lane.grooph-net.json`](../fixtures/nets/invalid/W_PLACE_COLLISION/same-lane.grooph-net.json) prints
+
+```text
+warning  W_PLACE_COLLISION  Blocks "features" and "scores" both pin rank 0 and lane 0. Move one or remove a pin.  [at: features, scores]
 ```
 
 **Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.
@@ -659,12 +731,12 @@ warning  W_UNKNOWN_KEY  /blocks/1/repaet: unknown key "repaet". Did you mean "re
 
 ### `W_DOC_TOO_LARGE`
 
-The canonical form exceeds 24,000 characters. Use `repeat` for identical layers or split the net.
+The canonical form exceeds 48,000 characters. Use `repeat` for identical layers or split the net.
 
 **Fails:** [`fixtures/nets/invalid/W_DOC_TOO_LARGE/long-stack.grooph-net.json`](../fixtures/nets/invalid/W_DOC_TOO_LARGE/long-stack.grooph-net.json) prints
 
 ```text
-warning  W_DOC_TOO_LARGE  The net has 26,392 characters in canonical form, over the limit of 24,000. Use "repeat" for a stack or split the net.  [at: long-stack]
+warning  W_DOC_TOO_LARGE  The net has 48,071 characters in canonical form, over the limit of 48,000. Use "repeat" for a stack or split the net.  [at: long-stack]
 ```
 
 **Passes:** [`fixtures/nets/valid/tiny-mlp.grooph-net.json`](../fixtures/nets/valid/tiny-mlp.grooph-net.json) validates with no issues.

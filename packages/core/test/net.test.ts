@@ -7,12 +7,12 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 import {
-  BLOCK_FAMILY, BLOCK_KINDS, BLOCK_LABEL, DOC_SIZE_LIMIT, NET_CODES, NET_LIMITS, NET_SCHEMA_ID, ShareError,
-  buildShareEnvelope, canonicalizeNet, decodeSharePayload, decodeSharePayloadWith, encodeSharePayload, isMapLike, isNetLike, netJsonSchema,
-  normalizeShape, overLimit, parseGraph, parseMap, parseNet, parseNetText, parseShareEnvelope, validateNet,
+  BLOCK_FAMILY, BLOCK_KINDS, BLOCK_LABEL, FAMILY_HUE, FAMILY_LABEL, NET_CODES, NET_DOC_SIZE_LIMIT, NET_LIMITS, NET_SCHEMA_ID, PARAM_VALUES, ShareError,
+  buildShareEnvelope, canonicalizeNet, decodeSharePayload, decodeSharePayloadWith, encodeSharePayload, hasWeights, isMapLike, isNetLike, netJsonSchema,
+  normalizeShape, overLimit, parseGraph, parseMap, parseNet, parseNetText, parseShareEnvelope, shapeDimensions, validateNet,
   type Block, type Link, type Net,
 } from "../src/index.js";
-import { fixturesDir, listDirs, read } from "./helpers.js";
+import { fixturesDir, listDirs, read, repoRoot } from "./helpers.js";
 
 const root = join(fixturesDir, "nets");
 const invalid = join(root, "invalid");
@@ -23,6 +23,12 @@ const empty: Net = { groophNet: 0, id: "demo", name: "Demo", version: 1, blocks:
 const block = (id: string, kind: Block["kind"] = "linear"): Block => ({ id, kind });
 const link = (from: string, to: string, shape?: string): Link => ({ id: `${from}-${to}`, from, to, shape });
 const parseFixture = (name: string) => parseNetText(read(join(root, "valid", `${name}.grooph-net.json`))).net!;
+
+test("the net codes follow the checks table in order", () => {
+  const guide = read(join(repoRoot, "docs", "nets.md"));
+  const rows = [...guide.matchAll(/^\| `([EW]_[A-Z_]+)` \|/gm)];
+  assert.deepEqual(NET_CODES, rows.map((row) => row[1]));
+});
 
 test("every net code has a folder of failing fixtures and every folder names a code", () => {
   assert.deepEqual(folders, [...NET_CODES].sort());
@@ -82,7 +88,7 @@ test("the marker identifies a net even when its version is wrong or another key 
 });
 
 test("all built-in kinds have labels and families, and a custom kind takes one line", () => {
-  assert.equal(BLOCK_KINDS.length, 31);
+  assert.equal(BLOCK_KINDS.length, 36);
   for (const kind of BLOCK_KINDS) {
     assert.ok(BLOCK_LABEL[kind]);
     assert.ok(BLOCK_FAMILY[kind]);
@@ -106,11 +112,40 @@ test("all built-in kinds have labels and families, and a custom kind takes one l
   assert.match(bad.issues[0]!.message, /^\/blocks\/0\/params\/a~0~1b:/);
 });
 
+test("the seven colored families precede the five neutral families in the kinds table", () => {
+  assert.deepEqual([...new Set(BLOCK_KINDS.map((kind) => BLOCK_FAMILY[kind]))], Object.keys(FAMILY_LABEL));
+  assert.deepEqual(Object.values(FAMILY_LABEL), [
+    "Embedding", "Attention and routing", "Layers", "Normalization and regularization", "Activation", "Sampling",
+    "Pipeline", "Ends", "Join", "Shape", "Math", "Plain",
+  ]);
+  assert.deepEqual(FAMILY_HUE, {
+    embedding: "pink", attention: "orange", layers: "blue", normalization: "amber",
+    activation: "green", sampling: "violet", pipeline: "teal",
+  });
+  assert.equal(BLOCK_FAMILY.route, "attention");
+  assert.equal(BLOCK_FAMILY.dropout, "normalization");
+  assert.equal(BLOCK_FAMILY.state, "ends");
+  for (const kind of ["feed-forward", "linear", "conv", "recurrent"] as const) assert.equal(BLOCK_FAMILY[kind], "layers");
+  for (const kind of ["reshape", "split", "crop", "pool", "upsample"] as const) assert.equal(BLOCK_FAMILY[kind], "shape");
+});
+
+test("trained weights depend on the kind and the positional encoding type, even when frozen", () => {
+  assert.deepEqual(BLOCK_KINDS.filter((kind) => hasWeights(block("b", kind))), [
+    "embedding", "attention", "route", "feed-forward", "linear", "conv", "recurrent", "norm",
+  ]);
+  for (const type of ["learned", "sinusoidal", "rotary", "alibi", "other"]) {
+    assert.equal(hasWeights({ ...block("p", "positional-encoding"), params: { type }, frozen: true }), type === "learned");
+  }
+  assert.equal(hasWeights({ ...block("b", "linear"), frozen: true }), true);
+  assert.equal(hasWeights({ ...block("b", { custom: "Gate" }), weights: "shared" }), false);
+});
+
 test("the canonical order includes sorted params and preserves unknown keys at every depth", () => {
   const value = {
-    z: { z: false, a: true }, links: [{ back: true, to: "b", from: "b", id: "loop" }],
+    z: { z: false, a: true }, links: [{ paths: [], stopGradient: false, broadcast: true, back: true, to: "b", from: "b", id: "loop" }],
     blocks: [{
       z: 1, place: { lane: 2, rank: 3 }, params: { stride: 1, masked: false, kernel: "3 × 3" },
+      paths: [], frozen: false, weights: "shared", formula: "y = Wx", flow: "left", collapsed: true, parallel: false, repeat: 2,
       name: "Layer", kind: { future: true, custom: "Rotate" }, id: "b", a: 2,
     }],
     a: 1, flow: "up", version: 1, name: "Demo", id: "demo", groophNet: 0,
@@ -121,11 +156,13 @@ test("the canonical order includes sorted params and preserves unknown keys at e
   const json = JSON.parse(text);
   assert.deepEqual(json, value);
   assert.deepEqual(Object.keys(json), ["groophNet", "id", "name", "version", "flow", "blocks", "links", "a", "z"]);
-  assert.deepEqual(Object.keys(json.blocks[0]), ["id", "kind", "name", "params", "place", "a", "z"]);
+  assert.deepEqual(Object.keys(json.blocks[0]), [
+    "id", "kind", "name", "repeat", "parallel", "collapsed", "flow", "params", "formula", "weights", "frozen", "paths", "place", "a", "z",
+  ]);
   assert.deepEqual(Object.keys(json.blocks[0].kind), ["custom", "future"]);
   assert.deepEqual(Object.keys(json.blocks[0].params), ["kernel", "masked", "stride"]);
   assert.deepEqual(Object.keys(json.blocks[0].place), ["rank", "lane"]);
-  assert.deepEqual(Object.keys(json.links[0]), ["id", "from", "to", "back"]);
+  assert.deepEqual(Object.keys(json.links[0]), ["id", "from", "to", "back", "broadcast", "stopGradient", "paths"]);
   assert.deepEqual(Object.keys(json.z), ["a", "z"]);
   assert.equal(canonicalizeNet(parseNetText(text).net!), text);
   const issues = validateNet(net);
@@ -138,11 +175,17 @@ test("net fields use the same constraints in the runtime check and the published
   const check = new Ajv2020({ strict: false }).compile(JSON.parse(netJsonSchema()));
   const layer = { id: "layer", kind: "attention", params: { masked: false, heads: 8 }, repeat: 2 };
   const value = { ...empty, blocks: [layer], sources: [{ title: "Attention", authors: "Authors", year: 2017, url: "paper.pdf", figure: "1" }] };
-  assert.ok(check(value) && parseNet(value).net);
+  for (const flow of ["down", "up", "right", "left"]) {
+    const doc = { ...value, flow, blocks: [{ ...layer, flow }] };
+    assert.ok(check(doc) && parseNet(doc).net);
+  }
   for (const change of [
-    { version: -1 }, { version: 1.1 }, { id: "Not an id" }, { flow: "left" },
+    { version: -1 }, { version: 1.1 }, { id: "Not an id" }, { flow: "sideways" },
     { sources: [{ year: 2017 }] }, { symbols: [{ name: "N", value: 4 }] }, { paths: [{ id: "train" }] },
-    { blocks: [{ ...layer, repeat: 0 }] }, { blocks: [{ ...layer, repeat: 1.5 }] },
+    ...[0, 1, 2.5, -1].map((repeat) => ({ blocks: [{ ...layer, repeat }] })),
+    ...[{ parallel: "true" }, { flow: "sideways" }, { formula: 1 }, { weights: false }, { frozen: 1 }]
+      .map((patch) => ({ blocks: [{ ...layer, ...patch }] })),
+    ...[{ broadcast: "true" }, { stopGradient: 1 }].map((patch) => ({ links: [{ ...link("a", "b"), ...patch }] })),
     { blocks: [{ ...layer, kind: { custom: "line\nbreak" } }] }, { blocks: [{ ...layer, params: { heads: null } }] },
     { links: [{ ...link("a", "b"), role: "shortcut" }] }, { links: [{ ...link("a", "b"), back: 1 }] },
   ]) {
@@ -173,7 +216,8 @@ test("array caps are inclusive and checked before any entries or schema fields",
 
 test("the document size warning counts the canonical text including the last newline", () => {
   const net = { ...empty, description: "" };
-  net.description = "a".repeat(DOC_SIZE_LIMIT - canonicalizeNet(net).length);
+  assert.equal(NET_DOC_SIZE_LIMIT, 48_000);
+  net.description = "a".repeat(NET_DOC_SIZE_LIMIT - canonicalizeNet(net).length);
   assert.deepEqual(validateNet(net), []);
   net.description += "b";
   assert.deepEqual(validateNet(net).map((i) => i.code), ["W_DOC_TOO_LARGE"]);
@@ -230,6 +274,50 @@ test("an x inside a name or at either end is part of the shape", () => {
   assert.notEqual(normalizeShape("x_t"), normalizeShape("×_t"));
 });
 
+test("a dimension name keeps its x, even when the name contains digits", () => {
+  for (const name of ["max_len", "n_ctx", "x_t", "conv2x2", "x"]) {
+    assert.deepEqual(shapeDimensions(name), [name]);
+    assert.deepEqual(shapeDimensions(`B × ${name} × 64`), ["b", name, "64"]);
+  }
+  assert.deepEqual(shapeDimensions("(B, 512)"), shapeDimensions("B x 512"));
+  assert.deepEqual(shapeDimensions("B x 64x56x56"), ["b", "64", "56", "56"]);
+});
+
+test("addition and multiplication align dimensions from the right and broadcast unit dimensions and scalars", () => {
+  for (const [a, b, compatible] of [
+    ["B × n × d_model", "n × d_model", true],
+    ["B × h × n × n", "n × n", true],
+    ["B × C × 1 × 1", "B × C × H × W", true],
+    ["B × 64 × 56 × 56", "B × 128 × 28 × 28", false],
+    ["(B, 512)", "B x 512", true],
+    ["x_t", "B × C × H × W", true],
+    ["512", "B × 64", true],
+    ["B × C × H", "B × C", false],
+    ["B × 1 × n", "1 × h × 1", true],
+  ] as const) {
+    for (const kind of ["add", "multiply"] as const) {
+      const blocks = [block("a"), block("b"), block("out", kind)];
+      const links = [link("a", "out", a), link("b", "out", b)];
+      for (const order of [links, [...links].reverse()]) {
+        const codes = validateNet({ ...empty, blocks, links: order }).map((i) => i.code);
+        assert.deepEqual(codes, compatible ? [] : ["W_ADD_SHAPES_DIFFER"], `${a} and ${b}`);
+      }
+    }
+  }
+});
+
+test("a broadcastable first input cannot hide a conflict between later inputs", () => {
+  const blocks = [block("gate"), block("a"), block("b"), block("out", "multiply")];
+  for (const first of ["B × 1", "x_t", undefined]) {
+    const links = [link("gate", "out", first), link("a", "out", "B × 4"), link("b", "out", "B × 8")];
+    assert.deepEqual(validateNet({ ...empty, blocks, links }).map((i) => [i.code, ...i.at]), [
+      ["W_ADD_SHAPES_DIFFER", "out", "a-out", "b-out"],
+    ]);
+  }
+  const links = [link("gate", "out", "2 × 1"), link("a", "out", "1 × 4"), link("b", "out", "3 × 8")];
+  assert.deepEqual(validateNet({ ...empty, blocks, links })[0]!.at, ["out", "gate-out", "b-out"]);
+});
+
 test("the net, paths, blocks, and links share an id space, and references check the target kind", () => {
   const net: Net = {
     ...empty, paths: [{ id: "route", name: "Route" }],
@@ -247,10 +335,44 @@ test("the net, paths, blocks, and links share an id space, and references check 
   assert.deepEqual(duplicates.map(({ code, at }) => [code, at]), [["E_DUPLICATE_ID", ["demo"]]]);
 });
 
+test("symbol names are case-sensitive and have their own namespace", () => {
+  const symbols = [{ name: "demo" }, { name: "n" }, { name: "N" }];
+  assert.deepEqual(validateNet({ ...empty, symbols }), []);
+  const issues = validateNet({ ...empty, symbols: [...symbols, { name: "N", value: "2" }] });
+  assert.deepEqual(issues.map((i) => [i.code, ...i.at]), [["E_DUPLICATE_SYMBOL", "demo"]]);
+  assert.match(issues[0]!.message, /"N"/);
+});
+
 test("nesting reports each cycle once and leaves out a child that leads into it", () => {
   const blocks = ["child", "a", "self", "b"].map((id, i) => ({ ...block(id), parent: ["b", "b", "self", "a"][i] }));
-  const issues = validateNet({ ...empty, blocks, links: [link("child", "a")] });
-  assert.deepEqual(issues.map(({ code, at }) => [code, at]), [["E_NEST_CYCLE", ["a", "b"]], ["E_NEST_CYCLE", ["self"]]]);
+  const issues = validateNet({ ...empty, blocks, links: [link("child", "a"), link("child", "self")] });
+  assert.deepEqual(issues.map(({ code, at }) => [code, at]), [
+    ["E_NEST_CYCLE", ["a", "b"]], ["E_NEST_CYCLE", ["self"]], ["E_LINK_TO_OWN_INSIDE", ["child-a", "child", "a"]],
+  ]);
+});
+
+test("only strict ancestors are forbidden as endpoints, in either direction and at any depth", () => {
+  const blocks = [
+    block("group", "block"), { ...block("inner", "block"), parent: "group" },
+    { ...block("leaf"), parent: "inner" }, { ...block("peer"), parent: "group" }, block("outside"),
+  ];
+  const links = [link("leaf", "peer"), link("peer", "outside"), link("group", "outside")];
+  assert.deepEqual(validateNet({ ...empty, blocks, links }), []);
+  for (const bad of [link("inner", "leaf"), link("leaf", "inner"), link("group", "leaf"), link("leaf", "group")]) {
+    const issues = validateNet({ ...empty, blocks, links: [...links, bad] });
+    assert.deepEqual(issues.map((i) => [i.code, ...i.at]), [["E_LINK_TO_OWN_INSIDE", bad.id, bad.from, bad.to]]);
+  }
+});
+
+test("a back link needs a return path through links, which can include other back links", () => {
+  const blocks = [block("a"), block("b"), block("c"), block("d")];
+  const links = [
+    link("a", "b"), { ...link("b", "c"), back: true }, { ...link("c", "a"), back: true },
+    { ...link("a", "d"), back: true }, { ...link("d", "d"), back: true },
+  ];
+  assert.deepEqual(validateNet({ ...empty, blocks, links }).map((i) => [i.code, ...i.at]), [
+    ["W_BACK_NOT_CYCLE", "a-d", "a", "d"],
+  ]);
 });
 
 test("overlapping loops count once per component in block order, even with a marked link in the same component", () => {
@@ -293,18 +415,112 @@ test("all joins need two inputs, and only add and multiply compare the supplied 
   }
 });
 
-test("shape-preserving blocks compare only a single labeled input and a single labeled output", () => {
+test("only a parallel repeat supplies several inputs on one link", () => {
+  for (const kind of ["add", "concat", "multiply"] as const) {
+    for (const repeat of [2, "h", undefined]) {
+      for (const parallel of [true, false]) {
+        const blocks = [{ ...block("head"), repeat, parallel }, block("out", kind)];
+        const net = { ...empty, symbols: [{ name: "h" }], blocks, links: [link("head", "out")] };
+        assert.deepEqual(validateNet(net).map((i) => i.code), parallel && repeat !== undefined ? [] : ["W_JOIN_ONE_INPUT"]);
+      }
+    }
+  }
+});
+
+test("a single data input fixes the shape of each data and skip output", () => {
   for (const kind of ["norm", "activation", "dropout", "softmax"] as const) {
     const net = { ...empty, blocks: [block("a"), block("b", kind), block("c")], links: [link("a", "b", "[B, 4]"), link("b", "c", "b x 4")] };
     assert.deepEqual(validateNet(net), []);
     net.links[1]!.shape = "b × 8";
     assert.deepEqual(validateNet(net).map((i) => i.code), ["W_KEEPS_SHAPE_CHANGED"]);
-    for (const extra of [link("d", "b"), link("b", "d")]) {
-      assert.deepEqual(validateNet({ ...net, blocks: [...net.blocks, block("d")], links: [...net.links, extra] }), []);
-    }
+    const blocks = [...net.blocks, block("d")];
+    assert.deepEqual(validateNet({ ...net, blocks, links: [...net.links, link("d", "b")] }), []);
+    const links: Link[] = [
+      ...net.links, { id: "context", from: "a", to: "b", shape: "other", role: "condition" },
+      { ...link("b", "d", "B × 1"), role: "skip" },
+      { id: "same", from: "b", to: "c", role: "data", shape: "B × 4" },
+      { id: "missing", from: "b", to: "c" },
+      { id: "other", from: "b", to: "c", role: "gradient", shape: "B × 9" },
+    ];
+    assert.deepEqual(validateNet({ ...net, blocks, links }).map((i) => [i.code, ...i.at]), [
+      ["W_KEEPS_SHAPE_CHANGED", "b", "a-b", "b-c"], ["W_KEEPS_SHAPE_CHANGED", "b", "a-b", "b-d"],
+    ]);
+    net.links[0]!.role = "skip";
+    assert.deepEqual(validateNet(net), []);
+    net.links[0]!.role = "data";
     delete net.links[0]!.shape;
     assert.deepEqual(validateNet(net), []);
   }
+});
+
+test("only shape-changing activation functions are exempt, in any letter case", () => {
+  const links = [{ ...link("a", "b", "B × 8"), role: "data" as const }, link("b", "c", "B × 4")];
+  for (const fn of ["GLU", "SwiGLU", "GeGLu", "maxout", "GELU"]) {
+    for (const kind of ["activation", "norm"] as const) {
+      const blocks = [block("a"), { ...block("b", kind), params: { fn } }, block("c")];
+      const exempt = kind === "activation" && fn !== "GELU";
+      assert.deepEqual(validateNet({ ...empty, blocks, links }).map((i) => i.code), exempt ? [] : ["W_KEEPS_SHAPE_CHANGED"]);
+    }
+  }
+});
+
+test("a link can be the only explicit use of a path, and omitted paths cover every route", () => {
+  const paths = [{ id: "train", name: "Training" }, { id: "infer", name: "Inference" }];
+  const blocks = [block("a"), block("b")];
+  const links = [{ ...link("a", "b"), paths: ["train"] }];
+  const net = { ...empty, paths, blocks, links };
+  assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), [["W_PATH_EMPTY", "infer"]]);
+  blocks[0]!.paths = ["train"];
+  blocks[1]!.paths = ["infer"];
+  assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), [["W_PATH_MISMATCH", "a-b", "b", "train"]]);
+  assert.deepEqual(validateNet({ ...net, links: [link("a", "b")] }).map((i) => [i.code, ...i.at]), [
+    ["W_PATH_MISMATCH", "a-b", "a", "infer"], ["W_PATH_MISMATCH", "a-b", "b", "train"],
+  ]);
+  links[0]!.paths = [];
+  assert.deepEqual(validateNet(net), []);
+  blocks.push({ ...block("group", "block"), paths: [] });
+  blocks[0]!.parent = "group";
+  assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), [["W_PATH_MISMATCH", "a", "group", "train"]]);
+  blocks[2]!.paths = ["infer", "train"];
+  assert.deepEqual(validateNet(net), []);
+});
+
+test("only listed parameters have value checks, and values must match exactly", () => {
+  const expected: typeof PARAM_VALUES = {
+    norm: { type: ["layer", "batch", "group", "rms"] },
+    pool: { op: ["max", "avg", "global-avg"] },
+    "positional-encoding": { type: ["sinusoidal", "learned", "rotary", "alibi"] },
+    recurrent: { type: ["rnn", "lstm", "gru", "ssm"] },
+    upsample: { mode: ["nearest", "bilinear"] },
+  };
+  assert.deepEqual(PARAM_VALUES, expected);
+  for (const kind of BLOCK_KINDS) {
+    const b = block("b", kind);
+    const net = { ...empty, blocks: [block("a"), b, block("c")], links: [link("a", "b"), link("c", "b")] };
+    b.params = { width: true, arbitrary: "free" };
+    assert.deepEqual(validateNet(net), []);
+    for (const [key, choices] of Object.entries(expected[kind] ?? {})) {
+      for (const value of [...choices, choices[0]!.toUpperCase(), true, 1]) {
+        b.params[key] = value;
+        const valid = typeof value === "string" && choices.includes(value);
+        assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), valid ? [] : [["W_UNKNOWN_PARAM_VALUE", "b"]]);
+      }
+    }
+  }
+});
+
+test("a place collision requires both pins and the same parent, including at the top level", () => {
+  const place = { rank: 0, lane: 0 };
+  const blocks: Block[] = [
+    { ...block("a"), place }, { ...block("b"), place }, { ...block("c"), place: { rank: 0 } },
+    { ...block("d"), place: { rank: 0 } }, { ...block("e"), place, parent: "a" }, { ...block("f"), place, parent: "b" },
+  ];
+  const links = [link("a", "b"), link("c", "d"), link("e", "f")];
+  const collisions = () => validateNet({ ...empty, blocks, links }).map((i) => [i.code, ...i.at]);
+  assert.deepEqual(collisions(), [["W_PLACE_COLLISION", "a", "b"]]);
+  blocks[1]!.place = { rank: 0, lane: 1 };
+  blocks[5]!.parent = "a";
+  assert.deepEqual(collisions(), [["W_PLACE_COLLISION", "e", "f"]]);
 });
 
 test("issues follow rule order, then document order, and repeats match symbol names exactly", () => {

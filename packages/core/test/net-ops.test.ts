@@ -43,6 +43,42 @@ test("a list can add and nest blocks, change their fields, and rewire links by i
   assert.equal(net.blocks[3]!.parent, "stack");
 });
 
+test("patches set and clear repeat, flow, training, and formula fields", () => {
+  const changes = {
+    repeat: 3, parallel: true, flow: "left", formula: "y = Wx + b", weights: "projection", frozen: true,
+  } as const;
+  const { net, issues } = applyNetOps(start, [
+    { op: "setNet", patch: { flow: "left" } },
+    { op: "setBlock", id: "x", patch: changes },
+    { op: "setBlock", id: "y", patch: { repeat: 2 } },
+    { op: "setLink", id: "x-to-y", patch: { broadcast: true, stopGradient: true } },
+  ]);
+  assert.deepEqual(issues, []);
+  assert.equal(net.flow, "left");
+  assert.deepEqual(net.blocks[0], { ...start.blocks[0], ...changes });
+  assert.deepEqual(net.links[0], { ...start.links[0], broadcast: true, stopGradient: true });
+  const reset = applyNetOps(net, [
+    { op: "setNet", patch: { flow: undefined } },
+    { op: "setBlock", id: "x", patch: {
+      repeat: undefined, parallel: undefined, flow: undefined, formula: undefined, weights: undefined, frozen: undefined,
+    } },
+    { op: "setBlock", id: "y", patch: { repeat: undefined } },
+    { op: "setLink", id: "x-to-y", patch: { broadcast: undefined, stopGradient: undefined } },
+  ]);
+  assert.deepEqual(reset, { net: start, issues: [] });
+});
+
+test("invalid counts and links across a block's own boundary roll back earlier edits", () => {
+  for (const [patch, code] of [[{ repeat: 1 }, "E_SCHEMA"], [{ parent: "x" }, "E_LINK_TO_OWN_INSIDE"]] as const) {
+    const result = applyNetOps(start, [
+      { op: "setNet", patch: { flow: "left" } },
+      { op: "setBlock", id: "y", patch },
+    ]);
+    assert.equal(result.net, start);
+    assert.deepEqual(result.issues.map((i) => i.code), [code]);
+  }
+});
+
 test("removeBlock removes descendants in any order and every link touching the subtree", () => {
   const source: Net = {
     ...start,

@@ -5,23 +5,31 @@ import { nearestIds } from "../parse.js";
 import type { SchemaIssue, UnknownKey } from "../schema/dsl.js";
 import { closest } from "../suggest.js";
 import type { Id } from "../types.js";
-import { DOC_SIZE_LIMIT } from "../validate.js";
 import { canonicalizeNet } from "./canonical.js";
 import { netSchema } from "./schema.js";
-import type { Block, Link, Net } from "./types.js";
+import { incompatibleInputs, normalizeShape } from "./shapes.js";
+import { PARAM_VALUES, type Block, type Link, type Net } from "./types.js";
+
+export const NET_DOC_SIZE_LIMIT = 48_000;
 
 export const NET_CODES = [
   "E_SCHEMA",
   "E_DUPLICATE_ID",
+  "E_DUPLICATE_SYMBOL",
   "E_DANGLING_REF",
   "E_NEST_CYCLE",
+  "E_LINK_TO_OWN_INSIDE",
   "W_CYCLE_NOT_MARKED",
+  "W_BACK_NOT_CYCLE",
   "W_JOIN_ONE_INPUT",
   "W_ADD_SHAPES_DIFFER",
   "W_KEEPS_SHAPE_CHANGED",
   "W_ISOLATED_BLOCK",
   "W_REPEAT_UNDEFINED",
   "W_PATH_EMPTY",
+  "W_PATH_MISMATCH",
+  "W_UNKNOWN_PARAM_VALUE",
+  "W_PLACE_COLLISION",
   "W_UNKNOWN_KEY",
   "W_DOC_TOO_LARGE",
 ] as const;
@@ -62,25 +70,13 @@ export function parseNetText(text: string): NetParseResult {
   return parseNet(json);
 }
 
-/** Recognize x before removing spaces, so "B x n" has two dimensions and "max" and "x_t" keep their letters. */
-export function normalizeShape(shape: string): string {
-  let text = shape.trim().toLowerCase();
-  if ((text.startsWith("(") && text.endsWith(")")) || (text.startsWith("[") && text.endsWith("]"))) {
-    text = text.slice(1, -1).trim();
-  }
-  // Between two explicit separators, x can itself be a dimension.
-  return text
-    .split(/[×*,]/)
-    .map((part) => part.trim().replace(/(?<=[\s\d])x(?=[\s\d])/g, "×").replace(/\s/g, ""))
-    .join("×");
-}
-
 /**
  * Both nesting and data flow can have cycles. Walk the reversed edges in decreasing finish order
  * to find strongly connected components, then collect their members in block order.
  */
-function cycles(blocks: Map<Id, Block>, edges: { from: Id; to: Id }[]): Id[][] {
-  if (edges.length === 0) return [];
+function components(blocks: Map<Id, Block>, edges: { from: Id; to: Id }[]) {
+  const component = new Map<Id, Id>();
+  if (edges.length === 0) return { cycles: [], component };
   const forward = new Map<Id, Id[]>();
   const reverse = new Map<Id, Id[]>();
   for (const id of blocks.keys()) {
@@ -103,7 +99,6 @@ function cycles(blocks: Map<Id, Block>, edges: { from: Id; to: Id }[]): Id[][] {
   }
   for (const id of blocks.keys()) visit(id);
 
-  const component = new Map<Id, Id>();
   function assign(id: Id, root: Id): void {
     if (component.has(id)) return;
     component.set(id, root);
@@ -117,7 +112,27 @@ function cycles(blocks: Map<Id, Block>, edges: { from: Id; to: Id }[]): Id[][] {
     if (!groups.has(root)) groups.set(root, []);
     groups.get(root)!.push(id);
   }
-  return [...groups.values()].filter((ids) => ids.length > 1 || forward.get(ids[0]!)!.includes(ids[0]!));
+  const cycles = [...groups.values()].filter((ids) => ids.length > 1 || forward.get(ids[0]!)!.includes(ids[0]!));
+  return { cycles, component };
+}
+
+/** A parent chain can itself be invalid. Stop on a repeated id and keep self-links separate. */
+function inside(blocks: Map<Id, Block>, id: Id, ancestor: Id): boolean {
+  let parent = blocks.get(id)?.parent;
+  if (parent === undefined) return false;
+  const seen = new Set<Id>([id]);
+  while (parent !== undefined && !seen.has(parent)) {
+    if (parent === ancestor) return true;
+    seen.add(parent);
+    parent = blocks.get(parent)?.parent;
+  }
+  return false;
+}
+
+function keepsShape(block: Block): boolean {
+  if (block.kind !== "activation") return block.kind === "norm" || block.kind === "dropout" || block.kind === "softmax";
+  const fn = block.params?.fn;
+  return typeof fn !== "string" || !/^(glu|swiglu|geglu|maxout)$/i.test(fn);
 }
 
 const name = (block: Block): string => `"${block.name?.trim() || block.id}"`;
@@ -156,10 +171,19 @@ export function validateNet(net: Net): NetIssue[] {
     if (where.length > 1) issues.push(issue("E_DUPLICATE_ID", `The id "${id}" is used by ${list(where)}. Give each a different id.`, [id]));
   }
 
+  const symbols = new Set<string>();
+  for (const symbol of net.symbols ?? []) {
+    if (symbols.has(symbol.name)) {
+      issues.push(issue("E_DUPLICATE_SYMBOL", `The symbol "${symbol.name}" is defined more than once. Give each symbol a different name.`, [net.id]));
+    }
+    symbols.add(symbol.name);
+  }
+
   const parents: { from: Id; to: Id }[] = [];
-  const pathsOnBlocks = new Set<Id>();
+  const namedPaths = new Set<Id>();
   function checkPaths(item: Block | Link, label: string): void {
     for (const path of item.paths ?? []) {
+      namedPaths.add(path);
       if (!paths.has(path)) {
         issues.push(issue("E_DANGLING_REF", `${label} lists an unknown path "${path}". Add the path or remove it from this list.`, [item.id]));
       }
@@ -173,7 +197,6 @@ export function validateNet(net: Net): NetIssue[] {
       }
     }
     checkPaths(block, `Block ${name(block)}`);
-    for (const path of block.paths ?? []) pathsOnBlocks.add(path);
   }
   for (const link of net.links) {
     for (const end of ["from", "to"] as const) {
@@ -185,41 +208,65 @@ export function validateNet(net: Net): NetIssue[] {
   }
 
   const names = (ids: Id[]) => list(ids.map((id) => name(blocks.get(id)!)));
-  for (const ids of cycles(blocks, parents)) {
+  for (const ids of components(blocks, parents).cycles) {
     issues.push(issue("E_NEST_CYCLE", `The parent chain through ${names(ids)} forms a cycle. Remove or change one parent.`, ids));
   }
-  for (const ids of cycles(blocks, net.links.filter((link) => !link.back))) {
+  for (const { id, from, to } of net.links) {
+    if (!blocks.has(from) || !blocks.has(to) || from === to) continue;
+    if (inside(blocks, from, to) || inside(blocks, to, from)) {
+      issues.push(issue("E_LINK_TO_OWN_INSIDE",
+        `Link "${id}" joins ${names([from, to])}, one inside the other. Connect the inner block to a block outside its container.`,
+        [id, from, to],
+      ));
+    }
+  }
+  const forward = net.links.filter((link) => !link.back);
+  for (const ids of components(blocks, forward).cycles) {
     issues.push(issue("W_CYCLE_NOT_MARKED", `The links through ${names(ids)} form a cycle. Set "back" to true on the return link.`, ids));
+  }
+
+  // A marked link closes a cycle exactly when its ends can reach one another in the full graph.
+  if (forward.length !== net.links.length) {
+    const { component } = components(blocks, net.links);
+    for (const { id, from, to, back } of net.links) {
+      if (!back || !blocks.has(from) || !blocks.has(to) || component.get(from) === component.get(to)) continue;
+      issues.push(issue("W_BACK_NOT_CYCLE",
+        `Link "${id}" is marked "back", but no links lead from "${to}" to "${from}". Check the endpoints or remove "back".`,
+        [id, from, to],
+      ));
+    }
   }
 
   for (const block of net.blocks) {
     if (block.kind !== "add" && block.kind !== "concat" && block.kind !== "multiply") continue;
-    if (incoming.get(block.id)!.length < 2) {
+    const inputs = incoming.get(block.id)!;
+    if (inputs.length >= 2) continue;
+    const source = inputs.length === 1 ? blocks.get(inputs[0]!.from) : undefined;
+    // The schema guarantees that every numeric repeat has at least two copies.
+    if (!source?.parallel || source.repeat === undefined) {
       issues.push(issue("W_JOIN_ONE_INPUT", `Block ${name(block)} needs at least two inputs. Connect another input or change its kind.`, [block.id]));
     }
   }
   for (const block of net.blocks) {
     if (block.kind !== "add" && block.kind !== "multiply") continue;
-    const shaped = incoming.get(block.id)!.filter((link) => link.shape !== undefined);
-    if (shaped.length < 2) continue;
-    const first = shaped[0]!;
-    const shape = normalizeShape(first.shape!);
-    const other = shaped.find((link) => link !== first && normalizeShape(link.shape!) !== shape);
-    if (other) {
+    const mismatch = incompatibleInputs(incoming.get(block.id)!);
+    if (mismatch) {
+      const [first, other] = mismatch;
       issues.push(issue("W_ADD_SHAPES_DIFFER",
-        `Block ${name(block)} receives "${first.shape}" and "${other.shape}". Make the input shapes match.`,
+        `Block ${name(block)} receives "${first.shape}" and "${other.shape}". These shapes cannot broadcast together.`,
         [block.id, first.id, other.id],
       ));
     }
   }
   for (const block of net.blocks) {
-    if (block.kind !== "norm" && block.kind !== "activation" && block.kind !== "dropout" && block.kind !== "softmax") continue;
-    const inputs = incoming.get(block.id)!;
-    const outputs = outgoing.get(block.id)!;
-    if (inputs.length !== 1 || outputs.length !== 1) continue;
-    const input = inputs[0]!;
-    const output = outputs[0]!;
-    if (input.shape !== undefined && output.shape !== undefined && normalizeShape(input.shape) !== normalizeShape(output.shape)) {
+    if (!keepsShape(block)) continue;
+    const inputs = incoming.get(block.id)!.filter((link) => (link.role ?? "data") === "data");
+    const [input] = inputs;
+    if (inputs.length !== 1 || input?.shape === undefined) continue;
+    const shape = normalizeShape(input.shape);
+    for (const output of outgoing.get(block.id)!) {
+      if (output.role !== undefined && output.role !== "data" && output.role !== "skip") continue;
+      if (output.shape === undefined || shape === normalizeShape(output.shape)) continue;
       issues.push(issue("W_KEEPS_SHAPE_CHANGED",
         `Block ${name(block)} keeps its input shape. Check the input "${input.shape}" and output "${output.shape}".`,
         [block.id, input.id, output.id],
@@ -233,16 +280,60 @@ export function validateNet(net: Net): NetIssue[] {
       issues.push(issue("W_ISOLATED_BLOCK", `Block ${name(block)} has no links. Connect it or remove it.`, [block.id]));
     }
   }
-  const symbols = new Set(net.symbols?.map((symbol) => symbol.name));
   for (const block of net.blocks) {
     if (typeof block.repeat === "string" && !symbols.has(block.repeat)) {
       issues.push(issue("W_REPEAT_UNDEFINED", `Block ${name(block)} repeats an unknown number of times. Define "${block.repeat}" in symbols or give a count.`, [block.id]));
     }
   }
   for (const path of net.paths ?? []) {
-    if (!pathsOnBlocks.has(path.id)) {
-      issues.push(issue("W_PATH_EMPTY", `No block lists the path "${path.name}". Add "${path.id}" to a block's paths or remove the path.`, [path.id]));
+    if (!namedPaths.has(path.id)) {
+      issues.push(issue("W_PATH_EMPTY", `No block or link lists the path "${path.name}". Add "${path.id}" to a block or link's paths or remove the path.`, [path.id]));
     }
+  }
+
+  // Omitted paths cover every declared path. An explicit empty list covers none.
+  function checkMembership(item: Block | Link, label: string, other: Block | undefined): void {
+    const allowed = other?.paths;
+    if (!other || !allowed) return;
+    const missing = [...paths].filter((id) => (!item.paths || item.paths.includes(id)) && !allowed.includes(id));
+    if (missing.length === 0) return;
+    issues.push(issue("W_PATH_MISMATCH",
+      `${label} is on ${list(missing.map((id) => `"${id}"`))}, but block ${name(other)} is not. Check their paths.`,
+      [item.id, other.id, ...missing],
+    ));
+  }
+  for (const block of net.blocks) {
+    if (block.parent !== undefined) checkMembership(block, `Block ${name(block)}`, blocks.get(block.parent));
+  }
+  for (const link of net.links) {
+    const label = `Link "${link.id}"`;
+    checkMembership(link, label, blocks.get(link.from));
+    if (link.from !== link.to) checkMembership(link, label, blocks.get(link.to));
+  }
+
+  for (const block of net.blocks) {
+    if (typeof block.kind !== "string" || !block.params) continue;
+    for (const [key, choices] of Object.entries(PARAM_VALUES[block.kind] ?? {})) {
+      const value = block.params[key];
+      if (value === undefined || (typeof value === "string" && choices.includes(value))) continue;
+      issues.push(issue("W_UNKNOWN_PARAM_VALUE",
+        `Block ${name(block)} has ${key} = ${JSON.stringify(value)}. The listed values for ${block.kind} are ${list(choices.map((v) => `"${v}"`))}.`,
+        [block.id],
+      ));
+    }
+  }
+
+  const placed = new Map<string, Block>();
+  for (const block of net.blocks) {
+    const { rank, lane } = block.place ?? {};
+    if (rank === undefined || lane === undefined) continue;
+    const key = `${block.parent ?? ""}:${rank}:${lane}`;
+    const first = placed.get(key);
+    if (!first) placed.set(key, block);
+    else issues.push(issue("W_PLACE_COLLISION",
+      `Blocks ${name(first)} and ${name(block)} both pin rank ${rank} and lane ${lane}. Move one or remove a pin.`,
+      [first.id, block.id],
+    ));
   }
 
   const unknown: UnknownKey[] = [];
@@ -253,9 +344,9 @@ export function validateNet(net: Net): NetIssue[] {
     issues.push(issue("W_UNKNOWN_KEY", `${path}: unknown key "${key}". ${advice}`, nearestIds(net, path)));
   }
   const size = canonicalizeNet(net).length;
-  if (size > DOC_SIZE_LIMIT) {
+  if (size > NET_DOC_SIZE_LIMIT) {
     issues.push(issue("W_DOC_TOO_LARGE",
-      `The net has ${size.toLocaleString("en")} characters in canonical form, over the limit of ${DOC_SIZE_LIMIT.toLocaleString("en")}. Use "repeat" for a stack or split the net.`,
+      `The net has ${size.toLocaleString("en")} characters in canonical form, over the limit of ${NET_DOC_SIZE_LIMIT.toLocaleString("en")}. Use "repeat" for a stack or split the net.`,
       [net.id],
     ));
   }

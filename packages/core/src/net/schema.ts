@@ -9,6 +9,7 @@ const source = obj(
 
 const symbol = obj({ name: str(), value: opt(str()), meaning: opt(str()) }, { name: "NetSymbol" });
 const path = obj({ id: id(), name: str(), description: opt(str()) }, { name: "NetPath" });
+const flow = opt(enumOf("down", "up", "right", "left"));
 
 const block = obj(
   {
@@ -20,9 +21,14 @@ const block = obj(
     ),
     name: opt(str()),
     parent: opt(id()),
-    repeat: opt(anyOf([num({ integer: true, minimum: 1 }), str()])),
+    repeat: opt(anyOf([num({ integer: true, minimum: 2 }), str()], { describe: "a whole number of at least 2 or a symbol name" })),
+    parallel: opt(bool()),
     collapsed: opt(bool()),
+    flow,
     params: opt(rec(anyOf([str(), num(), bool()]))),
+    formula: opt(str()),
+    weights: opt(str()),
+    frozen: opt(bool()),
     paths: opt(arr(id())),
     note: opt(str()),
     place: opt(obj({ rank: opt(num()), lane: opt(num()) })),
@@ -39,6 +45,8 @@ const link = obj(
     label: opt(str()),
     role: opt(enumOf("data", "skip", "condition", "gradient", "update")),
     back: opt(bool()),
+    broadcast: opt(bool()),
+    stopGradient: opt(bool()),
     paths: opt(arr(id())),
     note: opt(str()),
   },
@@ -53,7 +61,7 @@ export const netSchema = obj(
     version: num({ integer: true, minimum: 0 }),
     description: opt(str()),
     sources: opt(arr(source)),
-    flow: opt(enumOf("down", "up", "right")),
+    flow,
     symbols: opt(arr(symbol)),
     paths: opt(arr(path)),
     blocks: arr(block),
