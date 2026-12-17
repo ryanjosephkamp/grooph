@@ -346,8 +346,13 @@ export function validateNet(net: Net): NetIssue[] {
   }
   for (const link of net.links) {
     const label = `Link "${link.id}"`;
-    checkMembership(link, label, blocks.get(link.from));
-    if (link.from !== link.to) checkMembership(link, label, blocks.get(link.to));
+    const from = blocks.get(link.from), to = blocks.get(link.to);
+    if (link.paths?.length === 0 && paths.size && from && to &&
+        ![...paths].some((id) => onPath(from, id) && onPath(to, id))) {
+      issues.push(issue("W_PATH_MISMATCH", `${label} is on no path. Its ends share no path. Check their paths.`, [link.id, link.from, link.to]));
+    }
+    checkMembership(link, label, from);
+    if (link.from !== link.to) checkMembership(link, label, to);
   }
 
   for (const block of net.blocks) {

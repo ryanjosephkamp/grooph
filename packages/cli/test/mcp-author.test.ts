@@ -451,6 +451,21 @@ test("an operation map is checked, drawn and shared from JSON; a tool that throw
   });
 });
 
+test("a net shares from JSON with a summary and no embed", async () => {
+  await withProject(async (ctx) => {
+    const net: unknown = JSON.parse(readFileSync(join(repoRoot, "fixtures/nets/valid/training-pipeline.grooph-net.json"), "utf8"));
+    const shared = await call(ctx, "grooph_share", { graph: net });
+    assert.match(textOf(shared), /^net .*12 blocks · 13 links · 2 paths/);
+    assert.equal(shared.content.length, 1);
+    assert.equal(shared.structuredContent!["embed"], undefined);
+    const opened = decodeSharePayload(sharePayloadFrom(shared.structuredContent!["link"] as string)!, inflateRaw);
+    assert.ok(opened.ok && opened.envelope.kind === "net");
+    assert.deepEqual(opened.envelope.doc, net);
+    writeFileSync(join(ctx.project, "net.json"), JSON.stringify(net));
+    assert.equal((await call(ctx, "grooph_share", { path: "net.json" })).structuredContent!["link"], shared.structuredContent!["link"]);
+  });
+});
+
 test("in a chat (grooph mcp --chat) only the authoring tools are offered, and the instructions say no file is written", async () => {
   await withProject(
     async (ctx) => {

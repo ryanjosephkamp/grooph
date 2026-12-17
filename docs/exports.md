@@ -14,7 +14,7 @@ The command line and the app draw the same views of a graph (`.grooph.json`) or 
 
 ## Nets
 
-Draw a [net](nets.md#6-pictures-and-commands) (`.grooph-net.json`) with `grooph image`, [show it on a page](#on-any-page-without-an-iframe) with `grooph/browser` and `grooph/browser/net`, or export its outline or Mermaid flowchart. You can open a block, follow one path, and put symbol values in the drawing. `grooph share` makes a net link, but the web app cannot display it yet.
+Draw a [net](nets.md#6-pictures-and-commands) (`.grooph-net.json`) with `grooph image`, [show it on a page](#on-any-page-without-an-iframe) with `grooph/browser` and `grooph/browser/net`, or send a link with `grooph share`. [In the app](nets.md#in-the-app), **Export** saves the current picture as SVG or PNG, downloads Mermaid, JSON, or a Markdown outline, or copies a link to the net.
 
 ## The picture
 
@@ -268,4 +268,4 @@ The picture follows the page's light and dark, and a page restyles it with its o
 
 The app at https://ryanjosephkamp.github.io/grooph/ can be installed from the browser's menu. Once it has been opened with a network it opens without one: a service worker keeps the app's own files, the diagrams are already kept in the browser, and the built-in templates are part of the app. A share link opened with no network still works, because the document rides in the link. Only grooph's own files are cached, and nothing is sent anywhere.
 
-The app loads in pieces, so an address fetches only what it shows. What each kind of address may weigh is in `scripts/perf-budget.json`, and CI checks it to the byte: 164 KB compressed for the first load, and 262 KB for an address that draws on the canvas.
+The app loads in pieces, so an address fetches only what it shows. What each kind of address may weigh is in `scripts/perf-budget.json`, and CI checks it to the byte: 164 KB compressed for the first load, and 263 KB for an address that draws on the canvas.

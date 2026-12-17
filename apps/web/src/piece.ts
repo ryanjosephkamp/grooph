@@ -13,7 +13,7 @@
  *   differs after its `#`: the same request, the same copy in the worker's cache, and a module not asked for before.
  *   It is the piece itself, with the piece's own names, because the build gives each piece a file of its own.
  *
- * The file's address is read from the first script in the page's head, where the build wrote the name of every
+ * The file's address is read from the routes script in the page's head, where the build wrote the name of every
  * file the app can ask for (`vite.config.ts`; the release tests hold the build to that), and from nowhere else.
  * The rest of the page holds what the app has drawn, a document's own words among it, and the address chosen
  * here is run as a script of the app, beside a person's graphs: so it is not looked for where a document could
@@ -28,7 +28,7 @@ let tries = 0;
 
 export function piece<T>(name: string, load: () => Promise<T>): Promise<T> {
   const asked = (kept[name] ??= load().catch(async (failed: unknown) => {
-    const file = new RegExp(`"(/[^"]*/assets/${name}-[\\w-]+\\.js)"`).exec(document.head.querySelector("script:not([src])")?.textContent ?? "")?.[1];
+    const file = new RegExp(`"(/[^"]*/assets/${name}-[\\w-]{8}\\.js)"`).exec(document.head.querySelector("script#grooph-routes")?.textContent ?? "")?.[1];
     if (!file || new URL(file, location.href).origin !== location.origin) throw failed;
     if (!(await fetch(file).then((answer) => answer.ok && answer.arrayBuffer().then(() => true), () => false))) throw failed;
     return load().catch(() => import(/* @vite-ignore */ `${file}#${++tries}`));

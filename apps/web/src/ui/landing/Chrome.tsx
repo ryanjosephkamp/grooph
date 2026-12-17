@@ -138,22 +138,20 @@ export function SiteHeader() {
   );
 }
 
-/** The theme switch, a menu button: arrows move, Enter or Space chooses, Escape closes. The choice is kept in this browser. */
-function ThemeMenu({ theme, onTheme }: { theme: ThemeId; onTheme: (id: ThemeId) => void }) {
+/** Move focus among menu items, skipping dividers. Escape gives it back to the button. */
+export function useMenu(id: string, at = 0) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const items = useRef<(HTMLButtonElement | null)[]>([]);
-  const at = THEMES.findIndex((t) => t.id === theme);
+  const first = useRef(at);
+  const items = () => [...root.current!.querySelectorAll<HTMLButtonElement>('[role="menu"] button:not(:disabled)')];
 
   useEffect(() => {
     if (!open) return;
-    // Fetched as the list opens, so a look chosen from it is put on at once.
-    withLooks(() => undefined);
-    items.current[at]?.focus();
+    items().at(first.current)?.focus();
     // A press, not a click: a phone's browser sends no click for a tap on text.
     const away = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      if (!root.current?.contains(e.target as Node)) close();
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
@@ -163,6 +161,46 @@ function ThemeMenu({ theme, onTheme }: { theme: ThemeId; onTheme: (id: ThemeId) 
     setOpen(false);
     toggle.current?.focus();
   };
+  const onListKey = (e: KeyboardEvent) => {
+    const buttons = items();
+    const here = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const n = buttons.length;
+    const to = e.key === "ArrowDown" ? (here + 1) % n : e.key === "ArrowUp" ? (here - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (to >= 0) {
+      e.preventDefault();
+      buttons[to]?.focus();
+    } else if (e.key === "Escape") {
+      e.stopPropagation();
+      close();
+    } else if (e.key === "Tab") {
+      // Resume the native tab sequence from the trigger before the focused item disappears.
+      close();
+    }
+  };
+  const trigger = {
+    ref: toggle,
+    "aria-haspopup": "menu" as const,
+    "aria-expanded": open,
+    "aria-controls": open ? id : undefined,
+    onClick: () => { first.current = at; setOpen(!open); },
+    onKeyDown(e: KeyboardEvent) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        first.current = e.key === "ArrowUp" ? -1 : 0;
+        setOpen(true);
+      }
+    },
+  };
+  return { root, trigger, open, close, onListKey };
+}
+
+/** The theme switch, a menu button: arrows move, Enter or Space chooses, Escape closes. The choice is kept in this browser. */
+function ThemeMenu({ theme, onTheme }: { theme: ThemeId; onTheme: (id: ThemeId) => void }) {
+  const at = THEMES.findIndex((t) => t.id === theme);
+  const { root, trigger, open, close, onListKey } = useMenu("site-theme-list", at);
+  useEffect(() => {
+    if (open) withLooks(() => undefined);
+  }, [open]);
   const choose = (id: ThemeId) => {
     if (id === THEMES[0].id) delete document.documentElement.dataset.theme;
     else withLooks(() => (document.documentElement.dataset["theme"] = id));
@@ -180,44 +218,17 @@ function ThemeMenu({ theme, onTheme }: { theme: ThemeId; onTheme: (id: ThemeId) 
     onTheme(id);
     close();
   };
-  const onListKey = (e: KeyboardEvent) => {
-    const here = items.current.indexOf(document.activeElement as HTMLButtonElement);
-    const to = e.key === "ArrowDown" ? (here + 1) % ENTRIES : e.key === "ArrowUp" ? (here - 1 + ENTRIES) % ENTRIES : e.key === "Home" ? 0 : e.key === "End" ? ENTRIES - 1 : -1;
-    if (to >= 0) {
-      e.preventDefault();
-      items.current[to]?.focus();
-    } else if (e.key === "Escape") {
-      e.stopPropagation();
-      close();
-    } else if (e.key === "Tab") setOpen(false);
-  };
-
   return (
     <div className="site-theme" ref={root}>
-      <button
-        className="site-theme-toggle"
-        type="button"
-        ref={toggle}
-        aria-label={`Theme: ${THEMES[at]!.label}`}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls="site-theme-list"
-        onClick={() => setOpen(!open)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            e.preventDefault();
-            setOpen(true);
-          }
-        }}
-      >
+      <button className="site-theme-toggle" type="button" aria-label={`Theme: ${THEMES[at]!.label}`} {...trigger}>
         <span className="site-theme-dot" aria-hidden="true" />
         <span className="site-theme-label">Theme</span>
       </button>
       {/* Hidden by its own style too: off the site's header no rule of the header's hides it. */}
       <ul className="site-theme-list" id="site-theme-list" role="menu" aria-label="Theme" hidden={!open} style={open ? undefined : { display: "none" }} onKeyDown={onListKey}>
-        {THEMES.map((t, i) => (
+        {THEMES.map((t) => (
           <li role="none" key={t.id}>
-            <button type="button" role="menuitemradio" aria-checked={t.id === theme} tabIndex={-1} ref={(el) => void (items.current[i] = el)} onClick={() => choose(t.id)}>
+            <button type="button" role="menuitemradio" aria-checked={t.id === theme} tabIndex={-1} onClick={() => choose(t.id)}>
               <span className="site-theme-dot" style={{ ["--dot" as string]: t.dot }} aria-hidden="true" />
               {t.label}
               <Check />
@@ -228,8 +239,6 @@ function ThemeMenu({ theme, onTheme }: { theme: ThemeId; onTheme: (id: ThemeId) 
     </div>
   );
 }
-/** The menu's entries: the site's looks. */
-const ENTRIES = THEMES.length;
 
 /** The header's colors, read as the screen's: for a theme control drawn on a screen of the app, and for the list it opens. */
 export const AS_THE_SCREEN = {

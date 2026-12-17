@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 
+import { decodeSharePayloadWith as decodeWithLoader, toBase64Url } from "../src/share-viewer.js";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 import {
@@ -563,6 +564,8 @@ test("a link can be the only explicit use of a path, and omitted paths cover eve
     ["W_PATH_MISMATCH", "a-b", "a", "infer"], ["W_PATH_MISMATCH", "a-b", "b", "train"],
   ]);
   links[0]!.paths = [];
+  assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), [["W_PATH_MISMATCH", "a-b", "a", "b"]]);
+  blocks[1]!.paths = ["train", "infer"];
   assert.deepEqual(validateNet(net), []);
   blocks.push({ ...block("group", "block"), paths: [] });
   blocks[0]!.parent = "group";
@@ -716,4 +719,13 @@ test("an unrestricted child needs every parent path, and a self-link reports a m
   assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), [["W_PATH_MISMATCH", "a", "group", "infer"]]);
   blocks[1]!.paths = ["train"];
   assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), [["W_PATH_MISMATCH", "a-a", "a", "infer"]]);
+});
+
+test("reject unsupported share versions before requesting net checks", async () => {
+  for (const v of [undefined, 0, 99, "1"]) {
+    const payload = toBase64Url(deflateRawSync(new TextEncoder().encode(JSON.stringify({ v, kind: "net", doc: empty }))));
+    const result = await decodeWithLoader(payload, (bytes) => inflateRawSync(bytes), async () => assert.fail("reader requested"));
+    assert.ok(!result.ok);
+    assert.match(result.message, v === 99 ? /newer grooph/ : /not to a grooph share/);
+  }
 });

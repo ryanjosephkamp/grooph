@@ -307,9 +307,22 @@ function hierarchy(net: Net, options: NetLayoutOptions) {
 export function readingOrder(net: Net): NetBox[] {
   const result: NetBox[] = [];
   function visit(level: Level): void {
-    for (const item of level.rows.flat()) {
+    // A pinned row describes the drawing. Follow dependencies even when a skip
+    // or an output shares a row with its input. Break ties in document order.
+    const items = level.rows.flat();
+    const waiting = new Map(items.map((item) => [item, item.before.length]));
+    const ready = items.filter((item) => !item.before.length);
+    const input = (item: Item) => Number(item.box.block.kind === "input");
+    while (ready.length) {
+      ready.sort((a, b) => input(a) - input(b) || b.order - a.order);
+      const item = ready.pop()!;
       result.push(item.box);
       if (item.inner) visit(item.inner);
+      for (const next of item.after) {
+        const count = waiting.get(next)! - 1;
+        if (count === 0) ready.push(next);
+        waiting.set(next, count);
+      }
     }
   }
   visit(hierarchy(net, { open: "all" }).root);
@@ -862,7 +875,22 @@ function route(levels: Level[], boxes: Map<string, NetBox>, obstacles: Bounds[],
   }
   // A link crossing a frame must leave room for the tips of links inside it, even those drawn later.
   const tips = routes.flatMap(({ finish }) => finish.bus ? [] : [segment(end(finish), end(finish, 9))]);
+  // In a dense layer, thousands of shafts can share a gutter. Prefer a direct elbow
+  // through empty space over searching every pair of shaft edges for a private lane.
+  const dense = routes.length > 500;
   for (const { link, start, finish, track, along, broadcast } of routes) {
+    if (dense && track === undefined && !frames.length && !finish.bus && !finish.trunk && start.upright === along && finish.upright === along) {
+      const a = end(start, 10), b = end(finish, 10);
+      const area = segment(a, b);
+      if (Math.abs(along ? a.y - b.y : a.x - b.x) >= 8 && !solidsOnly.some((r) => touches(area, r, 2))) {
+        const path = connect(a, b, [], along, start.bend + finish.bend);
+        link.points = simplify([end(start), ...path, end(finish)]);
+        for (let i = 1; i < link.points.length; i++) shafts.push(segment(link.points[i - 1]!, link.points[i]!));
+        const head = arrow(link);
+        if (head) obstacles.push(head);
+        continue;
+      }
+    }
     const reserved = tips.filter((r) => !touches(r, segment(end(finish), end(finish)), 0.01));
     const unrelated = frames.filter((f) => !inside(start.box, f) && !inside(finish.box, f));
     const walls = [...unrelated, ...obstacles];
@@ -870,6 +898,8 @@ function route(levels: Level[], boxes: Map<string, NetBox>, obstacles: Bounds[],
     const stub = (p: Port) => {
       // The middle branch of a circular fan must turn farther out than either neighbor.
       if (p === start && isJoin(p.box) && !p.lone && !p.offset && p.upright === along && safe(p, 32)) return end(p, 14);
+      // Turn a return halfway across a narrow gutter, clear of the neighboring block.
+      if (p === start && link.role === "update" && !p.upright && safe(p, 6) && !safe(p, 12)) return end(p, 6);
       for (const n of [8, 6, 4, 3]) if (safe(p, n) && !obstacles.some((o) => touches(segment(end(p, n), end(p, n)), o, 2))) return end(p, n);
       return end(p, 8);
     };

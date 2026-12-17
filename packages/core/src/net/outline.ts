@@ -2,8 +2,8 @@ import { nameOf, paramsOf, pathNames, readingOrder, substitution } from "./layou
 import type { Link, Net } from "./types.js";
 
 /** Read all the contents, including those behind folds, in the order the data reaches them. */
-function lines(net: Net, markdown: boolean, concrete?: boolean): string[] {
-  const show = substitution(net, concrete);
+export function netOutlineItems(net: Net, options: { concrete?: boolean } = {}) {
+  const show = substitution(net, options.concrete);
   const names = new Map(net.blocks.map((b) => [b.id, nameOf(b)]));
   function linkText(link: Link, end: "from" | "to"): string {
     const details = [link.label, link.shape && show(link.shape), link.role !== "data" && link.role, link.back && "back", link.broadcast && "broadcast",
@@ -21,16 +21,17 @@ function lines(net: Net, markdown: boolean, concrete?: boolean): string[] {
       ...net.links.filter((l) => l.from === block.id).map((l) => linkText(l, "to")),
     ];
     const line = parts.filter(Boolean).join(" · ").replace(/[\r\n]+/g, " ");
-    return "  ".repeat(depth) + (markdown ? "- " + escapeMarkdown(line) : line);
+    return { block, depth, line };
   });
 }
 
 const escapeMarkdown = (s: string) => s.replace(/[\\`*[\]<>_~]/g, "\\$&");
 
 export function netOutline(net: Net, options: { concrete?: boolean } = {}): string {
-  return lines(net, false, options.concrete).join("\n");
+  return netOutlineItems(net, options).map(({ depth, line }) => "  ".repeat(depth) + line).join("\n");
 }
 
-export function netOutlineMarkdown(net: Net): string {
-  return `# ${escapeMarkdown(net.name || net.id).replace(/[\r\n]+/g, " ")}\n\n${lines(net, true).join("\n")}\n`;
+export function netOutlineMarkdown(net: Net, options: { concrete?: boolean } = {}): string {
+  const lines = netOutlineItems(net, options).map(({ depth, line }) => "  ".repeat(depth) + "- " + escapeMarkdown(line));
+  return `# ${escapeMarkdown(net.name || net.id).replace(/[\r\n]+/g, " ")}\n\n${lines.join("\n")}\n`;
 }

@@ -683,7 +683,7 @@ warning  W_PATH_EMPTY  No block or link lists the path "Training". Add "train" t
 
 ### `W_PATH_MISMATCH`
 
-A link is on a path missing from one of its ends, or a block is on a path missing from its parent.
+A link is on a path missing from one of its ends, a block is on a path missing from its parent, or a link on no path connects blocks with no shared path.
 
 **Fails:** [`fixtures/nets/invalid/W_PATH_MISMATCH/training-only.grooph-net.json`](../fixtures/nets/invalid/W_PATH_MISMATCH/training-only.grooph-net.json) prints
 

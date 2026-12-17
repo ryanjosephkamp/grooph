@@ -1,4 +1,5 @@
-/** Share links for every document kind. The web viewer uses share-viewer.ts directly. */
+/** Share links for every document kind. The app loads net checks when it encounters a net. */
+import { overNetLimit } from "./net/limits.js";
 import { stringifyNet } from "./net/canonical.js";
 import { netSchema } from "./net/schema.js";
 import { isNetLike, parseNet, validateNet } from "./net/validate.js";
@@ -27,17 +28,17 @@ export function encodeSharePayload(envelope: ShareEnvelope, deflate: DeflateRaw)
 }
 
 export function decodeSharePayload(payload: string, inflate: InflateRaw): OpenedShare {
-  return viewer.decodeSharePayloadWith(payload, inflate, { parseNet, validateNet });
+  return viewer.decodeSharePayloadWith(payload, inflate, { overNetLimit, parseNet, validateNet });
 }
 
 export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, checkNet: undefined): OpenedShare<Exclude<ShareEnvelope, { kind: "net" }>>;
 export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, checkNet: typeof validateNet): OpenedShare;
 export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, checkNet: typeof validateNet | undefined): OpenedShare {
   return checkNet
-    ? viewer.decodeSharePayloadWith(payload, inflate, { parseNet, validateNet: checkNet })
+    ? viewer.decodeSharePayloadWith(payload, inflate, { overNetLimit, parseNet, validateNet: checkNet })
     : viewer.decodeSharePayloadWith(payload, inflate, undefined);
 }
 
 export function parseShareEnvelope(json: unknown): OpenedShare {
-  return viewer.parseShareEnvelope(json, { parseNet, validateNet });
+  return viewer.parseShareEnvelope(json, { overNetLimit, parseNet, validateNet });
 }

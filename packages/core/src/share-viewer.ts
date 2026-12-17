@@ -15,6 +15,7 @@
  */
 
 import { overLimit } from "./limits.js";
+import type { overNetLimit } from "./net/limits.js";
 import { formatIssue, type IssueLike } from "./issues.js";
 import { isMapLike, parseMap, validateMap } from "./map.js";
 import type { parseNet, validateNet } from "./net/validate.js";
@@ -57,7 +58,7 @@ export type ShareEnvelope =
   | { v: typeof SHARE_VERSION; kind: "net"; doc: Net };
 
 type ViewerEnvelope = Exclude<ShareEnvelope, { kind: "net" }>;
-type NetChecks = { parseNet: typeof parseNet; validateNet: typeof validateNet };
+type NetChecks = { overNetLimit: typeof overNetLimit; parseNet: typeof parseNet; validateNet: typeof validateNet };
 
 /** Thrown by `buildShareEnvelope` when a document cannot be shared; `issues` says why. */
 export class ShareError extends Error {
@@ -180,15 +181,16 @@ const refuse = (message: string, details: string[] = []): OpenedShare => ({ ok: 
 const DAMAGED =
   "The link is damaged: its data does not unpack. Links cut short or re-wrapped by a messenger look like this. Ask for the link again, or for the file (grooph share --out) and import it.";
 
-/** Open the kinds the web viewer can display. */
+/** Open the kinds supported by the lightweight embed. */
 export function decodeSharePayload(payload: string, inflate: InflateRaw): OpenedShare<ViewerEnvelope> {
   return decodeSharePayloadWith(payload, inflate, undefined);
 }
 
-/** A viewer without a net view can refuse net links without loading the parser or validator. */
+/** The app supplies a loader so only a net link fetches the net checks. */
 export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, net: undefined): OpenedShare<ViewerEnvelope>;
 export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, net: NetChecks): OpenedShare;
-export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, net: NetChecks | undefined): OpenedShare {
+export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, net: () => Promise<NetChecks>): OpenedShare | Promise<OpenedShare>;
+export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, net: NetChecks | (() => Promise<NetChecks>) | undefined): OpenedShare | Promise<OpenedShare> {
   if (payload.length === 0) {
     return refuse("The link has nothing after d=, so there is no graph in it. It was probably cut off when it was sent.");
   }
@@ -222,11 +224,17 @@ export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, net
   } catch {
     return refuse(DAMAGED);
   }
+  if (typeof net === "function") {
+    if (json && typeof json === "object" && !Array.isArray(json) && "v" in json && json.v === SHARE_VERSION && "kind" in json && json.kind === "net") {
+      return net().then((checks) => parseShareEnvelope(json, checks));
+    }
+    return parseShareEnvelope(json, undefined);
+  }
   return parseShareEnvelope(json, net);
 }
 
 /** What a link's document is, over a size cap (limits.ts), in words for a refusal; undefined when it is within them. */
-function tooLarge(kind: unknown, doc: unknown): string | undefined {
+function tooLarge(kind: unknown, doc: unknown, net: NetChecks | undefined): string | undefined {
   const field = (key: string): unknown => (doc !== null && typeof doc === "object" ? (doc as Record<string, unknown>)[key] : undefined);
   const graphs: [string, unknown][] =
     kind === "graph"
@@ -241,7 +249,7 @@ function tooLarge(kind: unknown, doc: unknown): string | undefined {
     if (over) return `${what} too large to draw: ${over.message}`;
   }
   if (kind === "map" || kind === "net") {
-    const over = overLimit(doc, kind);
+    const over = kind === "net" ? net?.overNetLimit(doc) : overLimit(doc, kind);
     if (over) return `${kind === "map" ? "an operation map" : "a net"} too large to draw: ${over.message}`;
   }
   return undefined;
@@ -261,7 +269,7 @@ export function parseShareEnvelope(json: unknown, net: NetChecks | undefined): O
   const kind = envelope["kind"];
   const doc = envelope["doc"];
   // A document over grooph's size caps is refused in the headline's own words, wherever the headline alone is shown.
-  const big = tooLarge(kind, doc);
+  const big = tooLarge(kind, doc, net);
   if (big) return refuse(`The link holds ${big}. It was not opened.`);
 
   if (kind === "graph") {
@@ -296,7 +304,7 @@ export function parseShareEnvelope(json: unknown, net: NetChecks | undefined): O
   }
 
   if (kind === "net") {
-    if (!net) return refuse("This version of grooph cannot display nets.");
+    if (!net) return refuse("An embed cannot display nets. Open the link in grooph.");
     const parsed = net.parseNet(doc);
     if (!parsed.net) return refuse("The link holds a net that does not match its schema, so it was not opened.", lines(parsed.issues));
     return { ok: true, envelope: { v: SHARE_VERSION, kind: "net", doc: parsed.net }, issues: net.validateNet(parsed.net) };

@@ -157,7 +157,7 @@ Each issue has `{ code, severity, message, at }`. The `at` list names the ids in
 | `W_ISOLATED_BLOCK` | A block contains no other block and has no links in or out. |
 | `W_REPEAT_UNDEFINED` | A string in `repeat` matches no symbol's name. |
 | `W_PATH_EMPTY` | No block or link explicitly lists the path. |
-| `W_PATH_MISMATCH` | A link is on a path missing from one of its ends, or a block is on a path missing from its parent. |
+| `W_PATH_MISMATCH` | A link is on a path missing from one of its ends, a block is on a path missing from its parent, or a link on no path connects blocks with no shared path. |
 | `W_UNKNOWN_PARAM_VALUE` | A parameter with a list of choices in the kinds table has a value outside that list. The document keeps the value. |
 | `W_PLACE_COLLISION` | Two siblings pin both the same rank and the same lane. This includes blocks at the top level. |
 | `W_UNKNOWN_KEY` | The schema does not recognize a key. The document keeps it. |
@@ -181,7 +181,7 @@ As in a [graph](graph-ir.md#7-canonical-form), the file uses two spaces per inde
 
 ## 5. Operations
 
-`applyNetOps(net, ops)` returns `{ net, issues }`. Operations run in order, so a link can use a block added earlier in the same list. A missing id or a duplicate id stops the list. If an operation fails or the final checks find an error, the original net comes back unchanged. Warnings accompany the edited net.
+`applyNetOps(net, ops)` returns `{ net, issues }`. Operations run in order, so a link can use a block added earlier in the same list. A missing id or a duplicate id stops the list. If an operation fails or the result has a new error, the original net comes back unchanged. An error is new if its code and location (the ids in `at`) did not occur together before the edit. You can repair errors one at a time. The edited net comes back with its remaining errors and warnings.
 
 Each operation has an `op` field and the arguments below. A patch replaces the fields it names. Set a field to `null` to remove it. In TypeScript, `undefined` works too. Removing a required field fails the schema check. An id stays fixed.
 
@@ -196,7 +196,7 @@ Each operation has an `op` field and the arguments below. A patch replaces the f
 | `removeLink` | `id` | Remove a link. |
 | `setLink` | `id`, `patch` | Change a link's fields, including its endpoints. |
 | `addPath` | `path` | Append a path. |
-| `removePath` | `id` | Remove a path and its id from every block and link that lists it. |
+| `removePath` | `id` | Remove a path and its id from every block and link that lists it. Removing the last path clears all memberships. |
 | `setSymbol` | `symbol` | Add a symbol or replace the one with the same name in place. |
 | `removeSymbol` | `name` | Remove a symbol. A block still repeating it gets a warning. |
 | `setNet` | `patch` | Change the name, description, flow, or sources. |
@@ -274,7 +274,23 @@ grooph apply copy.grooph-net.json ops.json --write
 
 `validate` exits with code 1 on an error. See the [rule reference](rules.md#nets) for examples. `shape` counts the blocks, links, and paths. `canonicalize` prints the JSON by default. With `--write`, it rewrites the file. `apply` tries the [operations](#5-operations) without saving unless you give `--write`. An error leaves the file alone.
 
-`share` puts the net in the link itself. The web app cannot display net links yet. Send the JSON from `--out` to someone who wants to edit it, or send an SVG or PNG to read.
+`share` puts the whole net in the link. For a long link, send the JSON from `--out` instead. Nets can open in the app, but `grooph embed` does not take them.
+
+## In the app
+
+In [Templates](https://ryanjosephkamp.github.io/grooph/#/templates), pick an architecture below the plans. **Use** asks for a name and makes a copy with a new id. In the [library](https://ryanjosephkamp.github.io/grooph/#/build), import a `.grooph-net.json` file or paste its JSON. The **Nets** list shows the copies in this browser on this device. Open the menu beside a net to duplicate or delete it.
+
+Choose **New net** in the library and give it a name. It starts with an input and an output. To put a layer between them, select the input, choose **Add**, and pick **Linear**. The new layer is already connected to the input. Choose **Connect**, then tap the output.
+
+Tap a block or link in the picture or outline to edit it. Tap the net’s title to edit its name, description, flow, sources, symbols, and paths. Changes save on this device. **Undo** and **Redo** work in text fields too. Choose an issue in the checks to see the object it names.
+
+**Add** puts a new block inside a group or a block with contents. To open or shut a box, select it and choose **Open** or **Shut**, or double-tap it. **Shut by default** sets how it opens next time. Under **More**, set a rank or lane to guide the layout.
+
+Architecture previews and shared links open read-only. Tap a box to open or shut it. **Keep** saves an editable copy of a shared net on this device. Anyone with the link can read the whole net, including the insides of shut blocks.
+
+Choose a path to fade the rest of the picture. Under **Show**, switch concrete values, formulas, notes, or the key on or off, or open or shut all blocks. On a phone, **Fit** fits the width. On a computer, **Fit** keeps the scale between 75% and 100% and starts at the input end. **Whole** shows the entire picture.
+
+**Export** saves the current picture as SVG or PNG (twice the width and height). The Mermaid flowchart, Markdown outline, JSON document, and **Copy link** carry the whole net. Changing the view leaves the saved document alone.
 
 ## The built-in architectures
 

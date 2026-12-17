@@ -22,6 +22,7 @@ import { isMermaidText, readMermaid } from "@grooph/core/mermaid-read";
 import { useEffect, useState } from "react";
 
 import { runHref } from "../doc/run.js";
+import { piece } from "../piece.js";
 import { templateRefusal, type TemplateRefusal } from "../doc/templates.js";
 import { importGraph, readGraphFile } from "../store/library.js";
 import { saveRun } from "../store/runs.js";
@@ -70,6 +71,12 @@ export async function importText(text: string, file: { name: string }, host: Imp
 
 async function importRead(text: string, file: { name: string }, host: ImportHost): Promise<boolean> {
   const json = jsonOf(text);
+  if (json && typeof json === "object" && "groophNet" in json) {
+    const nets = await piece("netReader", () => import("../doc/netReader.js")).catch(() => undefined);
+    if (nets) return nets.importNet(json, file.name, host, text);
+    host.problem({ name: file.name, issues: [], what: "The net reader could not be fetched. Try again when connected." });
+    return false;
+  }
   if (isRunBundleLike(json)) {
     // A run (grooph runs bundle, or share --out on a run folder) is kept beside the graphs and opens in the run view.
     const parsed = parseRunBundle(json);
@@ -150,8 +157,8 @@ const jsonObject = (text: string): Record<string, unknown> | undefined => {
   }
 };
 
-/** Whether an object says it is one of grooph's documents: a graph, a proposal set, an operation map or a run. */
-const isGroophDocument = (json: Record<string, unknown>): boolean => "grooph" in json || isProposalSetLike(json) || isMapLike(json) || isRunBundleLike(json);
+/** Recognize a document before loading its reader. */
+const isGroophDocument = (json: Record<string, unknown>): boolean => "grooph" in json || "groophNet" in json || isProposalSetLike(json) || isMapLike(json) || isRunBundleLike(json);
 
 /** The document in an object: the object itself, or its `graph` when it is a tool's reply wrapped around one. */
 function documentIn(json: Record<string, unknown>): Record<string, unknown> | undefined {
@@ -303,7 +310,7 @@ export function PasteBox({ host }: { host: ImportHost }) {
       }}
     >
       <label className="field-label" htmlFor="paste-document" style={{ marginBottom: 0 }}>
-        A graph's JSON, as a chat or an agent gave it to you, a grooph link, or Mermaid text
+        A graph's JSON, a net or another grooph document, a grooph link, or Mermaid text
       </label>
       <textarea
         id="paste-document"

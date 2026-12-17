@@ -55,8 +55,9 @@ tar -tzf "$TARBALL" | grep -c '^package/dist/app/assets/fonts/OFL-' | grep >/dev
 # Pele reads grooph's Mermaid in core's tests and is a development dependency only: nothing of it is in the package.
 tar -tzf "$TARBALL" | grep -E >/dev/null '(^|/)pele(/|\.|$)' && fail "the tarball carries a file of Pele, which only core's tests use"
 grep -E >/dev/null '^### pele ' <<< "$NOTICES" && fail "the third-party notices name Pele, which only core's tests use"
-# About 640 KB when this check was written, 964 KB just before the browser build, and 1,070 KB with it.
-(( SIZE_KB < 1280 )) || fail "the tarball is ${SIZE_KB} KB; it was about 1,070 KB when this limit was set, so something large got in"
+# About 640 KB when this check was written, 964 KB just before the browser build, 1,070 KB with it, 1,215 KB with
+# nets in the command, and 1,281 KB with the app's net screens.
+(( SIZE_KB < 1400 )) || fail "the tarball is ${SIZE_KB} KB; it was about 1,281 KB when this limit was set, so something large got in"
 
 # A machine with no clone: a fresh folder, a home of its own, and the tarball.
 export HOME="$SCRATCH/home" && mkdir -p "$HOME"

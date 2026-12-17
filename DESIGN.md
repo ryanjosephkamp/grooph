@@ -158,7 +158,7 @@ The same issue shape as graphs and maps, so the app's issue list and the command
 | `W_ISOLATED_BLOCK` | A block with no insides has no links. |
 | `W_REPEAT_UNDEFINED` | A `repeat` names a symbol the net does not list. |
 | `W_PATH_EMPTY` | A path that no block or link names in its `paths`. |
-| `W_PATH_MISMATCH` | A link is on a path one of its ends is not on, or a block is on a path its parent is not on. |
+| `W_PATH_MISMATCH` | A link is on a path one of its ends is not on, a block is on a path its parent is not on, or a link on no path connects blocks with no shared path. |
 | `W_UNKNOWN_PARAM_VALUE` | A param with a listed set of values (in the kinds table) has a value outside it. |
 | `W_PLACE_COLLISION` | Two blocks with the same parent pin the same `place.rank` and `place.lane`. |
 | `W_UNKNOWN_KEY` | A key the schema does not know: kept, not read. |
@@ -207,13 +207,13 @@ The net is a document like the others, so the commands that take a graph or a ma
 
 ## Operations
 
-`net/ops.ts` gives the editor and `grooph apply` one vocabulary, as graphs have: `addBlock`, `removeBlock` (with its insides and its links), `setBlock` (a patch of its fields), `nest` and `unnest` (set or clear `parent`), `connect`, `removeLink`, `setLink`, `addPath`, `removePath`, `setSymbol`, `removeSymbol`, and `setNet` (name, description, flow, sources). Each takes ids, never positions, so a list of them can be replayed, and each result is checked.
+`net/ops.ts` gives the editor and `grooph apply` one vocabulary, as graphs have: `addBlock`, `removeBlock` (with its insides and its links), `setBlock` (a patch of its fields), `nest` and `unnest` (set or clear `parent`), `connect`, `removeLink`, `setLink`, `addPath`, `removePath`, `setSymbol`, `removeSymbol`, and `setNet` (name, description, flow, sources). Each takes ids, never positions, so a list of them can be replayed, and each result is checked. A failed operation or a new error rolls back the batch. The checks compare each error code and its location (the ids in `at`) with the original net so an edit can repair one error while others remain.
 
 ## The app
 
 - **Templates.** The templates screen gets an Architectures section beside the patterns and plans: each architecture's picture, its source, View, and Use.
 - **Library.** Nets sit in the library with graphs, in the same store on the device, each marked "net". Import takes a `.grooph-net.json`.
-- **Editor (`#/n/<key>`).** The picture fills the screen, drawn by the same core code as the exports, so what is edited is what is saved. Tap a block or a link to select it; an inspector (a sheet from the bottom on a phone, a column at the right on a computer) edits its fields: name, kind, params as rows of name and value, repeat, the block it sits in, paths, note, and shut; and for a link, shape, label, role, back, and paths. A toolbar adds a block by kind (inside the selected block, when one is selected), connects two blocks (select one, press Connect, tap the other), deletes, opens and shuts boxes, picks a path, and undoes and redoes. The issue list shows the net's checks as they change.
+- **Editor (`#/n/<key>`).** The picture fills the screen, drawn by the same core code as the exports, so what is edited is what is saved. Tap a block or a link to select it; an inspector (a sheet from the bottom on a phone, a column at the right on a computer) edits its fields: name, kind, params as rows of name and value, repeat, the block it sits in, paths, note, and shut; and for a link, shape, label, role, back, and paths. A toolbar adds a block by kind (after the selection, inside a box, or at the top level), connects two blocks (select one, press Connect, tap the other), deletes, opens and shuts boxes, picks a path, and undoes and redoes. The issue list shows the net's checks as they change.
 - **Exports.** SVG, PNG, Mermaid text, the document, the outline, and a share link, from the editor and from a link's read-only view, drawn with the toggles in effect (concrete values, formulas, notes, the open boxes, and the path).
 - **From a link.** `#/open?d=…` with a net shows it read-only, with its path chips, open-and-shut taps, the toggles, the exports, and Keep, which saves it to the library.
 

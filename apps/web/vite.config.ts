@@ -12,7 +12,7 @@ import { BUILT_INS, FRONT } from "./src/doors.js";
 // Core without the compiler (packages/core/src/base.ts says why); the compiler is the next line.
 const coreSource = fileURLToPath(new URL("../../packages/core/src/base.ts", import.meta.url));
 const compileSource = fileURLToPath(new URL("../../packages/core/src/compile/index.ts", import.meta.url));
-// The CLI modules used by the codec and embed tests also read net documents.
+// Net checks and drawing load separately from the graph and map viewer.
 const netSource = fileURLToPath(new URL("../../packages/core/src/net/index.ts", import.meta.url));
 // An operation map's other views are a third door into core. The map screen's piece (src/ui/map/views.tsx)
 // goes through it, is fetched when a map is drawn, and is named in the page as the compiler is.
@@ -54,8 +54,7 @@ const graphSceneSource = fileURLToPath(new URL("../../packages/core/src/picture/
  *
  * The screens that draw on the canvas are a module of their own (`src/ui/screens.ts`), which the
  * front page, the library and the template list do not load. The page asks for it too when the address opens on
- * one of those screens, so such an address loads what it did before, at once. Every stylesheet of the app is
- * still asked for at every app address: they are small, and their order is then the same on every screen.
+ * one of those screens. The shared styles come in the same order at every address.
  *
  * What opens a document a person hands over, from a file or from a paste, is fetched when they
  * pick the file or open the paste box (src/ui/Import.tsx), and is named in the same list as the compiler, for the
@@ -76,7 +75,7 @@ const graphSceneSource = fileURLToPath(new URL("../../packages/core/src/picture/
  */
 function routes(): Plugin {
   type Files = { js: string[]; css: string[] };
-  let found: { app: Files; canvas: Files; embed: Files; entry: string[]; later: string[]; space: string[]; templates?: string[]; front?: string[]; stage?: string[]; views?: string[]; more?: string[]; offline?: string[]; exporting?: string[]; plans?: string[]; sketch?: string[] } | undefined;
+  let found: { app: Files; canvas: Files; embed: Files; entry: string[]; later: string[]; space: string[]; templates?: string[]; front?: string[]; stage?: string[]; views?: string[]; more?: string[]; offline?: string[]; exporting?: string[]; plans?: string[]; sketch?: string[]; mapView: string[]; netLibrary: string[]; netView: string[]; netEdit: string[]; architectures: string[]; netReader: string[] } | undefined;
   let outDir = "dist";
   return {
     name: "grooph-routes",
@@ -88,7 +87,7 @@ function routes(): Plugin {
       order: "post",
       handler(html, ctx) {
         if (!ctx.bundle) return html;
-        type Chunk = { type: "chunk"; fileName: string; isEntry: boolean; facadeModuleId: string | null; imports: string[]; viteMetadata?: { importedCss: Set<string> } };
+        type Chunk = { type: "chunk"; fileName: string; isEntry: boolean; isDynamicEntry: boolean; facadeModuleId: string | null; imports: string[]; viteMetadata?: { importedCss: Set<string> } };
         const chunks = Object.values(ctx.bundle).filter((c) => c.type === "chunk") as unknown as Chunk[];
         const byFile = new Map(chunks.map((c) => [c.fileName, c]));
         const closure = (start: Chunk): Set<string> => {
@@ -125,15 +124,41 @@ function routes(): Plugin {
         const inApp = closure(app);
         const cssOf = (files: Set<string>): string[] => [...files].flatMap((f) => [...(byFile.get(f)?.viteMetadata?.importedCss ?? [])]);
         const embedCss = cssOf(closure(embed));
-        // The app's styles: every stylesheet that is not the embed's own. Their order decides which of two equal rules
+        // Name each piece for the worker and weigh what it adds at its door.
+        const screenFiles = (path: string, canvas = false) => {
+          const piece = chunks.find((c) => c.facadeModuleId?.endsWith(`/src/${path}`));
+          if (!piece || inApp.has(piece.fileName) || closure(screens).has(piece.fileName)) {
+            throw new Error(`grooph-routes: expected a separate piece for ${path}`);
+          }
+          const imports = closure(piece);
+          // A static import can't follow piece() to a retry URL after the browser remembers a failed module.
+          for (const file of imports) {
+            const other = byFile.get(file)!;
+            if (other !== piece && other.isDynamicEntry) throw new Error(`${path} statically imports ${file}`);
+          }
+          const loaded = canvas ? closure(screens) : new Set<string>();
+          const files = new Set([...imports].filter((f) => !inEntry.has(f) && !inApp.has(f) && !loaded.has(f)));
+          return [...files, ...cssOf(files)];
+        };
+        const pieces = {
+          mapView: screenFiles("ui/map/MapView.tsx", true),
+          netLibrary: screenFiles("ui/net/NetLibrary.tsx"),
+          architectures: screenFiles("ui/net/Architectures.tsx"),
+          netView: screenFiles("ui/net/NetScreen.tsx"),
+          netReader: screenFiles("doc/netReader.ts"),
+        };
+        const netEdit = screenFiles("ui/net/NetEditor.tsx").filter((f) => !pieces.netView.includes(f));
+        const screenAssets = Object.values(pieces).flat().concat(netEdit);
+        // The app's shared styles. Their order decides which of two equal rules
         // wins, so it is fixed here and not left to the order the bundle lists them in: React Flow's base, then the
         // app's shared sheet (styles.css), then the sheets screens keep beside their components, which build on it.
         const rank = (file: string): number => (file.startsWith("assets/base-") ? 0 : file.startsWith("assets/styles-") ? 1 : 2);
         const appCss = Object.values(ctx.bundle)
-          .filter((a) => a.type === "asset" && a.fileName.endsWith(".css") && !embedCss.includes(a.fileName))
+          .filter((a) => a.type === "asset" && a.fileName.endsWith(".css") && !embedCss.includes(a.fileName) && !screenAssets.includes(a.fileName))
           .map((a) => a.fileName)
           .sort((x, y) => rank(x) - rank(y) || x.localeCompare(y));
         found = {
+          ...pieces, netEdit,
           entry: [...inEntry],
           app: { js: [...inApp].filter((f) => !inEntry.has(f)), css: appCss },
           canvas: { js: [...closure(screens)].filter((f) => !inEntry.has(f) && !inApp.has(f)), css: [] },
@@ -209,14 +234,15 @@ function routes(): Plugin {
         const sketch = chunks.find((c) => c.facadeModuleId?.endsWith("/src/ui/sketch/SketchView.tsx"));
         if (!sketch) throw new Error("grooph-routes: no chunk of its own for the Sketch view (src/ui/sketch/SketchView.tsx). Something imports it outright, and an address carries it.");
         found.sketch = [...closure(sketch)].filter((f) => !inEntry.has(f) && !inApp.has(f) && !inCanvas.has(f));
-        found.later = [...new Set([...found.later, ...found.sketch])];
+        found.later = [...new Set([...found.later, ...found.sketch, ...screenAssets])];
         const base = ctx.server ? "/" : BASE;
         const list = (files: string[]): string => JSON.stringify(files.map((f) => `${base}${f}`));
         // The styles go in as stylesheets, in that order. Vite's own loader finds them there and does not fetch them
         // again, one after another. The scripts go in as `modulepreload`, or, in a browser that does not know it
         // (Safari before 17, Firefox before 115), as a preload of a script fetched as a module is: such a browser
         // would otherwise ask for a piece only when the app imported it, a round after the app.
-        const hint = `<script>if(!/^#\\/embed(\\?|$)/.test(location.hash)){for(const h of ${list(found.app.css)}){const l=document.createElement("link");l.rel="stylesheet";l.href=h;document.head.appendChild(l)}const r=document.createElement("link").relList,m=r&&r.supports&&r.supports("modulepreload");for(const h of ${list(found.app.js)}.concat(/^#\\/(g\\/|open\\?|run|live|templates\\/)/.test(location.hash)?${list(found.canvas.js)}:[],/${BUILT_INS}/.test(location.hash)?${list(found.templates)}:[],/${FRONT}/.test(location.hash)?${list(found.front)}:[])){const l=document.createElement("link");if(m)l.rel="modulepreload";else{l.rel="preload";l.as="script";l.crossOrigin=""}l.href=h;document.head.appendChild(l)}}void ${list(found.later)}</script>`;
+        const netScripts = (files: string[]) => list([...new Set([...pieces.netView, ...files])].filter((f) => f.endsWith(".js")));
+        const hint = `<script id="grooph-routes">if(!/^#\\/embed(\\?|$)/.test(location.hash)){for(const h of ${list(found.app.css)}){const l=document.createElement("link");l.rel="stylesheet";l.href=h;document.head.appendChild(l)}const r=document.createElement("link").relList,m=r&&r.supports&&r.supports("modulepreload");for(const h of ${list(found.app.js)}.concat(/^#\\/n\\/[^/?]+$/.test(location.hash)?${netScripts(found.netEdit)}:/^#\\/templates\\/architecture\\//.test(location.hash)?${netScripts(found.architectures)}:/^#\\/(g\\/|open\\?|run|live|templates\\/)/.test(location.hash)?${list(found.canvas.js)}:[],/${BUILT_INS}/.test(location.hash)?${list(found.templates)}:[],/${FRONT}/.test(location.hash)?${list(found.front)}:[])){const l=document.createElement("link");if(m)l.rel="modulepreload";else{l.rel="preload";l.as="script";l.crossOrigin=""}l.href=h;document.head.appendChild(l)}}void ${list(found.later)}</script>`;
         // With a function: a replacement given as text is read for `$&` and its kind, and the rules are full of `$`.
         return html.replace("</title>", () => `</title>\n    ${hint}`);
       },
@@ -258,6 +284,20 @@ export default defineConfig({
   // Three chunks: a small entry, the app, and what the app and an embed share. The limit is set
   // just above the largest, so the build warns when it grows, not every time. scripts/perf-budget.mjs weighs
   // what each address loads.
-  build: { target: "es2022", sourcemap: true, chunkSizeWarningLimit: 900 },
+  build: {
+    target: "es2022", sourcemap: true, chunkSizeWarningLimit: 900,
+    rolldownOptions: {
+      // These core modules only define exports. A reader can take the checks without the drawing code.
+      treeshake: { moduleSideEffects: [{ test: /core\/src\/((net|ops)\/index|base)\.ts$/, sideEffects: false }] },
+      output: {
+        // Keep the embed's shared dependencies together, and the library helpers in one file
+        // even when a screen needs only part of the store.
+        codeSplitting: { groups: [
+          { name: "share", test: /core\/src\/(share-viewer|picture\/(map-kit|map-picture|graph-picture)|replay|layout)\.ts|node_modules\/fflate\/|web\/src\/doc\/inflate\.ts/ },
+          { name: "library", test: /web\/src\/(store\/(db|library|persist|runs)\.ts|doc\/(templates|exportPackage|findings|run|share)\.ts|ui\/(net\/doors|landing\/Chrome)\.tsx|ui\/landing\/chrome\.css)$/, includeDependenciesRecursively: false },
+        ] },
+      },
+    },
+  },
   test: { include: ["test/**/*.test.ts"], environment: "node" },
 });

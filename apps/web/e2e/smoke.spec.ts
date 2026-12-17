@@ -491,6 +491,14 @@ test.describe("with the service worker running", () => {
   // Every other spec blocks service workers so it tests the files as built; the offline visit needs the worker.
   test.use({ serviceWorkers: "allow" });
 
+  // An address opened as a new page, as one typed into a new tab is. A change of hash and then a reload would start
+  // the screen's pieces and cut them off as the page went, and WebKit reports a fetch made by a page on its way out
+  // as an error of that page (seen in CI).
+  const openAfresh = async (page: Page, address: string): Promise<void> => {
+    await page.goto("about:blank");
+    await page.goto(address);
+  };
+
   /*
    * No network here means no server. Playwright's own offline switch cannot test this outside Chromium, for reasons
    * that are each engine's (seen in CI with Playwright 1.63):
@@ -524,11 +532,9 @@ test.describe("with the service worker running", () => {
     await page.goto(app.url);
     await frontPageIsUp(page);
     await expect(page.locator(".land-picture svg.grooph-picture")).toBeVisible();
-    await page.goto(`${app.url}#/templates`);
-    await page.reload();
+    await openAfresh(page, `${app.url}#/templates`);
     await expect(page.locator(".template-row")).toHaveCount(readdirSync(join(repoRoot, "patterns")).filter((name) => name.endsWith(".grooph.json")).length);
-    await page.goto(`${app.url}#/templates/built-in/review-gate`);
-    await page.reload();
+    await openAfresh(page, `${app.url}#/templates/built-in/review-gate`);
     await expect(node(page, "builder")).toBeVisible();
     await expect(page.locator(".react-flow__edge")).toHaveCount(5);
   });
@@ -547,8 +553,7 @@ test.describe("with the service worker running", () => {
     // A run whose working copy raised its round cap, opened from a link with no network: not saved, and named.
     const loosened = runBundle("template-sandwich");
     loosened.working.loops[0]!.stops = loosened.working.loops[0]!.stops.map((stop) => (stop.kind === "max-iterations" ? { ...stop, n: 50 } : stop));
-    await page.goto(`${app.url}${linkFor(loosened).slice(2)}`);
-    await page.reload();
+    await openAfresh(page, `${app.url}${linkFor(loosened).slice(2)}`);
     await runTab(page, "Changes").tap();
     await page.getByRole("button", { name: "Adopt as version 2" }).tap();
     await expect(page.locator('[data-brakes="refused"]')).toContainText("Not adopted: this working copy loosens a brake.");
@@ -556,8 +561,7 @@ test.describe("with the service worker running", () => {
     await expect(page.locator(".adopt-done")).toHaveCount(0);
 
     // And the run as it was, which loosens nothing, is checked and saved.
-    await page.goto(`${app.url}${linkFor(runBundle("template-sandwich")).slice(2)}`);
-    await page.reload();
+    await openAfresh(page, `${app.url}${linkFor(runBundle("template-sandwich")).slice(2)}`);
     await runTab(page, "Changes").tap();
     await page.getByRole("button", { name: "Adopt as version 2" }).tap();
     await expect(page.locator(".adopt-done")).toContainText("Saved version 2 of Template sandwich to this device as a new graph.");

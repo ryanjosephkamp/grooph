@@ -21,10 +21,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 
 import { download } from "../../doc/exportPackage.js";
 import { piece } from "../../piece.js";
-import { Keep } from "../Keep.js";
+import "./map.css";
 import { IssueList } from "../open/Details.js";
 import { Sheet } from "../Sheet.js";
-import "./map.css";
 
 type Panel = { type: "session"; id: Id } | { type: "person"; id: Id } | { type: "handoff"; id: Id } | { type: "issues" } | { type: "about" } | null;
 
@@ -45,7 +44,6 @@ const WIDE_UNITS = 600;
  * the first visit, so a map opens in either view with no network.
  */
 type Views = typeof import("./views.js");
-let views: Views | undefined;
 
 function useWide(): boolean {
   const [wide, setWide] = useState(() => matchMedia(WIDE).matches);
@@ -113,12 +111,18 @@ function GraphPointer({ pointer }: { pointer: string }) {
   );
 }
 
-export function MapView({ map, issues, back = { href: "#/build", label: "All graphs" } }: { map: OperationMap; issues: readonly IssueLike[]; back?: { href: string; label: string } }) {
+export function MapView({ map, issues, keep, back = { href: "#/build", label: "All graphs" } }: {
+  map: OperationMap;
+  issues: readonly IssueLike[];
+  keep: ReactNode;
+  back?: { href: string; label: string };
+}) {
   const wide = useWide();
   // `undefined` while the views are on their way, `null` when they could not be fetched.
-  const [more, setMore] = useState<Views | null | undefined>(views);
+  const [more, setMore] = useState<Views | null>();
   useEffect(() => {
-    if (!more) piece("views", () => import("./views.js")).then((m) => setMore((views = m)), () => setMore(null));
+    // Even a cached view needs the stage ref attached before its first measurement.
+    piece("views", () => import("./views.js")).then(setMore, () => setMore(null));
   }, []);
   // What the views drew, when it is theirs to draw: the lanes side by side on a wide screen, and the sequence.
   const [theirs, setTheirs] = useState<ReturnType<Views["drawn"]>>();
@@ -282,7 +286,7 @@ export function MapView({ map, issues, back = { href: "#/build", label: "All gra
               Download map (.grooph-map.json)
             </button>
           </div>
-          <Keep doc={map} />
+          {keep}
         </div>
       ),
     };

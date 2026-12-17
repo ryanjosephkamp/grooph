@@ -90,6 +90,12 @@ function patch<T extends object>(item: T, fields: Patch<T>): T {
 
 /** Walk each child once, even when the starting document has a nesting cycle. */
 function removeBlock(net: Net, id: Id): void {
+  // Like setBlock, address the first owner. A second owner still has its links and children.
+  const first = net.blocks.findIndex((b) => b.id === id);
+  if (net.blocks.some((b, i) => i > first && b.id === id)) {
+    net.blocks.splice(first, 1);
+    return;
+  }
   const children = new Map<Id, Id[]>();
   for (const block of net.blocks) {
     if (block.parent === undefined) continue;
@@ -138,7 +144,7 @@ function applyOne(net: Net, op: NetOp): NetIssue | undefined {
     case "setBlock":
     case "nest":
     case "unnest": {
-      const fields = op.op === "setBlock" ? op.patch : { parent: op.op === "nest" ? op.parent : undefined };
+      const fields = op.op === "setBlock" ? op.patch : { parent: op.op === "nest" ? op.parent : null };
       if ("id" in fields) return issue("E_SCHEMA", "A block patch cannot change its id.", [op.id]);
       const i = net.blocks.findIndex((block) => block.id === op.id);
       if (i < 0) return missing("block", op.id);
@@ -173,11 +179,11 @@ function applyOne(net: Net, op: NetOp): NetIssue | undefined {
       if (!net.paths?.some((path) => path.id === op.id)) return missing("path", op.id);
       net.paths = net.paths.filter((path) => path.id !== op.id);
       if (!net.paths.length) delete net.paths;
-      // An empty list means no paths. Removing the field would put the item on every path.
-      const omit = <T extends Block | Link>(item: T): T =>
-        item.paths?.includes(op.id) ? { ...item, paths: item.paths.filter((id) => id !== op.id) } : item;
-      net.blocks = net.blocks.map(omit);
-      net.links = net.links.map(omit);
+      // Keep an empty membership distinct from all paths until the last path is gone.
+      for (const item of [...net.blocks, ...net.links]) {
+        if (!net.paths) delete item.paths;
+        else if (item.paths) item.paths = item.paths.filter((id) => id !== op.id);
+      }
       break;
     }
     case "setSymbol": {
@@ -202,7 +208,7 @@ function applyOne(net: Net, op: NetOp): NetIssue | undefined {
   }
 }
 
-/** Apply a list atomically. Warnings accompany the edited net, and an error leaves the original intact. */
+/** Apply a list atomically. Existing errors can be repaired in separate edits. */
 export function applyNetOps(net: Net, ops: readonly NetOp[]): { net: Net; issues: NetIssue[] } {
   if (!Array.isArray(ops)) return { net, issues: [issue("E_SCHEMA", "Expected a list of net operations.")] };
   const next = structuredClone(net);
@@ -223,5 +229,11 @@ export function applyNetOps(net: Net, ops: readonly NetOp[]): { net: Net; issues
     if (op.op === "removeBlock" || op.op === "removeLink" || op.op === "removePath") taken = allIds(next);
   }
   const issues = validateNet(next);
-  return { net: hasErrors(issues) ? net : next, issues };
+  if (hasErrors(issues)) {
+    const location = ({ code, at }: NetIssue) => JSON.stringify([code, at]);
+    const existing = new Set(validateNet(net).map(location));
+    const added = issues.filter((i) => i.severity === "error" && !existing.has(location(i)));
+    if (added.length) return { net, issues: added };
+  }
+  return { net: next, issues };
 }

@@ -27,6 +27,7 @@ import { Glyph, hasLongGlyph } from "./Glyph.js";
 import { SiteLooks } from "./landing/Chrome.js";
 import { Landing } from "./landing/Landing.js";
 import { PersistNotice } from "./Notices.js";
+import { NetLibrary, NewNet } from "./net/doors.js";
 import { piece } from "../piece.js";
 import { templateHref } from "./templates/TemplatesScreen.js";
 
@@ -79,6 +80,7 @@ const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" :
  * every device: the ways to start one sit in it, with the way to the graphs already here.
  */
 export function Library({ open, front = false }: { open: (key: string, fresh?: boolean) => void; front?: boolean }) {
+  const [newNet, setNewNet] = useState(false);
   const [records, setRecords] = useState<GraphRecord[] | null>(null);
   const [runs, setRuns] = useState<RunRecord[]>([]);
   const [persistent, setPersistent] = useState(true);
@@ -142,6 +144,9 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
         >
           New graph
         </button>
+        <button type="button" className="btn btn-large new-net" aria-expanded={newNet} onClick={() => setNewNet(!newNet)}>
+          New net
+        </button>
         <a className="btn btn-large" href="#/templates">
           Templates
         </a>
@@ -173,6 +178,7 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
         </button>
       </div>
 
+      {newNet && <NewNet cancel={() => setNewNet(false)} />}
       {PasteBox ? <PasteBox host={host} /> : null}
 
       {!persistent ? (
@@ -263,7 +269,7 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
       {importProblem ? (
         <div className="refusal" role="alert" ref={inView}>
           <p>
-            <strong>Could not import {importProblem.name}.</strong> {importProblem.what ?? "It is not a graph document grooph can open."}
+            <strong>Could not import {importProblem.name}.</strong> {importProblem.what ?? "Choose a graph, a net, an operation map, a proposal set, a run, or Mermaid text."}
           </p>
           <pre className="issue-lines">{importProblem.issues.map(formatIssue).join("\n")}</pre>
           <button type="button" className="btn btn-small" onClick={() => setImportProblem(null)}>
@@ -284,16 +290,14 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
         device={
           <>
             <div className="library-empty land-empty">
-              {mine === 0 ? (
-                <p>No graphs on this device yet.</p>
-              ) : (
+              {mine === 0 ? <NetLibrary when={when} summary /> : (
                 <p>
                   Your graphs are on the <a href="#/build">Build page</a>.
                 </p>
               )}
               <p className="muted">
                 Start one here, or import a <span className="mono">.grooph.json</span> graph, a <span className="mono">.grooph-proposals.json</span> set, a{" "}
-                <span className="mono">.grooph-run.json</span> run, a <span className="mono">.grooph-map.json</span> operation map, or Mermaid text.
+                <span className="mono">.grooph-run.json</span> run, a <span className="mono">.grooph-map.json</span> operation map, a <span className="mono">.grooph-net.json</span> net, or Mermaid text.
               </p>
             </div>
             {controls}
@@ -321,15 +325,7 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
 
       {controls}
 
-      {records.length === 0 ? (
-        <div className="library-empty">
-          <p>No graphs on this device yet.</p>
-          <p className="muted">
-            Start a new one, or import a <span className="mono">.grooph.json</span> graph, a <span className="mono">.grooph-proposals.json</span> set, a{" "}
-            <span className="mono">.grooph-run.json</span> run, a <span className="mono">.grooph-map.json</span> operation map, or Mermaid text.
-          </p>
-        </div>
-      ) : (
+      {records.length > 0 && (
         <ul className="graph-list" aria-label="Graphs on this device">
           {records.map((r) => (
             <li key={r.key} className="graph-row">
@@ -431,8 +427,9 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
         </section>
       ) : null}
 
+      <NetLibrary when={when} empty={!records.length} />
       <footer className="library-foot muted">
-        Graphs live in this browser on this device. Nothing is sent anywhere.{" "}
+        Graphs and nets live in this browser on this device. Nothing is sent anywhere.{" "}
         <a href="https://github.com/ryanjosephkamp/grooph" rel="noopener">
           Source
         </a>

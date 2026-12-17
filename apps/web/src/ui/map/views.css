@@ -1,5 +1,4 @@
-/* A map's other views. These rules ride in views.tsx and are added to the page when a map is drawn:
-   map.css is asked for at every address, and an address that shows no map should not carry them. */
+/* A map’s other views load when a map is drawn. */
 
 /* The switch: the picture, the sequence, or the map in three dimensions. The screen keeps its place before it arrives. */
 .map-views {
