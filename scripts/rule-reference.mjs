@@ -72,7 +72,7 @@ const kinds = [
   },
   {
     title: "Nets",
-    intro: "Core checks a `*.grooph-net.json` against the rules in [nets.md](nets.md) §3.",
+    intro: "`grooph validate <file>` checks a `*.grooph-net.json` against the rules in [nets.md](nets.md) §3.",
     doc: "docs/nets.md",
     invalid: "fixtures/nets/invalid",
     passing: "fixtures/nets/valid/tiny-mlp.grooph-net.json",

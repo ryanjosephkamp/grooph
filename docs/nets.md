@@ -131,7 +131,7 @@ A path names a route through the net. In the training pipeline, training and inf
 
 A link can use only paths shared by both ends. A child can use only its parent's paths. For example, a link from the classifier to the loss needs `"paths": ["train"]` too. Each path needs at least one block or link that names it explicitly.
 
-Each symbol has a unique, case-sensitive name and can give its value and meaning. With `{ "name": "N", "value": "6", "meaning": "Encoder layers" }` in `symbols`, an encoder block can say `"repeat": "N"`. A symbol can also stand for a dimension in a shape. The `concrete` drawing option substitutes known values in repeats and shapes, so `N` becomes `6` and `B × n × d_model` becomes `B × n × 512` when `d_model` is `512`.
+Each symbol has a unique, case-sensitive name and can give its value and meaning. With `{ "name": "N", "value": "6", "meaning": "Encoder layers" }` in `symbols`, an encoder block can say `"repeat": "N"`. A symbol can also stand for a dimension in a shape. The `concrete` drawing option substitutes known values in repeats, shapes, and parameter values, so `N` becomes `6` and `B × n × d_model` becomes `B × n × 512` when `d_model` is `512`.
 
 List the papers or pages the net comes from in `sources`. Give each a title. The authors, year, URL, and figure number help a reader find the original.
 
@@ -194,3 +194,64 @@ Each operation has an `op` field and the arguments below. A patch replaces the f
 | `setNet` | `patch` | Change the name, description, flow, or sources. |
 
 `newBlockId(net, kind)` and `newLinkId(net, from, to)` suggest unused ids. If `linear` is taken, the next block gets `linear-2`, then `linear-3`, and so on.
+
+## 6. Pictures and commands
+
+In [Inputs to attention](../fixtures/nets/valid/projections-example.grooph-net.json), the [folded picture](../fixtures/nets/pictures/projections-example.light.svg) has one arrow labeled “Q, K, V.” In the [open picture](../fixtures/nets/pictures/projections-example.light.open-all.svg), you can follow each of those inputs through its own projection. Both pictures come from the same file.
+
+### Reading the picture
+
+- A box gives the block's name and parameters. The color tells you the family (see section 1). A true setting such as `masked` appears by name. The SVG keeps the full name and parameters in the box's title if the text runs long.
+- A corner dot marks a block with trained weights. A dashed border and a lock mean the weights stay fixed here. Matching badges such as **W1** identify blocks that share weights. The key names the tie.
+- Inputs and outputs are plain text. A pill holds a state. A wave in a circle means sinusoidal position information. Other position encodings use the embedding color in a box. A pipeline block has a small mark for its kind, such as a cylinder for a dataset or store.
+- A circled plus adds, a pair of bars concatenates, and a circled cross multiplies element by element.
+- A frame shows a block's contents. A folded box has a triangle and a count of the blocks directly inside. An arrow to the whole block ends at its frame when open. An arrow to a hidden block ends at the outermost fold.
+- **N ×** beside a frame or **× N** on a stack means N copies. A fan of copies means they run in parallel.
+- Each arrow points to the block that receives the data. The label near the arrowhead names it, and the text beside the line gives its shape. A skip runs beside the blocks it passes. A dotted line carries a condition. A dashed line carries a gradient or an update. A return runs in the margin. Two slashes across a line stop the gradient.
+- Tags name the paths that use a block or link. Compare [all paths](../fixtures/nets/pictures/training-pipeline.light.svg), [training](../fixtures/nets/pictures/training-pipeline.train.svg), and [inference](../fixtures/nets/pictures/training-pipeline.infer.svg). With one path selected, the rest fades.
+- The key below the drawing covers the families, marks, lines, paths, and weight ties in use. The symbols and the first source's credit follow it.
+
+### Drawing options
+
+The phone layout starts at 400 units across. It draws a `right` or `left` net down the page. A wider diagram gets more room without reducing the type size. Each block can still set its own direction inside its frame.
+
+| On `grooph image` | In `render` | Effect |
+|---|---|---|
+| `--layout wide` | `layout: "wide"` | Keep the net's direction. The other choice is `phone`. |
+| `--open projections` | `open: ["projections"]` | Show the contents of a block. |
+| `--close classifier` | `close: ["classifier"]` | Fold a block. Repeat either flag for more ids, or use `all` (the string `"all"` in code). A named block takes priority over `all`. For the same request in both lists, `close` wins. |
+| `--path train` | `path: "train"` | Name the selected path at the top and fade what it leaves out. |
+| `--concrete` | `concrete: true` | Put known symbol values in shapes, repeats, and parameters. |
+| `--formulas` | `formulas: true` | Print each block's equation. |
+| `--notes` | `notes: true` | Print each block's note. |
+| `--no-legend` | `legend: false` | Omit the key. Keep the symbols and credit. |
+| `--theme blueprint-dark` | `theme: "blueprint-dark"` | Choose a [theme and form](exports.md#themes). An SVG follows the viewer's light or dark setting by default. |
+
+For a PNG, use `--out picture.png`. The default is light at three pixels per unit. Use `--scale 2` for two. On a page, [`render`, `mount`, and `drawAll`](exports.md#on-any-page-without-an-iframe) accept a net and the options above. A net has no `view` option.
+
+### The outline and Mermaid
+
+`netOutline(net)` gives one line per block in layout order. Indentation shows nesting, even inside folds. Each line includes the kind, parameters, repeat, paths, equation, note, and the shapes coming in and going out. The SVG uses it as its description. `netOutlineMarkdown(net)` and `grooph outline` give the same information as a nested list.
+
+`netMermaid(net)` and `grooph mermaid` write a flowchart in the net's direction. A subgraph shows each block with contents and gives its repeat in the title. Ends use stadiums, joins use circles, and the other blocks use rounded boxes. Classes carry the family colors. A link can say both its label and its shape. Skips are thick, and conditions and returns are dotted. Keep the JSON for editing. The flowchart leaves out parameters, paths, and symbol definitions, and `grooph import` reads Mermaid as a graph.
+
+### Commands
+
+From the repository root, use the [training pipeline](../fixtures/nets/valid/training-pipeline.grooph-net.json) to try each command.
+
+```sh
+net=fixtures/nets/valid/training-pipeline.grooph-net.json
+grooph validate "$net"
+grooph shape "$net"
+grooph canonicalize "$net"
+grooph image "$net" --path train --formulas --theme blueprint-dark --out training.svg
+grooph outline "$net" --out training.md
+grooph mermaid "$net" --out training.mmd
+grooph share "$net" --out copy.grooph-net.json
+echo '[{"op":"setBlock","id":"classifier","patch":{"collapsed":true}}]' > ops.json
+grooph apply copy.grooph-net.json ops.json --write
+```
+
+`validate` exits with code 1 on an error. See the [rule reference](rules.md#nets) for examples. `shape` counts the blocks, links, and paths. `canonicalize` prints the JSON by default. With `--write`, it rewrites the file. `apply` tries the [operations](#5-operations) without saving unless you give `--write`. An error leaves the file alone.
+
+`share` puts the net in the link itself. The web app cannot display net links yet. Send the JSON from `--out` to someone who wants to edit it, or send an SVG or PNG to read.

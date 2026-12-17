@@ -15,6 +15,7 @@ import {
 } from "@grooph/core";
 
 import type { Output } from "../print.js";
+import { refuseNet } from "./net.js";
 import { LoadError, deflateRaw, loadShareable, type Loaded } from "../share-io.js";
 
 /**
@@ -150,6 +151,7 @@ export function embedCommand(io: Output, file: string, flags: EmbedFlags = {}, g
     return 1;
   }
 
+  if (loaded.kind === "net") return refuseNet(io, "embed");
   let envelope: ShareEnvelope;
   try {
     envelope = buildShareEnvelope(loaded.doc);

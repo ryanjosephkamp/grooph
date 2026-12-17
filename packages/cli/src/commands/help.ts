@@ -11,26 +11,26 @@ Start
   new          make an empty graph document
   template     list, show and use ready-made graphs (try: template list)
   sub          place a template inside a graph as one box, and keep it current
-  apply        change a graph with a list of JSON ops
+  apply        change a graph or net with a list of JSON ops
   pick         write one candidate of a proposal set out as a graph
   import       read Mermaid text into a graph document
 
 Check
-  validate     check a graph or an operation map; say what to fix
+  validate     check a graph, operation map, or net and say what to fix
   explain      what a graph's brakes are: rounds, budgets, gates, worst case
   shape        counts and brakes at a glance
   canonicalize print or rewrite a document in canonical form
 
 See
   plan         a plan for people to follow: PLAN.md, the picture and the document
-  image        a picture of a graph or map, SVG or PNG
+  image        a picture of a graph, map, or net as SVG or PNG
   outline      the whole document as Markdown to read
   page         one offline HTML file with a viewer
   glyph        the small wordless picture of a graph's shape
   mermaid      Mermaid text: a flowchart, or an agentflow (beta)
 
 Share
-  share        a link that opens a graph, set, run or map in the app
+  share        put a graph, set, run, map, or net in a link
   embed        one line of HTML that shows a graph on any page
 
 Experimental
@@ -97,6 +97,11 @@ Example
 
 export const APPLY_HELP = `grooph apply <file> --ops <ops.json | -> [--write] [--complete] [--loops] [--json]
 
+grooph apply <net> <ops.json> [--write] [--json]
+
+For a net, give the file of operations directly or with --ops. See docs/nets.md §5.
+An error leaves the net unchanged. Use --write to save the result.
+
 Apply a JSON list of document operations ({"op": "addNode", ...}; the list is in
 packages/core/README.md), read from a file or from stdin with --ops -. All or nothing: an op
 that cannot apply is named and nothing is written. Prints the resulting issues; --write saves
@@ -120,14 +125,16 @@ a harness grooph has a compiler for (E_NO_TARGET) and no person's step (E_PERSON
 which a plan may keep. --for-export is its old name, and still works. --loops adds the advice
 about loops and stops: six rules on whether each loop can end and is judged against something
 that can be read, given as warnings and never as errors. --json prints the issue list as JSON. A proposal set is not a graph (grooph share checks one). An operation map
-(*.grooph-map.json) is checked against its own rules, docs/operation-map.md §3.
+(*.grooph-map.json) has its own rules in docs/operation-map.md §3. A net (*.grooph-net.json)
+has its own checks in docs/nets.md §3.
 
 Example
   grooph validate --complete flaky.grooph.json`;
 
 export const CANONICALIZE_HELP = `grooph canonicalize <file> [--write]
 
-Print the document in canonical form (docs/graph-ir.md §7), or rewrite the file with --write.
+Print the graph, map, or net in canonical form, or rewrite the file with --write.
+See docs/graph-ir.md §7 and docs/nets.md §4.
 
 Example
   grooph canonicalize g.grooph.json --write`;

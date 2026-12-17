@@ -15,6 +15,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 
 import { KNOWN_TARGETS, isMapLike, isPlan, parseGraphText, planBundle, planSteps, validate, type Graph, type Issue } from "@grooph/core";
 
+import { asNet, refuseNet } from "./net.js";
 import { isKeptGraph, keptGraphRefusal, readText } from "../io.js";
 import { isGroophPicture, putAll, within, type Place } from "../place.js";
 import { plural, type Output } from "../print.js";
@@ -210,6 +211,7 @@ export function planCommand(raw: Output, file: string, flags: PlanFlags): number
   // One line a call, with no control character in it: the lines echo a file's name, a folder's and a document's words.
   const io: Output = { isTTY: raw.isTTY === true, out: (text) => raw.out(oneLine(text)), err: (text) => raw.err(oneLine(text)) };
   const text = readText(file);
+  if (asNet(text)) return refuseNet(io, "plan");
   let map = false;
   try {
     map = isMapLike(JSON.parse(text));

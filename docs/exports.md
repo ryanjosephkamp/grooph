@@ -1,6 +1,6 @@
 # Pictures, views, and sharing
 
-Every view of a diagram is drawn from its document (a graph, `.grooph.json`, or an operation map, `.grooph-map.json`) the same way in the command line and in the app. None of them is edited: a change is made in the document, and every view follows.
+The command line and the app draw the same views of a graph (`.grooph.json`) or an operation map (`.grooph-map.json`). Edit the document and every view follows. For an architecture or pipeline, see [Nets](#nets).
 
 | View | What it is | From the command line | In the app |
 |---|---|---|---|
@@ -12,9 +12,13 @@ Every view of a diagram is drawn from its document (a graph, `.grooph.json`, or 
 | **Link** | An address that opens the diagram in the app on any device | `grooph share <file>` | Export → A link → **Copy link** (or **Share…** on a phone); a link pasted into the library opens too |
 | **Embed** | One line of HTML that shows the diagram, live, on any page | `grooph embed <file>` | (command line only) |
 
+## Nets
+
+Draw a [net](nets.md#6-pictures-and-commands) (`.grooph-net.json`) with `grooph image`, show it on a page with `grooph/browser`, or export its outline or Mermaid flowchart. You can open a block, follow one path, and put symbol values in the drawing. `grooph share` makes a net link, but the web app cannot display it yet.
+
 ## The picture
 
-A picture is 400 units wide, so at a phone's width one unit is about one pixel and the smallest text is about 10 px. A graph is one column, in the order work reaches each node:
+A graph's picture is 400 units wide, so at a phone's width one unit is about one pixel and the smallest text is about 10 px. A graph is one column, in the order work reaches each node:
 
 - a card per node, with its kind, its name, and one line: an agent's role, tier, and effort; a gate's answers; a check's command. A person's step says "Person" where an agent's says "Agent", and its line is its role;
 - an arrow to the next card, with its condition in a pill;
@@ -192,7 +196,7 @@ Nothing is refused: a plan with no goal or a loop with no stop still gets its fi
 
 ## Share links
 
-`grooph share <file>` prints a link to the app with the document compressed after the `#`, which a browser sends to no server. It works for a graph, a proposal set, an operation map, and a recorded run. The link opens a read-only view, with **Save to this device** to keep it. [executive.md](executive.md) §2 has the format.
+`grooph share <file>` prints a link to the app with the document compressed after the `#`, which a browser sends to no server. For a graph, a proposal set, an operation map, or a recorded run, the link opens a read-only view with **Save to this device** to keep it. See [Nets](#nets) for net links. [executive.md](executive.md) §2 has the format.
 
 ## Embedding
 
@@ -206,9 +210,9 @@ Nothing is refused: a plan with no goal or a loop with no stop still gets its fi
 
 ## On any page, without an iframe
 
-From version 0.5.0 of the `grooph` package, one script draws a graph or an operation map straight into a page, as SVG, with no frame, no server, and nothing fetched. It is the same drawing as `grooph image`, made by the same code. It is about 54 KB compressed, and it carries no other package's code.
+From version 0.5.0 of the `grooph` package, one script draws a graph or an operation map straight into a page, as SVG, with no frame, no server, and nothing fetched. It is the same drawing as `grooph image`, made by the same code. The script carries no other package's code.
 
-The script is at this address:
+For [nets](nets.md#drawing-options), use the script built from this repository (`packages/cli/dist/browser/grooph.global.js`, about 63 KB gzipped). The example below uses the published script for graphs and maps.
 
 ```html
 <pre class="grooph">{ "grooph": 0, "id": "review", "name": "Review", … }</pre>
@@ -224,11 +228,11 @@ The script is at this address:
 
 - **`grooph.render(doc, options)`** returns `{ svg, width, height }`. `doc` is a document or its JSON text. The options are:
   - `theme`: one of the six themes, optionally with `-light` or `-dark`, or `light`, `dark`, or `auto`. The default is Paper, following the viewer.
-  - `layout`: `phone` (400 units wide) or `wide` (an operation map's lanes side by side, and a 3D still 800 units wide). A graph's flat picture has one layout.
-  - `view`: a 3D still (`stairs`, `panes`, `spiral`, `rings`, or `columns`; a map has `stairs`), or a map's `sequence`.
+  - `layout`: `phone` (400 units wide) or `wide` (an operation map's lanes side by side, and a 3D still 800 units wide). A graph's flat picture has one layout. A net keeps its own direction in `wide` and turns horizontal flow down in `phone`.
+  - `view`: a 3D still (`stairs`, `panes`, `spiral`, `rings`, or `columns`; a map has `stairs`), or a map's `sequence`. A net refuses `view` and has its own [drawing options](nets.md#drawing-options).
 - **What `render` cannot draw, it throws** as a `GroophError` with a `code` and a message in plain words. Show the message as text (`textContent`), never as HTML: it can quote the document. The codes are:
   - `bad-json`: the text is not JSON;
-  - `not-grooph`: it is not a graph or a map grooph can draw;
+  - `not-grooph`: grooph cannot draw the input as a graph, map, or net;
   - `too-large`: it is over the size caps in [security](security.md);
   - `bad-option`: an option it does not know.
 - **`grooph.mount(element, doc, options)`** draws into an element and returns `{ update(doc), destroy() }`. With no layout given, it takes `phone` while the element is narrower than 640 pixels and `wide` again from 680, and draws again when that changes; the gap keeps a drawing from flipping back and forth at one width. An error is shown as text in the drawing's place. The SVG is parsed and added as an element, never set as HTML. After `destroy()`, nothing is drawn there again.

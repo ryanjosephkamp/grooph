@@ -1,5 +1,6 @@
-import { applyOps, canonicalize, formatOpError, hasErrors, parseGraph, parseGraphText, validate } from "@grooph/core";
+import { applyNetOps, applyOps, canonicalize, canonicalizeNet, formatOpError, hasErrors, parseGraph, parseGraphText, validate } from "@grooph/core";
 
+import { asNet } from "./net.js";
 import { isKeptGraph, keptGraphRefusal, readText, writeText } from "../io.js";
 import { plural, printIssues, printNext, type Output } from "../print.js";
 
@@ -8,8 +9,8 @@ export type ApplyFlags = { ops: string; write?: boolean; forExport?: boolean; lo
 /**
  * `grooph apply <file> --ops <ops.json | -> [--write] [--complete] [--loops] [--json]`
  *
- * Applies a JSON list of document operations (packages/core/README.md) through
- * `applyOps`, then validates the result and prints its issues.
+ * A net edit is atomic. Only a net that passes its checks can be written.
+ * A graph goes through `applyOps` and can be built in steps.
  *
  * - An op that cannot apply: its error, exit 1, nothing written.
  * - A result that fails the schema: its `E_SCHEMA` issues, exit 1, nothing
@@ -24,8 +25,10 @@ export function applyCommand(io: Output, file: string, flags: ApplyFlags, readSt
     if (flags.json === true) io.out(JSON.stringify({ file, ...payload }, null, 2));
   };
 
-  const parsed = parseGraphText(readText(file));
-  if (!parsed.doc) {
+  const input = readText(file);
+  const parsedNet = asNet(input);
+  const parsed = parsedNet ? { doc: undefined, issues: parsedNet.issues } : parseGraphText(input);
+  if (!parsed.doc && !parsedNet?.net) {
     if (flags.json === true) report({ ok: false, written: false, issues: parsed.issues });
     else {
       io.err(`grooph: cannot apply ops to ${file}: it does not match the schema; fix it by hand, or start again with grooph new`);
@@ -43,10 +46,29 @@ export function applyCommand(io: Output, file: string, flags: ApplyFlags, readSt
     return opsProblem(io, flags, report, `${source} is not valid JSON: ${(err as Error).message}`);
   }
   if (!Array.isArray(ops)) {
-    return opsProblem(io, flags, report, `${source} must hold a JSON list of ops, like [{"op": "addNode", "kind": "agent", "name": "Builder"}]`);
+    const example = parsedNet ? '[{"op": "setNet", "patch": {"name": "Example"}}]' : '[{"op": "addNode", "kind": "agent", "name": "Builder"}]';
+    return opsProblem(io, flags, report, `${source} must hold a JSON list of ops, like ${example}`);
   }
 
-  const result = applyOps(parsed.doc, ops);
+  if (parsedNet?.net) {
+    let result: ReturnType<typeof applyNetOps>;
+    try {
+      result = applyNetOps(parsedNet.net, ops);
+    } catch {
+      return opsProblem(io, flags, report, "Invalid net operation. Check the fields in docs/nets.md §5.");
+    }
+    const ok = !hasErrors(result.issues);
+    const written = ok && flags.write === true;
+    if (written) writeText(file, canonicalizeNet(result.net));
+    if (flags.json) report({ ok, written, applied: ok ? ops.length : 0, issues: result.issues });
+    else {
+      printIssues(io, result.issues, file);
+      if (ok) io.out(`applied ${plural(ops.length, "op")} · ${written ? "wrote " + file : "dry run (pass --write to save)"}`);
+    }
+    return ok ? 0 : 1;
+  }
+
+  const result = applyOps(parsed.doc!, ops);
   if (!result.ok) {
     if (flags.json === true) report({ ok: false, written: false, error: result.error });
     else {

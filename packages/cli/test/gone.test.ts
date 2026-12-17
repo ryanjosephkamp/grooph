@@ -190,7 +190,7 @@ test("share and embed take no run folder, and say what they take; a run's bundle
     for (const folder of [runDir, graphDir, dir]) {
       const shared = capture();
       assert.equal(await grooph(["share", folder], shared), 1, folder);
-      assert.deepEqual(shared.stderr, [`grooph: ${folder} is a folder; share takes a file: a graph, a proposal set, a run bundle (*.grooph-run.json) or an operation map`]);
+      assert.deepEqual(shared.stderr, [`grooph: ${folder} is a folder; share takes a file: a graph, a proposal set, a run bundle (*.grooph-run.json), an operation map, or a net`]);
       assert.deepEqual(shared.stdout, []);
       // With --out and --open, as a run folder was shared with them: nothing is written and nothing opened.
       const asked = capture();

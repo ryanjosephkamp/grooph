@@ -1,5 +1,5 @@
 /**
- * grooph on a page: a graph or an operation map drawn inline as SVG, from its document, with no frame, no server and
+ * grooph on a page: a graph, operation map, or net drawn inline as SVG, from its document, with no frame, no server and
  * nothing fetched. It is core's own drawing, as `grooph image` makes it, built for a browser by `scripts/browser.mjs`
  * into an ES module and a script that sets one `grooph` global (docs/exports.md, "On any page, without an iframe").
  *
@@ -16,6 +16,8 @@ import {
   mapSequence,
   mapStill,
   mapWide,
+  netPicture,
+  parseNet,
   overLimit,
   parseGraph,
   parseMap,
@@ -38,6 +40,14 @@ export type RenderOptions = {
   /** `phone`, 400 units wide, or `wide`: a map's lanes side by side, and a 3D still 800 units wide. A graph's flat picture has one layout. */
   layout?: Layout;
   view?: View;
+  /** Nets only. A named block takes priority over "all". */
+  open?: "all" | readonly string[];
+  close?: "all" | readonly string[];
+  path?: string;
+  concrete?: boolean;
+  formulas?: boolean;
+  notes?: boolean;
+  legend?: boolean;
 };
 export type Rendered = { svg: string; width: number; height: number };
 export type ErrorCode = "bad-json" | "not-grooph" | "too-large" | "bad-option";
@@ -55,7 +65,7 @@ export class GroophError extends Error {
 const VIEWS: readonly string[] = [...STILL_VIEWS, "sequence"];
 const first = (issues: readonly IssueLike[]): string => (issues[0] ? issues[0].message : "it does not match the document's schema");
 
-/** The SVG of a graph or an operation map, given as its document or its JSON text. */
+/** The SVG of a graph, operation map, or net, given as its document or its JSON text. */
 export function render(doc: unknown, options: RenderOptions = {}): Rendered {
   let json = doc;
   if (typeof doc === "string") {
@@ -65,15 +75,16 @@ export function render(doc: unknown, options: RenderOptions = {}): Rendered {
       throw new GroophError("bad-json", `This is not JSON, so there is no grooph document in it: ${(err as Error).message}`);
     }
   }
-  const kind = json !== null && typeof json === "object" && !Array.isArray(json) ? ("groophMap" in json ? "map" : "grooph" in json ? "graph" : undefined) : undefined;
-  if (kind === undefined) throw new GroophError("not-grooph", 'This is not a grooph document: a graph starts with "grooph": 0 and an operation map with "groophMap": 0.');
+  const kind = json !== null && typeof json === "object" && !Array.isArray(json) ? ("groophNet" in json ? "net" : "groophMap" in json ? "map" : "grooph" in json ? "graph" : undefined) : undefined;
+  if (kind === undefined) throw new GroophError("not-grooph", 'This is not a grooph document: a graph starts with "grooph": 0, an operation map with "groophMap": 0, and a net with "groophNet": 0.');
   const over = overLimit(json, kind);
-  if (over) throw new GroophError("too-large", `This ${kind === "map" ? "operation map" : "graph"} is too large to draw: ${over.message}.`);
+  if (over) throw new GroophError("too-large", `This ${kind === "map" ? "operation map" : kind} is too large to draw: ${over.message}.`);
 
   const asked = readTheme(options.theme ?? "paper");
   if (!asked) throw new GroophError("bad-option", `There is no theme "${String(options.theme)}": paper, blueprint, ink, phosphor, transit or chalk, or light, dark or auto.`);
   if (options.layout !== undefined && options.layout !== "wide" && options.layout !== "phone") throw new GroophError("bad-option", `The layout is wide or phone, not "${String(options.layout)}".`);
   const view = options.view;
+  if (kind === "net" && view !== undefined) throw new GroophError("bad-option", "A net has no view option. Use layout to choose phone or wide.");
   if (view !== undefined && !VIEWS.includes(view)) throw new GroophError("bad-option", `There is no view "${String(view)}": ${VIEWS.join(", ")}.`);
   if (view === "sequence" && kind !== "map") throw new GroophError("bad-option", "The sequence is a view of an operation map; this is a graph.");
   if (view !== undefined && view !== "sequence" && view !== "stairs" && kind === "map") throw new GroophError("bad-option", `A map has the stairs in three dimensions, not ${view}.`);
@@ -82,7 +93,14 @@ export function render(doc: unknown, options: RenderOptions = {}): Rendered {
   const drawn = { theme: asked.name !== "paper" ? ("auto" as const) : (asked.form ?? "auto") };
   const form = asked.form ?? "auto";
   let svg: string;
-  if (kind === "map") {
+  if (kind === "net") {
+    const parsed = parseNet(json);
+    if (!parsed.net) throw new GroophError("not-grooph", `This is not a net grooph can draw: ${first(parsed.issues)}.`);
+    if (options.path !== undefined && !parsed.net.paths?.some((p) => p.id === options.path)) {
+      throw new GroophError("bad-option", `No path "${options.path}" in this net.`);
+    }
+    svg = netPicture(parsed.net, { ...options, ...drawn });
+  } else if (kind === "map") {
     const parsed = parseMap(json);
     if (!parsed.map) throw new GroophError("not-grooph", `This is not an operation map grooph can draw: ${first(parsed.issues)}.`);
     const map: OperationMap = parsed.map;

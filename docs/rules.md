@@ -511,7 +511,7 @@ warning  W_DOC_TOO_LARGE  the map is 27,988 characters in canonical form, over t
 
 ## Nets
 
-Core checks a `*.grooph-net.json` against the rules in [nets.md](nets.md) §3.
+`grooph validate <file>` checks a `*.grooph-net.json` against the rules in [nets.md](nets.md) §3.
 
 ### `E_SCHEMA`
 

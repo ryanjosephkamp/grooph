@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 
 import { canonicalize } from "../canonicalize.js";
 import { compile } from "../compile/index.js";
+import { netPicture, type NetPictureOptions } from "../net/picture.js";
+import { parseNetText } from "../net/validate.js";
 import { parseMapText } from "../map.js";
 import { offlineKit } from "../offline-kit.js";
 import { offlinePageWith } from "../offline.js";
@@ -113,6 +115,25 @@ for (const file of MAP_PICTURES) {
     writeFileSync(out, mapPicture(parsed.map, { theme }), "utf8");
     process.stdout.write(`wrote ${relative(repoRoot, out)}\n`);
   }
+}
+
+/** Nets in both forms, with the folded examples expanded and each named path shown on its own. */
+const nets = join(repoRoot, "fixtures", "nets");
+for (const file of readdirSync(join(nets, "valid")).filter((name) => name.endsWith(".grooph-net.json")).sort()) {
+  const parsed = parseNetText(readFileSync(join(nets, "valid", file), "utf8"));
+  if (!parsed.net) throw new Error(`${file} does not parse: ${JSON.stringify(parsed.issues)}`);
+  const net = parsed.net;
+  const write = (suffix: string, options: NetPictureOptions) => {
+    const out = join(nets, "pictures", `${net.id}.${suffix}.svg`);
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, netPicture(net, options));
+    process.stdout.write(`wrote ${relative(repoRoot, out)}\n`);
+  };
+  for (const theme of ["light", "dark"] as const) {
+    write(theme, { theme });
+    if (net.blocks.some((b) => b.collapsed)) write(`${theme}.open-all`, { theme, open: "all" });
+  }
+  for (const path of net.paths ?? []) write(path.id, { theme: "light", path: path.id });
 }
 
 /** Two graphs as their pictures, light and dark: the acceptance graph, and a fan-out with margin edges on both sides. */

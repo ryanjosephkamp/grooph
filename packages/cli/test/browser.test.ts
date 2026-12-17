@@ -111,3 +111,46 @@ test("the script with one global sets grooph, and draws what the module draws", 
   assert.equal(sandbox.grooph!.PHONE_BELOW, 640);
   assert.equal(sandbox.grooph!.WIDE_FROM, 680);
 });
+
+test("the browser build draws a net with its viewing options and refuses other views", async () => {
+  const { netPicture, parseNetText } = await import("@grooph/core");
+  for (const file of readdirSync(join(repoRoot, "fixtures/nets/valid")).filter((f) => f.endsWith(".grooph-net.json"))) {
+    const json = readFileSync(join(repoRoot, "fixtures/nets/valid", file), "utf8");
+    const net = parseNetText(json).net!;
+    assert.equal(browser.render(json).svg, netPicture(net));
+    const options = { open: "all", layout: "wide", concrete: true, formulas: true, notes: true, legend: false, path: net.paths?.[0]?.id } as const;
+    assert.equal(browser.render(net, { ...options, theme: "chalk-dark" }).svg, themed(netPicture(net, options), "chalk", "dark"));
+    assert.equal(browser.render(net, { close: "all" }).svg, netPicture(net, { close: "all" }));
+    assert.throws(() => browser.render(net, { view: "stairs" }), /net has no view/);
+  }
+  assert.throws(() => browser.render({}), /"grooph".*"groophMap".*"groophNet"/);
+  assert.throws(() => browser.render({ groophNet: 1 }), /not a net grooph can draw/);
+});
+
+test("drawAll passes a net and its options to mount, including on update", () => {
+  const json = readFileSync(join(repoRoot, "fixtures/nets/valid/training-pipeline.grooph-net.json"), "utf8");
+  const options = { path: "infer", close: "all", layout: "wide", legend: false } as const;
+  // Record what the built script hands to the page's SVG parser without starting a browser.
+  let drawn: string | undefined;
+  const sandbox = {
+    grooph: undefined as Api | undefined,
+    DOMParser: class {
+      parseFromString(svg: string) {
+        return { documentElement: { nodeName: "svg", style: {}, svg }, getElementsByTagName: () => [] };
+      }
+    },
+  };
+  const page = {
+    createElement: () => ({ ownerDocument: page, replaceChildren: (node?: { svg: string }) => { drawn = node?.svg; } }),
+    importNode: (node: unknown) => node,
+  };
+  const root = { querySelectorAll: () => [{ ownerDocument: page, textContent: json, dataset: {}, replaceWith() {} }] };
+  runInNewContext(readFileSync(join(built, "grooph.global.js"), "utf8"), sandbox);
+  const [mounted] = sandbox.grooph!.drawAll({ root, ...options });
+  assert.equal(drawn, browser.render(json, options).svg);
+  const next = { ...JSON.parse(json), name: "Another pipeline" };
+  mounted!.update(next);
+  assert.equal(drawn, browser.render(next, options).svg);
+  mounted!.destroy();
+  assert.equal(drawn, undefined);
+});

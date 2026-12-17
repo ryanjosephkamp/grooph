@@ -1,5 +1,5 @@
 /**
- * grooph on a page: a graph or an operation map drawn inline as SVG, from its document, with nothing fetched.
+ * grooph on a page: a graph, operation map, or net drawn inline as SVG, from its document, with nothing fetched.
  * https://ryanjosephkamp.github.io/grooph/docs/exports/#on-any-page-without-an-iframe
  */
 
@@ -12,6 +12,14 @@ export type RenderOptions = {
   /** `phone`, 400 units wide, or `wide`: a map's lanes side by side, and a 3D still 800 units wide. A graph's flat picture has one layout. */
   layout?: Layout;
   view?: View;
+  /** Nets only. A named block takes priority over "all". */
+  open?: "all" | readonly string[];
+  close?: "all" | readonly string[];
+  path?: string;
+  concrete?: boolean;
+  formulas?: boolean;
+  notes?: boolean;
+  legend?: boolean;
 };
 export type Rendered = { svg: string; width: number; height: number };
 export type ErrorCode = "bad-json" | "not-grooph" | "too-large" | "bad-option";
@@ -22,7 +30,7 @@ export declare class GroophError extends Error {
   constructor(code: ErrorCode, message: string);
 }
 
-/** The SVG of a graph or an operation map, given as its document or its JSON text. */
+/** The SVG of a graph, operation map, or net, given as its document or its JSON text. */
 export declare function render(doc: unknown, options?: RenderOptions): Rendered;
 
 export type Mounted = {
