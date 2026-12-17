@@ -1,0 +1,304 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://grooph.dev/schema/grooph-net-0.schema.json",
+  "title": "grooph net v0",
+  "description": "A machine-learning architecture or pipeline, with blocks and the links between them. See docs/nets.md §1. Generated from packages/core/src/net/schema.ts.",
+  "type": "object",
+  "properties": {
+    "groophNet": {
+      "const": 0
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "name": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "description": {
+      "type": "string"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Source"
+      }
+    },
+    "flow": {
+      "enum": [
+        "down",
+        "up",
+        "right"
+      ]
+    },
+    "symbols": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NetSymbol"
+      }
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NetPath"
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Block"
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Link"
+      }
+    }
+  },
+  "required": [
+    "groophNet",
+    "id",
+    "name",
+    "version",
+    "blocks",
+    "links"
+  ],
+  "$defs": {
+    "Block": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "input",
+                "output",
+                "embedding",
+                "positional-encoding",
+                "attention",
+                "feed-forward",
+                "linear",
+                "norm",
+                "activation",
+                "softmax",
+                "dropout",
+                "conv",
+                "pool",
+                "upsample",
+                "add",
+                "concat",
+                "multiply",
+                "reshape",
+                "op",
+                "sample",
+                "scheduler",
+                "dataset",
+                "preprocess",
+                "model",
+                "loss",
+                "optimizer",
+                "metric",
+                "store",
+                "retriever",
+                "prompt",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "custom": {
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]+$"
+                }
+              },
+              "required": [
+                "custom"
+              ]
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "collapsed": {
+          "type": "boolean"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "place": {
+          "type": "object",
+          "properties": {
+            "rank": {
+              "type": "number"
+            },
+            "lane": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ]
+    },
+    "Link": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "shape": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "data",
+            "skip",
+            "condition",
+            "gradient",
+            "update"
+          ]
+        },
+        "back": {
+          "type": "boolean"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to"
+      ]
+    },
+    "NetPath": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "NetSymbol": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "meaning": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "string"
+        },
+        "year": {
+          "type": "number"
+        },
+        "url": {
+          "type": "string"
+        },
+        "figure": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ]
+    }
+  }
+}

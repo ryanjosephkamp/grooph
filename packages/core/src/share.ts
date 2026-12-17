@@ -2,7 +2,7 @@
  * Share links (docs/executive.md §2).
  *
  *   <base>#/open?d=<payload>    payload = base64url( raw DEFLATE( envelope JSON ) )
- *   envelope = { "v": 1, "kind": "graph" | "proposals" | "run" | "map", "doc": … }
+ *   envelope = { "v": 1, "kind": "graph" | "proposals" | "run" | "map" | "net", "doc": … }
  *
  * Core owns the envelope, the base64url step and every message a person sees
  * when a link will not open. Compression is a shell concern, so core keeps
@@ -15,8 +15,10 @@
  */
 
 import { overLimit } from "./limits.js";
-import { formatIssue, type Issue, type IssueLike } from "./issues.js";
-import { isMapLike, parseMap, validateMap, type MapIssue } from "./map.js";
+import { formatIssue, type IssueLike } from "./issues.js";
+import { isMapLike, parseMap, validateMap } from "./map.js";
+import { netSchema } from "./net/schema.js";
+import { isNetLike, parseNet, validateNet } from "./net/validate.js";
 import { parseGraph } from "./parse.js";
 import {
   estimateShape,
@@ -31,7 +33,7 @@ import { graphSchema } from "./schema/graph.js";
 import { mapSchema } from "./schema/map.js";
 import { proposalSetSchema } from "./schema/proposals.js";
 import { runBundleSchema } from "./schema/run.js";
-import type { Graph, OperationMap, ProposalSet, RunBundle } from "./types.js";
+import type { Graph, Net, OperationMap, ProposalSet, RunBundle } from "./types.js";
 import { validate } from "./validate.js";
 
 export const SHARE_VERSION = 1;
@@ -52,7 +54,8 @@ export type ShareEnvelope =
   | { v: typeof SHARE_VERSION; kind: "graph"; doc: Graph }
   | { v: typeof SHARE_VERSION; kind: "proposals"; doc: ProposalSet }
   | { v: typeof SHARE_VERSION; kind: "run"; doc: RunBundle }
-  | { v: typeof SHARE_VERSION; kind: "map"; doc: OperationMap };
+  | { v: typeof SHARE_VERSION; kind: "map"; doc: OperationMap }
+  | { v: typeof SHARE_VERSION; kind: "net"; doc: Net };
 
 /** Thrown by `buildShareEnvelope` when a document cannot be shared; `issues` says why. */
 export class ShareError extends Error {
@@ -70,7 +73,7 @@ const withoutNotes = (graph: Graph): Graph => {
 };
 
 /**
- * The envelope for a graph, a proposal set, a run bundle or an operation map, ready to encode.
+ * The envelope for a graph, a proposal set, a run bundle, an operation map, or a net, ready to encode.
  * Validates first and refuses what could not be exported: a graph with
  * errors, a set with an invalid or not-yet-inlined candidate. Run notes are
  * dropped, layout is kept, and each candidate's `shape` is computed here,
@@ -80,7 +83,12 @@ const withoutNotes = (graph: Graph): Graph => {
  * the point, and a working copy with errors is still worth looking at (the
  * run view refuses to adopt it).
  */
-export function buildShareEnvelope(doc: Graph | ProposalSet | RunBundle | OperationMap): ShareEnvelope {
+export function buildShareEnvelope(doc: ShareEnvelope["doc"]): ShareEnvelope {
+  if (isNetLike(doc)) {
+    const parsed = parseNet(doc);
+    if (!parsed.net) throw new ShareError("this net does not match the net schema", parsed.issues);
+    return { v: SHARE_VERSION, kind: "net", doc: netSchema.canon(parsed.net) as Net };
+  }
   if (isMapLike(doc)) {
     // A map is never compiled, so its rule errors do not block a link: the view shows them. It only has to be a map.
     const parsed = parseMap(doc);
@@ -160,8 +168,8 @@ export function sharePayloadFrom(input: string): string | undefined {
 
 // ─── opening a link ───────────────────────────────────────────────────────
 
-export type OpenedShare =
-  | { ok: true; envelope: ShareEnvelope; issues: IssueLike[] }
+export type OpenedShare<E extends ShareEnvelope = ShareEnvelope> =
+  | { ok: true; envelope: E; issues: IssueLike[] }
   | {
       ok: false;
       /** one or two sentences a person can act on */
@@ -177,6 +185,13 @@ const DAMAGED =
 
 /** Undo `encodeSharePayload` and check what comes out as untrusted input. */
 export function decodeSharePayload(payload: string, inflate: InflateRaw): OpenedShare {
+  return decodeSharePayloadWith(payload, inflate, validateNet);
+}
+
+/** A viewer without a net view can refuse net links without loading the net validator on every page. */
+export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, checkNet: undefined): OpenedShare<Exclude<ShareEnvelope, { kind: "net" }>>;
+export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, checkNet: typeof validateNet): OpenedShare;
+export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, checkNet: typeof validateNet | undefined): OpenedShare {
   if (payload.length === 0) {
     return refuse("The link has nothing after d=, so there is no graph in it. It was probably cut off when it was sent.");
   }
@@ -210,7 +225,7 @@ export function decodeSharePayload(payload: string, inflate: InflateRaw): Opened
   } catch {
     return refuse(DAMAGED);
   }
-  return parseShareEnvelope(json);
+  return readEnvelope(json, checkNet);
 }
 
 /** What a link's document is, over a size cap (limits.ts), in words for a refusal; undefined when it is within them. */
@@ -228,12 +243,19 @@ function tooLarge(kind: unknown, doc: unknown): string | undefined {
     const over = overLimit(graph, "graph");
     if (over) return `${what} too large to draw: ${over.message}`;
   }
-  const map = kind === "map" ? overLimit(doc, "map") : undefined;
-  return map ? `an operation map too large to draw: ${map.message}` : undefined;
+  if (kind === "map" || kind === "net") {
+    const over = overLimit(doc, kind);
+    if (over) return `${kind === "map" ? "an operation map" : "a net"} too large to draw: ${over.message}`;
+  }
+  return undefined;
 }
 
 /** Check a decoded envelope: version, kind, and the document inside with the same schema an import uses. */
 export function parseShareEnvelope(json: unknown): OpenedShare {
+  return readEnvelope(json, validateNet);
+}
+
+function readEnvelope(json: unknown, checkNet: typeof validateNet | undefined): OpenedShare {
   if (typeof json !== "object" || json === null || Array.isArray(json)) {
     return refuse("The link unpacks, but not to a grooph share, so there is nothing here to open.");
   }
@@ -280,6 +302,13 @@ export function parseShareEnvelope(json: unknown): OpenedShare {
     return { ok: true, envelope: { v: SHARE_VERSION, kind: "run", doc: parsed.bundle }, issues: validate(parsed.bundle.working) };
   }
 
+  if (kind === "net") {
+    if (!checkNet) return refuse("This version of grooph cannot display nets.");
+    const parsed = parseNet(doc);
+    if (!parsed.net) return refuse("The link holds a net that does not match its schema, so it was not opened.", lines(parsed.issues));
+    return { ok: true, envelope: { v: SHARE_VERSION, kind: "net", doc: parsed.net }, issues: checkNet(parsed.net) };
+  }
+
   if (kind === "map") {
     const parsed = parseMap(doc);
     if (!parsed.map) return refuse("The link holds an operation map that does not match the map schema, so it was not opened.", lines(parsed.issues));
@@ -296,7 +325,7 @@ export function parseShareEnvelope(json: unknown): OpenedShare {
 const candidateIsFile = (set: ProposalSet, at: readonly string[]): boolean =>
   set.candidates.some((c) => at.includes(c.id) && isCandidateFile(c.graph));
 
-const lines = (issues: readonly (Issue | ProposalIssue | MapIssue)[]): string[] => issues.map(formatIssue);
+const lines = (issues: readonly IssueLike[]): string[] => issues.map(formatIssue);
 
 // ─── base64url (RFC 4648 §5, no padding) ──────────────────────────────────
 

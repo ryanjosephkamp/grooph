@@ -1,5 +1,5 @@
 /**
- * Regenerate the published JSON Schemas from `graph.ts`, `proposals.ts`, `run.ts` and `map.ts`.
+ * Regenerate the published JSON Schemas from the document declarations.
  *
  *   pnpm --filter @grooph/core run schema:write
  *
@@ -8,9 +8,10 @@
  */
 
 import { writeFileSync } from "node:fs";
+import { netJsonSchema } from "../net/schema.js";
 import { graphJsonSchema } from "./graph.js";
 import { mapJsonSchema } from "./map.js";
-import { MAP_SCHEMA_PATH, PROPOSALS_SCHEMA_PATH, RUN_SCHEMA_PATH, SCHEMA_PATH } from "./path.js";
+import { MAP_SCHEMA_PATH, NET_SCHEMA_PATH, PROPOSALS_SCHEMA_PATH, RUN_SCHEMA_PATH, SCHEMA_PATH } from "./path.js";
 import { proposalsJsonSchema } from "./proposals.js";
 import { runJsonSchema } from "./run.js";
 
@@ -22,3 +23,5 @@ writeFileSync(RUN_SCHEMA_PATH, runJsonSchema(), "utf8");
 process.stdout.write(`wrote ${RUN_SCHEMA_PATH}\n`);
 writeFileSync(MAP_SCHEMA_PATH, mapJsonSchema(), "utf8");
 process.stdout.write(`wrote ${MAP_SCHEMA_PATH}\n`);
+writeFileSync(NET_SCHEMA_PATH, netJsonSchema(), "utf8");
+process.stdout.write(`wrote ${NET_SCHEMA_PATH}\n`);

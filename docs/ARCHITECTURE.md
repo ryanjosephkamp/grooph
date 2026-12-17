@@ -25,7 +25,7 @@ The core is pure: no DOM, no Node-only APIs, and no network. Everything a person
 
 - **Document in, document out.** Every change is a function of the document. The canvas edits it through the same typed operations (`addNode`, `connect`, `setStop`, and the rest) that `grooph apply` and the MCP tools take, so a person and an agent share one vocabulary and can take turns on one file.
 - **Checking is the same everywhere.** The app shows the same `{ code, severity, message, at }` list that the command line prints and the MCP server returns. [rules.md](rules.md) lists every code.
-- **Two documents, one core.** A graph is one session and its subagents, or one plan. An operation map ([operation-map.md](operation-map.md)) is several sessions and the handoffs between them. Core parses, checks, canonicalizes, and draws both.
+- **Three documents, one core.** A graph is one session and its subagents, or one plan. An [operation map](operation-map.md) describes several sessions and the handoffs between them. A [net](nets.md) describes a machine-learning architecture or pipeline. Core parses, checks, and canonicalizes all three and draws graphs and maps.
 - **Pictures are deterministic.** The same document and theme give the same SVG bytes, so pictures can be golden-tested and diffed.
 - **Storage is a shell's concern.** In the browser, IndexedDB; on the command line, files in the working tree (`.grooph/`). Nothing in core knows where a document came from.
 - **Layout is separable.** A document's `layout` is left out of checks and diffs; the canvas lays out a document that has none.

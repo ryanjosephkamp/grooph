@@ -1,0 +1,23 @@
+{
+  "groophNet": 0,
+  "id": "missing-kind",
+  "name": "Missing block kind",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input",
+      "name": "Features"
+    },
+    {
+      "id": "scores"
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-scores",
+      "from": "features",
+      "to": "scores"
+    }
+  ]
+}

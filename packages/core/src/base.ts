@@ -12,7 +12,7 @@
 export * from "./types.js";
 export * from "./issues.js";
 export { parseGraph, parseGraphText, type ParseResult } from "./parse.js";
-export { GRAPH_LIMITS, MAP_LIMITS, overLimit } from "./limits.js";
+export { GRAPH_LIMITS, MAP_LIMITS, NET_LIMITS, overLimit } from "./limits.js";
 export { canonicalize, canonicalizeWithoutLayout } from "./canonicalize.js";
 export { validate, DOC_SIZE_LIMIT, LOOP_RULES, type ValidateOptions } from "./validate.js";
 export type { CompileOptions, CompileResult, CompileTarget } from "./compile/index.js";
@@ -35,6 +35,7 @@ export { glyph, type GlyphOptions } from "./glyph.js";
 export { mermaid } from "./mermaid.js";
 export { runBundleSchema, runJsonSchema, RUN_SCHEMA_ID } from "./schema/run.js";
 export * from "./map.js";
+export * from "./net/index.js";
 export { mapSchema, mapJsonSchema, MAP_SCHEMA_ID } from "./schema/map.js";
 export { mapPicture, handoffNumbers, CARRIER_STYLE } from "./picture/map-picture.js";
 export { mapKit, type MapKit } from "./picture/map-kit.js";

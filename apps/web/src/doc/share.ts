@@ -5,12 +5,11 @@
  */
 import {
   buildShareEnvelope,
-  decodeSharePayload,
+  decodeSharePayloadWith,
   encodeSharePayload,
   type DeflateRaw,
   type Graph,
   type InflateRaw,
-  type OpenedShare,
   type OperationMap,
   type ProposalSet,
 } from "@grooph/core";
@@ -28,11 +27,13 @@ export const inflateRaw: InflateRaw = (bytes, maxOutput) => {
   return out;
 };
 
-let last: { payload: string; opened: OpenedShare } | undefined;
+// The app has no net view. Core refuses that kind without loading its validator on every page.
+const decode = (payload: string) => decodeSharePayloadWith(payload, inflateRaw, undefined);
+let last: { payload: string; opened: ReturnType<typeof decode> } | undefined;
 
 /** Open a link's payload. The last result is kept, so moving between the compare view and a full graph does not unpack twice. */
-export function openPayload(payload: string): OpenedShare {
-  if (last?.payload !== payload) last = { payload, opened: decodeSharePayload(payload, inflateRaw) };
+export function openPayload(payload: string) {
+  if (last?.payload !== payload) last = { payload, opened: decode(payload) };
   return last.opened;
 }
 

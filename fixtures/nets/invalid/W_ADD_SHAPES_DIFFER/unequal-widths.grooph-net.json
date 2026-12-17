@@ -1,0 +1,34 @@
+{
+  "groophNet": 0,
+  "id": "unequal-widths",
+  "name": "Mismatched inputs",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "left",
+      "kind": "input"
+    },
+    {
+      "id": "right",
+      "kind": "input"
+    },
+    {
+      "id": "join",
+      "kind": "add"
+    }
+  ],
+  "links": [
+    {
+      "id": "left-to-join",
+      "from": "left",
+      "to": "join",
+      "shape": "B × 128"
+    },
+    {
+      "id": "right-to-join",
+      "from": "right",
+      "to": "join",
+      "shape": "B × 64"
+    }
+  ]
+}

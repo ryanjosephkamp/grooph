@@ -1,0 +1,14 @@
+{
+  "groophNet": 0,
+  "id": "unused-layer",
+  "name": "Unused layer",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "scores",
+      "kind": "linear",
+      "name": "Class scores"
+    }
+  ],
+  "links": []
+}

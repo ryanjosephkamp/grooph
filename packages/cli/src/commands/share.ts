@@ -117,6 +117,10 @@ export async function shareCommand(io: Output, file: string, flags: ShareFlags, 
     return 1;
   }
 
+  if (envelope.kind === "net") {
+    io.err("grooph: this version of the app cannot display a shared net");
+    return 1;
+  }
   if (envelope.kind === "proposals") printSet(io, envelope.doc);
   else if (envelope.kind === "map") printMap(io, envelope.doc);
   else if (envelope.kind === "run") printRun(io, envelope.doc);

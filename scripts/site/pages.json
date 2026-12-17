@@ -42,6 +42,11 @@
           "summary": "The second kind of document, for work that spans sessions, people, and accounts."
         },
         {
+          "source": "docs/nets.md",
+          "slug": "nets",
+          "summary": "Machine-learning architectures and pipelines, the blocks they use, and the data that flows between them."
+        },
+        {
           "source": "docs/templates.md",
           "slug": "templates",
           "summary": "Templates, registries, and the pattern library, and how to use or save one."

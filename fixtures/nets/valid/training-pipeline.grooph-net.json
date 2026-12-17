@@ -1,0 +1,125 @@
+{
+  "groophNet": 0,
+  "id": "training-pipeline",
+  "name": "Training and inference",
+  "version": 1,
+  "flow": "right",
+  "paths": [
+    {
+      "id": "train",
+      "name": "Training"
+    },
+    {
+      "id": "infer",
+      "name": "Inference"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "examples",
+      "kind": "dataset",
+      "name": "Labeled examples",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "request",
+      "kind": "input",
+      "name": "New example",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "classifier",
+      "kind": "model"
+    },
+    {
+      "id": "loss",
+      "kind": "loss",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "optimizer",
+      "kind": "optimizer",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "prediction",
+      "kind": "output",
+      "paths": [
+        "infer"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "examples-to-classifier",
+      "from": "examples",
+      "to": "classifier",
+      "label": "Features",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "examples-to-loss",
+      "from": "examples",
+      "to": "loss",
+      "label": "Labels",
+      "role": "condition",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "request-to-classifier",
+      "from": "request",
+      "to": "classifier",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "classifier-to-loss",
+      "from": "classifier",
+      "to": "loss",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "loss-to-optimizer",
+      "from": "loss",
+      "to": "optimizer",
+      "role": "gradient",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "optimizer-to-classifier",
+      "from": "optimizer",
+      "to": "classifier",
+      "label": "Weights",
+      "role": "update",
+      "back": true,
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "classifier-to-prediction",
+      "from": "classifier",
+      "to": "prediction",
+      "paths": [
+        "infer"
+      ]
+    }
+  ]
+}

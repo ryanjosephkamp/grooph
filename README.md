@@ -82,7 +82,7 @@ A check of the watching hook in 36 runs found no difference in test scores, and 
 The same documents as pages: [ryanjosephkamp.github.io/grooph/docs/](https://ryanjosephkamp.github.io/grooph/docs/).
 
 - [Quickstart](docs/quickstart.md) and [drawing with an agent](docs/agents.md)
-- [The graph document](docs/graph-ir.md), [operation maps](docs/operation-map.md), and [templates](docs/templates.md)
+- [The graph document](docs/graph-ir.md), [operation maps](docs/operation-map.md), [nets](docs/nets.md), and [templates](docs/templates.md)
 - [Pictures, views, and sharing](docs/exports.md), with the 3D views and themes
 - [Every rule](docs/rules.md) and [every command](docs/cli.md)
 - [How grooph is built](docs/ARCHITECTURE.md), [privacy](docs/privacy.md), [security](docs/security.md), [reporting a security problem](SECURITY.md), [contributing](CONTRIBUTING.md), and [releases](docs/releases.md)

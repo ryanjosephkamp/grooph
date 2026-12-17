@@ -9,6 +9,8 @@
 /** Kebab-case, unique across every id-bearing object in one document. */
 export type Id = string;
 
+export type * from "./net/types.js";
+
 /** Known ids get a profile under `docs/targets/`. */
 export type HarnessId = "claude-code" | "codex" | (string & {});
 
