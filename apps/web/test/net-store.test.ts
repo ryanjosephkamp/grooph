@@ -1,8 +1,9 @@
+import { validateNet } from "@grooph/core/net";
 import type { Net } from "@grooph/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { NetStore } from "../src/doc/netStore.js";
-import { copyNet, createNet, deleteNet, duplicateNet, getNet, listNets, netHref, saveNet, type NetRecord } from "../src/store/nets.js";
+import { copyNet, countNets, createNet, deleteNet, duplicateNet, getNet, listNets, netHref, saveNet, watchNets, type NetRecord } from "../src/store/nets.js";
 
 const net: Net = {
   groophNet: 0, version: 3, id: "encoder", name: "Encoder",
@@ -44,6 +45,7 @@ function fakeDatabase() {
           expect(name).toBe(store);
           return {
             get: (key: string) => request(() => snapshot.get(key)),
+            count: () => request(() => snapshot.size),
             getAll: () => request(() => [...snapshot.values()]),
             put: (record: NetRecord) => request(() => snapshot.set(record.key, structuredClone(record))),
             add: (record: NetRecord) => request(() => {
@@ -102,7 +104,7 @@ it("uses a separate database and lists snapshots by most recent change", async (
   const second = await saveNet(net);
   expect((await listNets()).map((r) => r.key)).toEqual([second.key, first.key]);
   time.mockReturnValue(103);
-  const changed = await saveNet({ ...net, name: "Updated" }, first.key);
+  const changed = await saveNet({ ...net, name: "Updated" }, first);
   expect(await listNets()).toEqual([changed, second]);
   expect(changed.updatedAt).toBe(103);
   expect(netHref("a/b")).toBe("#/n/a%2Fb");
@@ -130,18 +132,21 @@ it("reports a transaction that aborts after the write request", async () => {
   expect(await listNets()).toEqual([]);
 });
 
-it("starts with two unconnected ends and avoids id collisions with them and other nets", async () => {
+it("starts with two connected ends and avoids id collisions with them and other nets", async () => {
   const first = await createNet("Input");
   expect((await getNet(first.key))?.net).toEqual({
-    groophNet: 0, id: "input-2", name: "Input", version: 1, links: [],
+    groophNet: 0, id: "input-2", name: "Input", version: 1, links: [{ id: "input-to-output", from: "input", to: "output" }],
     blocks: [{ id: "input", kind: "input" }, { id: "output", kind: "output" }],
   });
+  expect(validateNet(first.net)).toEqual([]);
   expect((await createNet("Input")).net.id).toBe("input-3");
+  expect(validateNet((await createNet("Input to output")).net)).toEqual([]);
+  expect(await countNets()).toBe(3);
 });
 
 it("flushes edits and undo to the same library record", async () => {
   const record = await createNet("Stages");
-  const store = new NetStore(record.net, (net) => saveNet(net, record.key));
+  const store = new NetStore(record.net, (net, updatedAt) => saveNet(net, { key: record.key, updatedAt }), record.updatedAt);
   store.apply([{ op: "setBlock", id: "input", patch: { name: "Image" } }], "input/name");
   await store.flush();
   expect((await getNet(record.key))?.net.blocks[0].name).toBe("Image");
@@ -188,4 +193,74 @@ it("serializes concurrent copies, including the source lookup and id choice", as
   await Promise.all([duplicateNet(saved.key), duplicateNet(saved.key), copyNet(net, "A"), copyNet(net, "A")]);
   expect(tx.mock.calls).toEqual(Array(4).fill(["nets", "readwrite"]));
   expect((await listNets()).map((r) => r.net.id).sort()).toEqual(["a", "a-2", "encoder", "encoder-copy", "encoder-copy-2"]);
+});
+
+it("compares the timestamp in the write transaction even for simultaneous saves and clock rollback", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(100);
+  const original = await saveNet(net);
+  const tx = vi.spyOn(fake.db, "transaction");
+  const [first, second] = await Promise.allSettled([
+    saveNet({ ...net, name: "First" }, original),
+    saveNet({ ...net, name: "Second" }, original),
+  ]);
+  expect(tx.mock.calls).toEqual([["nets", "readwrite"], ["nets", "readwrite"]]);
+  expect(first).toMatchObject({ status: "fulfilled", value: { updatedAt: 101 } });
+  expect(second).toMatchObject({ status: "rejected", reason: { reason: "changed" } });
+  expect((await getNet(original.key))?.net.name).toBe("First");
+  await deleteNet(original.key);
+  await expect(saveNet(net, original)).rejects.toMatchObject({ reason: "deleted" });
+  expect(await listNets()).toEqual([]);
+});
+
+it("refreshes a clean editor, protects a dirty one, and never resurrects a deleted record", async () => {
+  const original = await saveNet(net);
+  const { key } = original;
+  const store = new NetStore(net, (doc, updatedAt) => saveNet(doc, { key, updatedAt }), original.updatedAt);
+  const remote = await saveNet({ ...net, name: "Remote" }, original);
+  await store.receive(remote);
+  await store.receive(original);
+  expect(store.get()).toMatchObject({ net: remote.net, canUndo: false, saving: "saved" });
+  store.apply([{ op: "setNet", patch: { name: "Draft" } }]);
+  const newest = await saveNet({ ...net, name: "Other" }, remote);
+  await store.flush();
+  expect(store.get()).toMatchObject({ conflict: "changed", net: { name: "Draft" } });
+  expect(await getNet(key)).toEqual(newest);
+  await store.receive(newest, true);
+  expect(store.get()).toMatchObject({ net: newest.net, canUndo: false, saving: "saved", conflict: undefined });
+  await deleteNet(key);
+  await store.receive(undefined);
+  store.apply([{ op: "setNet", patch: { name: "Still here" } }]);
+  await store.flush();
+  expect(store.get().conflict).toBe("deleted");
+  expect(await getNet(key)).toBeUndefined();
+});
+
+it("keeps a dirty draft when notified before its timer fires and allows saving a separate copy", async () => {
+  const original = await saveNet(net);
+  const save = vi.fn(async () => {});
+  const store = new NetStore(net, save, original.updatedAt);
+  store.apply([{ op: "setNet", patch: { name: "Local" } }]);
+  const remote = await saveNet({ ...net, name: "Remote" }, original);
+  await store.receive(remote);
+  await store.flush();
+  expect(save).not.toHaveBeenCalled();
+  expect(store.get().conflict).toBe("changed");
+  const copy = await copyNet(store.get().net, store.get().net.name + " (copy)");
+  expect(copy.net.name).toBe("Local (copy)");
+  expect(await getNet(original.key)).toEqual(remote);
+});
+
+it("broadcasts committed keys and continues to save when channels are unavailable", async () => {
+  const keys: string[] = [];
+  const stop = watchNets((key) => keys.push(key));
+  try {
+    const record = await saveNet(net);
+    await deleteNet(record.key);
+    await vi.waitFor(() => expect(keys).toEqual([record.key, record.key]));
+  } finally {
+    stop?.();
+  }
+  vi.stubGlobal("BroadcastChannel", undefined);
+  expect(watchNets(() => {})).toBeUndefined();
+  expect(await saveNet(net)).toMatchObject({ net });
 });

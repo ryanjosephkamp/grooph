@@ -5,7 +5,7 @@ import { deflateRawSync } from "node:zlib";
 import { NET_LIMITS } from "@grooph/core/net";
 import { expect, test, type Page } from "@playwright/test";
 
-import { repoRoot, sheet, status } from "./support.js";
+import { downloadText, repoRoot, sheet } from "./support.js";
 
 const link = (doc: unknown, v = 1) =>
   "./#/open?d=" + deflateRawSync(JSON.stringify({ v, kind: "net", doc })).toString("base64url");
@@ -49,27 +49,57 @@ for (const source of ["file", "link"]) {
       const net = JSON.parse(readFileSync(join(repoRoot, "fixtures/nets/invalid/" + file + ".grooph-net.json"), "utf8"));
       await send(page, source, net);
       await expect(page.locator(".net-picture svg")).toHaveAccessibleName(net.name);
-      await expect(status(page)).toHaveClass(file.startsWith("E_") ? /status-error/ : /status-warning/);
-      await status(page).click();
+      await expect(page.locator(".net-controls .status")).toHaveClass(file.startsWith("E_") ? /status-error/ : /status-warning/);
+      await page.locator(".net-controls .status").click();
       await expect(sheet(page)).toContainText(file.split("/")[0]!);
       expect(errors).toEqual([]);
     });
   }
 }
 
-test("link text stays inert and each usable source identifies the destination", async ({ page }) => {
+test("hostile text stays inert in Chalk through Keep, an edit, and every text export", async ({ page }) => {
   await page.addInitScript(() => Object.assign(window, { fired: false }));
-  const hostile = '"><img src=x onerror="window.fired=true"></style><svg onload="window.fired=true">&';
-  await page.goto(link({
-    ...doc, name: hostile, description: hostile,
-    blocks: [{ ...doc.blocks[0], kind: { custom: hostile }, name: hostile, params: { [hostile]: hostile }, note: hostile }, doc.blocks[1]],
-    links: [{ ...doc.links[0], label: hostile }],
+  const hostile = '"><img src=x onerror="window.fired=true"></style><svg onload="window.fired=true"><script>window.fired=true</script>&';
+  const commands = hostile + '\nclick n_x "javascript:alert(1)"\n%%{init: {}}%%';
+  const body = {
+    ...doc, id: "con", name: hostile, description: commands, payload: hostile,
+    paths: [{ id: "train", name: hostile, description: commands }, { id: "run", name: hostile }],
+    symbols: [{ name: hostile, meaning: commands, value: hostile }],
+    blocks: [
+      { ...doc.blocks[0], kind: { custom: hostile }, name: commands, params: { [hostile]: hostile },
+        formula: hostile, note: commands, weights: hostile, repeat: hostile, paths: ["train"] },
+      { ...doc.blocks[1], weights: hostile },
+    ],
+    links: [{ ...doc.links[0], label: commands, shape: hostile, note: commands, paths: ["train"] }],
     sources: ["javascript:window.fired=true", "data:text/html,test", "https://arxiv.org@evil.example", "http://",
-      "https://bad host", "https://papers.example/one", "http://two.example/"].map((url) => ({ title: hostile, url })),
-  }));
-  await expect(page.locator(".net-picture svg > title")).toContainText(hostile);
-  await expect(page.locator(".net-view img, .net-view script, .net-view [onload], .net-view [onerror]")).toHaveCount(0);
-  await expect(page.locator('.net-view [href^="javascript:" i], .net-view [href^="data:" i]')).toHaveCount(0);
+      "https://bad host", "https://papers.example/one", "http://two.example/"].map((url) =>
+      ({ title: hostile, authors: hostile, figure: hostile, url })),
+  };
+  const svg = page.locator(".net-picture svg");
+  const inert = async () => {
+    await expect(svg).toHaveAttribute("data-look", "chalk");
+    await expect(page.locator(".net-view img, .net-view script, .net-view [onload], .net-view [onerror], .net-view foreignObject")).toHaveCount(0);
+    expect(await page.locator(".net-view [href]").evaluateAll((nodes) =>
+      nodes.every((el) => /^(https?:\/\/|#)/i.test(el.getAttribute("href")!)))).toBe(true);
+    expect(await page.evaluate(() => Reflect.get(window, "fired"))).toBe(false);
+  };
+  const show = async (name: string) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    for (const label of ["Formulas", "Notes"]) {
+      const option = page.getByRole("menuitemcheckbox", { name: label });
+      await option.click();
+      await expect(option).toHaveAttribute("aria-checked", "true");
+    }
+    await page.keyboard.press("Escape");
+  };
+  await page.goto(link(body));
+  await page.getByRole("button", { name: "Export" }).click();
+  await sheet(page).locator("[data-pictures]").click();
+  await page.getByRole("menuitemradio", { name: "Chalk" }).click();
+  await page.getByRole("button", { name: "Close panel" }).click();
+  await show("Show");
+  await expect(svg.locator(":scope > title")).toContainText(hostile);
+  await inert();
   await expect(page.locator(".net-source")).toHaveCount(7);
   const links = page.locator(".net-source a");
   await expect(links).toHaveCount(2);
@@ -78,7 +108,43 @@ test("link text stays inert and each usable source identifies the destination", 
     await expect(row).toContainText(new URL((await row.getAttribute("href"))!).hostname);
     await expect(row).toHaveAccessibleName(/opens in a new tab/);
   }
-  expect(await page.evaluate(() => Reflect.get(window, "fired"))).toBe(false);
+  await page.getByRole("button", { name: "Keep" }).click();
+  await expect(page.locator(".net-editor")).toBeVisible();
+  await show("More");
+  await inert();
+  await page.locator(".net-bar .status").click();
+  await expect(sheet(page)).toContainText("W_UNKNOWN_KEY");
+  await page.locator(".net-title button").click();
+  await expect(sheet(page).getByText(/Use an http:/)).toHaveCount(5);
+  await sheet(page).getByLabel("Description", { exact: true }).fill("Edited " + commands);
+  await expect(page.locator(".title-sub")).toHaveText("Net · saved");
+  await inert();
+  await page.getByRole("button", { name: "Export" }).click();
+  const save = async (label: string, extension: string) => {
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      sheet(page).getByRole("button", { name: label, exact: true }).click(),
+    ]);
+    expect(file.suggestedFilename()).toBe("con-net." + extension);
+    await inert();
+    return downloadText(file);
+  };
+  const picture = await save("Picture (SVG)", "svg");
+  expect(picture).toContain('data-look="chalk"');
+  expect(await page.evaluate((text) => {
+    const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+    return !doc.querySelector("parsererror, script, foreignObject, iframe, object, embed, image") &&
+      [...doc.querySelectorAll("*")].every((node) => [...node.attributes].every(({ localName, value }) =>
+        !/^on/i.test(localName) && (localName !== "href" || /^(https?:\/\/|#)/i.test(value))));
+  }, picture)).toBe(true);
+  const mermaid = await save("Mermaid (.mmd)", "mmd");
+  expect(mermaid).toMatch(/^flowchart /);
+  expect(mermaid).not.toMatch(/^\s*click\b|%%\{|<script|<img/im);
+  const outline = await save("Outline (.md)", "md");
+  expect(outline).toContain("window.fired");
+  expect(outline).not.toMatch(/(?<!\\)<(?:script|img|svg)\b|^\s*click\b/im);
+  const document = JSON.parse(await save("Document (.grooph-net.json)", "grooph-net.json"));
+  expect(document).toEqual({ ...body, description: "Edited " + commands });
 });
 
 test("the library refreshes on return from another tab after creation and deletion", async ({ page, context }) => {
@@ -172,3 +238,42 @@ test.describe("net pieces without the offline cache", () => {
     expect(requests).toEqual([]);
   });
 });
+
+test("repair two dangling links in separate edits and keep the remaining validation result", async ({ page }) => {
+  await send(page, "file", { ...doc, links: [...doc.links, ...["one", "two"].map((id) => ({ id, from: "x", to: "absent" }))] });
+  const issues = page.locator(".net-bar .status");
+  await expect(page.locator(".net-outline")).toContainText("Input → absent");
+  for (const n of [2, 1]) {
+    await issues.click();
+    const rows = sheet(page).getByRole("button", { name: /E_DANGLING_REF/ });
+    await expect(rows).toHaveCount(n);
+    await expect(rows.first()).toHaveAttribute("type", "button");
+    await rows.first().click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+  }
+  await expect(issues).toHaveAccessibleName("Validation: 0 issues");
+  await expect(page.locator(".title-sub")).toHaveText("Net · saved");
+  await page.reload();
+  await expect(issues).toHaveAccessibleName("Validation: 0 issues");
+});
+
+for (const file of ["E_NEST_CYCLE/parents", "E_DUPLICATE_ID/reused-id", "E_DANGLING_REF/missing-output"]) {
+  test("repair an imported " + file, async ({ page }) => {
+    const net = JSON.parse(readFileSync(join(repoRoot, "fixtures/nets/invalid/" + file + ".grooph-net.json"), "utf8"));
+    await send(page, "file", net);
+    const issues = page.locator(".net-bar .status");
+    await expect(issues).toHaveClass(/status-error/);
+    if (file.startsWith("E_NEST")) {
+      await issues.click();
+      await sheet(page).getByRole("button", { name: /E_NEST_CYCLE/ }).click();
+      const inside = sheet(page).getByLabel("Inside", { exact: true });
+      await expect(inside.locator("option:checked")).toContainText("Invalid parent (inner)");
+      await inside.selectOption("");
+    } else {
+      await page.locator(".net-outline").getByRole("region", { name: "Links" }).getByRole("button").first().click();
+      await page.getByRole("button", { name: "Delete", exact: true }).click();
+    }
+    await expect(issues).not.toHaveClass(/status-error/);
+    await expect(page.locator(".title-sub")).toHaveText("Net · saved");
+  });
+}

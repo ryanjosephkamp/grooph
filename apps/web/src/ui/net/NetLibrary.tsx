@@ -1,12 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import "./library.css";
-import { createNet, deleteNet, duplicateNet, listNets, netHref, type NetRecord } from "../../store/nets.js";
+import { countNets, createNet, deleteNet, duplicateNet, listNets, netHref, watchNets, type NetRecord } from "../../store/nets.js";
 
-export function NewNet({ cancel }: { cancel: () => void }) {
+export function NewNet({ cancel: close }: { cancel: () => void }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  function cancel() {
+    close();
+    document.querySelector<HTMLButtonElement>(".new-net")?.focus();
+  }
   async function create() {
     setBusy(true);
     try {
@@ -17,7 +21,7 @@ export function NewNet({ cancel }: { cancel: () => void }) {
     }
   }
   return (
-    <form className="offer" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !busy) void create(); }}>
+    <form className="offer" onKeyDown={(e) => { if (!busy && e.key === "Escape") cancel(); }} onSubmit={(e) => { e.preventDefault(); if (name.trim() && !busy) void create(); }}>
       <label className="field-label" htmlFor="net-name">Net name</label>
       <input className="input" id="net-name" autoFocus required value={name} onChange={(e) => setName(e.target.value)} />
       {failed && <p className="refusal" role="alert">Could not save the net on this device.</p>}
@@ -29,7 +33,12 @@ export function NewNet({ cancel }: { cancel: () => void }) {
   );
 }
 
-export default function NetLibrary({ when }: { when: (ms: number) => string }) {
+export default function NetLibrary({ when, summary, empty }: {
+  when: (ms: number) => string;
+  summary?: boolean;
+  empty?: boolean;
+}) {
+  const [count, setCount] = useState<number>();
   const [records, setRecords] = useState<NetRecord[]>([]);
   const [menu, setMenu] = useState<string>();
   const [confirm, setConfirm] = useState(false);
@@ -42,9 +51,10 @@ export default function NetLibrary({ when }: { when: (ms: number) => string }) {
 
   function refresh() {
     const version = ++generation.current;
-    listNets().then((rows) => {
+    (summary ? countNets() : listNets()).then((rows) => {
       if (generation.current !== version) return;
-      setRecords(rows);
+      setCount(typeof rows === "number" ? rows : rows.length);
+      if (typeof rows !== "number") setRecords(rows);
       setProblem("");
     }, () => {
       if (generation.current === version) setProblem("Could not read the nets on this device.");
@@ -52,10 +62,12 @@ export default function NetLibrary({ when }: { when: (ms: number) => string }) {
   }
   useEffect(() => {
     const visible = () => { if (document.visibilityState === "visible") refresh(); };
+    const stop = watchNets(refresh);
     refresh();
     document.addEventListener("visibilitychange", visible);
     window.addEventListener("focus", refresh);
     return () => {
+      stop?.();
       generation.current++;
       document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("focus", refresh);
@@ -113,6 +125,17 @@ export default function NetLibrary({ when }: { when: (ms: number) => string }) {
     }
   }
 
+  if (summary) return count === undefined ? null : count
+    ? <p>Your nets are on the <a href="#/build">Build page</a>.</p> : <p>No graphs on this device yet.</p>;
+  if (empty && count === 0 && !problem) return (
+    <div className="library-empty">
+      <p>No graphs on this device yet.</p>
+      <p className="muted">
+        Start a new one, or import a <span className="mono">.grooph.json</span> graph, a <span className="mono">.grooph-proposals.json</span> set, a{" "}
+        <span className="mono">.grooph-run.json</span> run, a <span className="mono">.grooph-map.json</span> operation map, a <span className="mono">.grooph-net.json</span> net, or Mermaid text.
+      </p>
+    </div>
+  );
   if (!records.length) return problem ? <p className="refusal" role="alert">{problem}</p> : null;
   return (
     <section aria-labelledby="nets-title">

@@ -166,7 +166,10 @@ function useLater(here: () => boolean, load: () => Promise<unknown>, route: Rout
 export function App() {
   const [route, setRoute] = useState<Route>(() => parse(location.hash));
   useEffect(() => {
-    const onHash = () => {
+    const onHash = (event: HashChangeEvent) => {
+      // A screen with work that is not saved yet can cancel this to keep the page where it is.
+      const leave = new CustomEvent("grooph-leave", { cancelable: true, detail: { from: event.oldURL, to: event.newURL } });
+      if (!dispatchEvent(leave)) return;
       setRoute(parse(location.hash));
       window.scrollTo(0, 0);
     };

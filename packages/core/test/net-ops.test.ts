@@ -108,7 +108,7 @@ test("removing a path clears every occurrence without adding the item to other p
   ]);
   assert.deepEqual(issues, []);
   const result = applyNetOps(net, [{ op: "removePath", id: "train" }]);
-  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.issues.map((i) => [i.code, ...i.at]), [["W_PATH_MISMATCH", "x-to-y", "x", "y"]]);
   assert.deepEqual(result.net.paths, [{ id: "infer", name: "Inference" }]);
   assert.deepEqual(result.net.blocks.map((block) => block.paths), [["infer"], []]);
   assert.deepEqual(result.net.links[0]!.paths, []);
@@ -335,4 +335,27 @@ test("removing a duplicate link or path keeps an id reserved by another owner", 
     assert.deepEqual(result.issues.map((i) => i.code), ["E_DUPLICATE_ID"]);
     assert.match(result.issues[0]!.message, /ops\[1\]/);
   }
+});
+
+test("an imported net can lose one dangling link at a time without accepting a new error", () => {
+  const broken = { ...start, links: [...start.links, ...["one", "two"].map((id) => ({ id, from: "x", to: "missing" }))] };
+  const first = applyNetOps(broken, [{ op: "removeLink", id: "one" }]);
+  assert.deepEqual(first.net.links.map((l) => l.id), ["x-to-y", "two"]);
+  assert.deepEqual(first.issues.map(({ code, at }) => [code, at]), [["E_DANGLING_REF", ["two"]]]);
+  const second = applyNetOps(first.net, [{ op: "removeLink", id: "two" }]);
+  assert.deepEqual(second, { net: start, issues: [] });
+  const cycle = applyNetOps(broken, [{ op: "nest", id: "x", parent: "y" }, { op: "nest", id: "y", parent: "x" }]);
+  assert.equal(cycle.net, broken);
+  assert.equal(cycle.issues[0]?.code, "E_NEST_CYCLE");
+});
+
+test("deleting a duplicate block leaves its other owner and connections intact", () => {
+  const net = { ...start, blocks: [{ id: "x", kind: "linear" as const }, ...start.blocks] };
+  assert.deepEqual(applyNetOps(net, [{ op: "removeBlock", id: "x" }]), { net: start, issues: [] });
+});
+
+test("removing the last path clears both empty and explicit memberships", () => {
+  const net = { ...start, paths: [{ id: "p", name: "Route" }],
+    blocks: start.blocks.map((b) => ({ ...b, paths: [] })), links: start.links.map((l) => ({ ...l, paths: ["p"] })) };
+  assert.deepEqual(applyNetOps(net, [{ op: "removePath", id: "p" }]), { net: start, issues: [] });
 });

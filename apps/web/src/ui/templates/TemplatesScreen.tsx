@@ -119,6 +119,7 @@ export function TemplatesScreen() {
             Filters{filters > 0 ? <span className="browse-count">{filters}</span> : null}
           </button>
         </div>
+        <p className="muted templates-hint">Searches the templates. Architectures and plans are listed below.</p>
         <div className="browse-row browse-meta">
           <span className="muted browse-shown" role="status" aria-live="polite">
             {shown === total ? `${total} templates` : `${shown} of ${total}`}

@@ -24,13 +24,28 @@ export function connection(net: Net, a: Block, b: Block) {
   return { id: newLinkId(net, from, to), from, to, ...(paths && { paths }) };
 }
 
-export function addBlock(net: Net, kind: Block["kind"], selected?: Block) {
-  const inside = selected && (selected.kind === "block" || net.blocks.some((b) => b.parent === selected.id));
+export function canContain(net: Net, block: Block) {
+  return typeof block.kind === "object" || ["block", "attention", "feed-forward", "model"].includes(block.kind) ||
+    block.repeat !== undefined || net.blocks.some((b) => b.parent === block.id);
+}
+
+export function addBlock(net: Net, kind: Block["kind"], selected?: Block, inside = selected?.kind === "block") {
   const block: Block = { id: newBlockId(net, kind), kind };
-  if (inside) block.parent = selected.id;
+  const parent = inside ? selected?.id : selected?.parent;
+  if (parent) block.parent = parent;
   if (selected?.paths) block.paths = selected.paths;
   const ops: NetOp[] = [{ op: "addBlock", block }];
-  if (selected && !inside) ops.push({ op: "connect", link: connection(net, selected, block) });
+  if (selected && !inside) {
+    const outgoing = net.links.filter((l) => l.from === selected.id);
+    const link = connection(net, selected, block);
+    if (outgoing.length === 1) {
+      const edge = outgoing[0];
+      // Keep the downstream link's id, shape, and annotations when splitting a route.
+      ops.push({ op: "setLink", id: edge.id, patch: { from: block.id } });
+      if (edge.paths) link.paths = edge.paths.filter((id) => !selected.paths || selected.paths.includes(id));
+    }
+    ops.push({ op: "connect", link });
+  }
   return { block, ops };
 }
 
@@ -83,7 +98,7 @@ export function editPath(net: Net, index: number, path: NetPath): NetOp[] {
   for (const item of [path, ...tail.slice(1)]) ops.push({ op: "addPath", path: item });
   for (const op of ["setBlock", "setLink"] as const) {
     for (const item of op === "setBlock" ? net.blocks : net.links) {
-      if (!item.paths?.some((id) => removed.has(id))) continue;
+      if (!item.paths || (index !== 0 && !item.paths.some((id) => removed.has(id)))) continue;
       const paths = item.paths.map((id) => id === tail[0].id ? path.id : id);
       ops.push({ op, id: item.id, patch: { paths } });
     }

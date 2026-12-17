@@ -85,6 +85,15 @@ function checks(touch: boolean) {
       el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0 && el.loading !== "lazy" &&
       !/data-key=|After Kingma/.test(decodeURIComponent(el.src))))).toBe(true);
     await expect(cards.locator('[data-architecture="vae"]')).toContainText("turns a draw from it back into pixels.");
+    await expect(page.getByText("Searches the templates. Architectures and plans are listed below.")).toBeVisible();
+    if (!touch) {
+      expect(await cards.locator("a").evaluateAll((links) => links.every((card) => {
+        const image = card.querySelector("img")!;
+        const box = image.getBoundingClientRect();
+        const text = card.querySelector(".template-text")!.getBoundingClientRect();
+        return image.naturalHeight > image.naturalWidth ? box.right <= text.left : box.bottom <= text.top;
+      }))).toBe(true);
+    }
     const search = page.getByLabel("Search templates");
     await search.fill("variational autoencoder");
     await expect(page.locator(".browse-shown")).toHaveText("0 of 20");
@@ -358,6 +367,7 @@ function checks(touch: boolean) {
     await close(page);
     await back(page);
     await expect(nets(page)).toContainText("My encoder");
+    await expect(page.getByText("No graphs on this device yet.")).toHaveCount(0);
     await page.reload();
     await expect(nets(page)).toContainText("blocks");
     await press(nets(page).getByRole("link", { name: /My encoder/ }));
@@ -390,7 +400,11 @@ function checks(touch: boolean) {
     await page.reload();
     await expect(nets(page).locator("li")).toHaveCount(1);
     await expect(nets(page)).toContainText("My encoder");
+    await expect(page.getByText("No graphs on this device yet.")).toHaveCount(0);
     await expect(nets(page)).not.toContainText("(copy)");
+    await page.goto("./");
+    await expect(page.getByText("Your nets are on the", { exact: false })).toBeVisible();
+    await expect(page.getByText("No graphs on this device yet.")).toHaveCount(0);
   });
 
   test("open a file, paste the same JSON, and handle a missing local key", async ({ page }) => {

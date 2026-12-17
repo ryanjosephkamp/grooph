@@ -1,7 +1,7 @@
 import type { IssueLike, Net } from "@grooph/core";
 import { Component, useEffect, useState, type ReactNode } from "react";
 
-import { copyNet, getNet, netHref } from "../../store/nets.js";
+import { copyNet, getNet, netHref, type NetRecord } from "../../store/nets.js";
 import { TextInput } from "../fields.js";
 import { architectures, NetEditor } from "./doors.js";
 import { NetView } from "./NetView.js";
@@ -31,20 +31,20 @@ function Content(source: Source) {
 }
 
 function StoredOrBuiltIn({ source }: { source: Exclude<Source, { net: Net }> }) {
-  const [net, setNet] = useState<Net>();
+  const [loaded, setLoaded] = useState<Net | NetRecord>();
   const [problem, setProblem] = useState("");
   const [attempt, retry] = useState(0);
   const builtIn = "id" in source;
   const id = builtIn ? source.id : source.netKey;
   useEffect(() => {
-    setNet(undefined);
+    setLoaded(undefined);
     setProblem("");
     let live = true;
-    const request = builtIn ? architectures().then((m) => m.architecture(id)) : getNet(id).then((r) => r?.net);
+    const request = builtIn ? architectures().then((m) => m.architecture(id)) : getNet(id);
     request.then(
       (doc) => {
         if (!live) return;
-        if (doc) setNet(doc);
+        if (doc) setLoaded(doc);
         else setProblem(builtIn ? "This architecture could not be found." : "This net is not on this device.");
       },
       () => live && setProblem(builtIn ? "Could not fetch the architectures. Try again when connected." : "Could not read the nets on this device."),
@@ -58,9 +58,9 @@ function StoredOrBuiltIn({ source }: { source: Exclude<Source, { net: Net }> }) 
       <a className="btn btn-primary" href={builtIn ? "#/templates" : "#/build"}>{builtIn ? "Back to templates" : "Back to the library"}</a>
     </main>
   );
-  if (!net) return <main className="loading" role="status">Opening…</main>;
-  if (builtIn) return source.use ? <Use net={net} /> : <NetView net={net} origin="architecture" />;
-  return <NetEditor initial={net} netKey={id} />;
+  if (!loaded) return <main className="loading" role="status">Opening…</main>;
+  if ("net" in loaded) return <NetEditor key={loaded.key} initial={loaded} />;
+  return builtIn && source.use ? <Use net={loaded} /> : <NetView net={loaded} origin="architecture" />;
 }
 
 function Use({ net }: { net: Net }) {

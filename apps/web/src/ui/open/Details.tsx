@@ -167,7 +167,7 @@ export function IssueList({ issues, needs, whole = true, onChoose }: {
       <ul className="issues">
         {issues.map((issue, i) => (
           <li key={`${issue.code}-${i}`}>
-            <Row className={`issue issue-${issue.severity}`} onClick={onChoose && (() => onChoose(issue))}>
+            <Row type={onChoose ? "button" : undefined} className={`issue issue-${issue.severity}`} onClick={onChoose && (() => onChoose(issue))}>
               <span className="issue-head">
                 <span className="issue-severity">{issue.severity}</span>
                 <span className="issue-code mono">{issue.code}</span>

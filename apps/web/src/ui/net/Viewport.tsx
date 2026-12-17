@@ -195,7 +195,8 @@ export function Viewport({ ref, svg, layout, wide, name, selected, onTap, onLimi
     target?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [svg, layout, selected]);
   return (
-    <div className="net-scroll" role="region" ref={scroll} tabIndex={0} aria-label="Net picture">
+    <div className="net-scroll" role="region" ref={scroll} tabIndex={0} aria-label="Net picture"
+      onClick={(e) => { if (e.target === e.currentTarget || e.target === e.currentTarget.firstElementChild) onTap(undefined, false); }}>
       <div className={wide ? "net-frame" : undefined}>
         <div className="net-picture" ref={drawing} />
       </div>

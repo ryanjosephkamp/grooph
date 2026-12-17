@@ -1,7 +1,7 @@
 import { BLOCK_FAMILY, BLOCK_KINDS, BLOCK_LABEL, type Block, type BlockKind, type Family } from "@grooph/core/net";
 import { useState } from "react";
 
-import { Section, TextInput } from "../fields.js";
+import { Section, Segmented, TextInput } from "../fields.js";
 
 const descriptions: Record<BlockKind, string> = {
   embedding: "Look up a vector for each item.",
@@ -52,7 +52,18 @@ export function KindDot({ kind }: { kind: Block["kind"] }) {
   return <span className="net-kind-dot" style={{ background: `var(--${colors[family] ?? "ink-3"})` }} />;
 }
 
-export function KindPicker({ current, choose }: { current?: Block["kind"]; choose: (kind: Block["kind"]) => void }) {
+export function KindPicker({ current, choose, desktop, inside, place }: {
+  current?: Block["kind"];
+  choose: (kind: Block["kind"]) => void;
+  desktop?: boolean;
+  inside?: boolean;
+  place?: (inside: boolean) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(typeof current === "string" ? current : BLOCK_KINDS[0]);
+  const kinds = BLOCK_KINDS.filter((kind) =>
+    (BLOCK_LABEL[kind] + " " + descriptions[kind]).toLowerCase().includes(query.trim().toLowerCase()));
+  const tab = kinds.includes(active) ? active : kinds[0];
   const [custom, setCustom] = useState(typeof current === "object" ? current.custom : "");
   return (
     <div className="inspector net-kinds" onKeyDown={(e) => {
@@ -65,20 +76,28 @@ export function KindPicker({ current, choose }: { current?: Block["kind"]; choos
       e.preventDefault();
       buttons[(next + buttons.length) % buttons.length].focus();
     }}>
-      {[false, true].map((pipeline) => (
-        <Section key={String(pipeline)} title={pipeline ? "Pipeline blocks" : "Model layers"}>
-          {BLOCK_KINDS.filter((kind) => (BLOCK_FAMILY[kind] === "pipeline") === pipeline).map((kind) => (
+      {inside !== undefined && place && (
+        <Segmented label="Placement" value={inside ? "inside" : "after"}
+          options={[{ value: "after", label: "After it" }, { value: "inside", label: "Inside it" }]}
+          onChange={(value) => place(value === "inside")} />
+      )}
+      <TextInput label="Filter kinds" value={query} onChange={setQuery} autoFocus={desktop && typeof current !== "object"} />
+      {!kinds.length && <p role="status">No matching kinds.</p>}
+      {[false, true].map((pipeline) => {
+        const group = kinds.filter((kind) => (BLOCK_FAMILY[kind] === "pipeline") === pipeline);
+        return group.length ? <Section key={String(pipeline)} title={pipeline ? "Pipeline blocks" : "Model layers"}>
+          {group.map((kind) => (
             <button key={kind} type="button" className="net-kind" aria-label={BLOCK_LABEL[kind]}
-              aria-describedby={`kind-${kind}`} autoFocus={kind === (current ?? BLOCK_KINDS[0])}
-              aria-pressed={current === kind} onClick={() => choose(kind)}>
+              aria-describedby={`kind-${kind}`} tabIndex={kind === tab ? 0 : -1} onFocus={() => setActive(kind)}
+              aria-pressed={current === undefined ? undefined : current === kind} onClick={() => choose(kind)}>
               <KindDot kind={kind} />
               <span><strong>{BLOCK_LABEL[kind]}</strong><span id={`kind-${kind}`} className="muted">{descriptions[kind]}</span></span>
             </button>
           ))}
-        </Section>
-      ))}
-      <form data-own-undo="" onSubmit={(e) => { e.preventDefault(); if (custom.trim()) choose({ custom: custom.trim() }); }}>
-        <TextInput label="Custom kind" value={custom} onChange={setCustom} />
+        </Section> : null;
+      })}
+      <form onSubmit={(e) => { e.preventDefault(); if (custom.trim()) choose({ custom: custom.trim() }); }}>
+        <TextInput label="Custom kind" autoFocus={typeof current === "object"} value={custom} onChange={setCustom} />
         <button type="submit" className="btn" disabled={!custom.trim()}>Use custom kind</button>
       </form>
     </div>

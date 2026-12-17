@@ -32,4 +32,12 @@
     width: 100%;
     height: 200px;
   }
+  .architecture-card[data-portrait] {
+    flex-direction: row;
+    align-items: center;
+  }
+  .architecture-card[data-portrait] img {
+    width: 36%;
+    flex: none;
+  }
 }

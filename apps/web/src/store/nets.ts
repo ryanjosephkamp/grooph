@@ -5,6 +5,33 @@ import { requestPersistence } from "./persist.js";
 
 export type NetRecord = { key: string; net: Net; updatedAt: number };
 
+export class NetConflict extends Error {
+  constructor(readonly reason: "changed" | "deleted") { super(reason); }
+}
+
+// Send only the key after commit. The database remains authoritative if messages are late or missed.
+function netChannel() {
+  try {
+    return new BroadcastChannel("grooph-nets");
+  } catch {
+    // Focus and visibility checks also work when channel access is restricted.
+    return undefined;
+  }
+}
+
+export function watchNets(refresh: (key: string) => void) {
+  const channel = netChannel();
+  if (!channel) return;
+  channel.onmessage = (event) => refresh(event.data);
+  return () => channel.close();
+}
+
+function announce(key: string) {
+  const channel = netChannel();
+  channel?.postMessage(key);
+  channel?.close();
+}
+
 let opening: Promise<IDBDatabase> | undefined;
 
 function database(): Promise<IDBDatabase> {
@@ -54,6 +81,8 @@ async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) 
   });
 }
 
+export const countNets = () => run("readonly", (store) => store.count());
+
 export async function listNets(): Promise<NetRecord[]> {
   const records = await run<NetRecord[]>("readonly", (store) => store.getAll());
   return records.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -61,15 +90,30 @@ export async function listNets(): Promise<NetRecord[]> {
 
 export const getNet = (key: string) => run<NetRecord | undefined>("readonly", (store) => store.get(key));
 
-export async function saveNet(net: Net, key = newKey()): Promise<NetRecord> {
+export async function saveNet(net: Net, previous?: Pick<NetRecord, "key" | "updatedAt">): Promise<NetRecord> {
+  const key = previous?.key ?? newKey();
   const record = { key, net, updatedAt: Date.now() };
-  await run("readwrite", (store) => store.put(record));
+  if (!previous) await run("readwrite", (store) => store.add(record));
+  else {
+    const stored = await run<NetRecord | undefined>("readwrite", (store) => {
+      const request = store.get(key);
+      request.onsuccess = () => {
+        if (!request.result || request.result.updatedAt !== previous.updatedAt) return;
+        record.updatedAt = Math.max(Date.now(), previous.updatedAt + 1);
+        store.put(record);
+      };
+      return request;
+    });
+    if (!stored || stored.updatedAt !== previous.updatedAt) throw new NetConflict(stored ? "changed" : "deleted");
+  }
+  announce(key);
   void requestPersistence();
   return record;
 }
 
 export async function deleteNet(key: string): Promise<void> {
   await run("readwrite", (store) => store.delete(key));
+  announce(key);
 }
 
 /** Read the source and reserve the new document id in the same transaction as the write. */
@@ -86,16 +130,20 @@ async function insert(make: (rows: NetRecord[], taken: Set<string>) => Net | und
     };
     return request;
   });
-  if (record) void requestPersistence();
+  if (record) {
+    announce(record.key);
+    void requestPersistence();
+  }
   return record;
 }
 
 export async function createNet(name: string) {
   return (await insert((_, taken) => {
-    taken.add("input").add("output");
+    taken.add("input").add("output").add("input-to-output");
     return {
       groophNet: 0, version: 1, name, id: uniqueId(slugify(name, "net"), taken),
-      blocks: [{ id: "input", kind: "input" }, { id: "output", kind: "output" }], links: [],
+      blocks: [{ id: "input", kind: "input" }, { id: "output", kind: "output" }],
+      links: [{ id: "input-to-output", from: "input", to: "output" }],
     };
   }))!;
 }

@@ -157,7 +157,7 @@ Each issue has `{ code, severity, message, at }`. The `at` list names the ids in
 | `W_ISOLATED_BLOCK` | A block contains no other block and has no links in or out. |
 | `W_REPEAT_UNDEFINED` | A string in `repeat` matches no symbol's name. |
 | `W_PATH_EMPTY` | No block or link explicitly lists the path. |
-| `W_PATH_MISMATCH` | A link is on a path missing from one of its ends, or a block is on a path missing from its parent. |
+| `W_PATH_MISMATCH` | A link is on a path missing from one of its ends, a block is on a path missing from its parent, or a link on no path connects blocks with no shared path. |
 | `W_UNKNOWN_PARAM_VALUE` | A parameter with a list of choices in the kinds table has a value outside that list. The document keeps the value. |
 | `W_PLACE_COLLISION` | Two siblings pin both the same rank and the same lane. This includes blocks at the top level. |
 | `W_UNKNOWN_KEY` | The schema does not recognize a key. The document keeps it. |
@@ -181,7 +181,7 @@ As in a [graph](graph-ir.md#7-canonical-form), the file uses two spaces per inde
 
 ## 5. Operations
 
-`applyNetOps(net, ops)` returns `{ net, issues }`. Operations run in order, so a link can use a block added earlier in the same list. A missing id or a duplicate id stops the list. If an operation fails or the final checks find an error, the original net comes back unchanged. Warnings accompany the edited net.
+`applyNetOps(net, ops)` returns `{ net, issues }`. Operations run in order, so a link can use a block added earlier in the same list. A missing id or a duplicate id stops the list. If an operation fails or the result has a new error, the original net comes back unchanged. An error is new if its code and location (the ids in `at`) did not occur together before the edit. You can repair errors one at a time. The edited net comes back with its remaining errors and warnings.
 
 Each operation has an `op` field and the arguments below. A patch replaces the fields it names. Set a field to `null` to remove it. In TypeScript, `undefined` works too. Removing a required field fails the schema check. An id stays fixed.
 
@@ -196,7 +196,7 @@ Each operation has an `op` field and the arguments below. A patch replaces the f
 | `removeLink` | `id` | Remove a link. |
 | `setLink` | `id`, `patch` | Change a link's fields, including its endpoints. |
 | `addPath` | `path` | Append a path. |
-| `removePath` | `id` | Remove a path and its id from every block and link that lists it. |
+| `removePath` | `id` | Remove a path and its id from every block and link that lists it. Removing the last path clears all memberships. |
 | `setSymbol` | `symbol` | Add a symbol or replace the one with the same name in place. |
 | `removeSymbol` | `name` | Remove a symbol. A block still repeating it gets a warning. |
 | `setNet` | `patch` | Change the name, description, flow, or sources. |

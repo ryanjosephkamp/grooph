@@ -35,7 +35,7 @@ export function BlockLinks({ net, id, concrete, select }: {
 
 export function details(net: Net, hit: Hit, layout: NetLayout, concrete: boolean, select: (id: string) => void) {
   const show = netSubstitution(net, concrete);
-  const paths = (ids?: string[]) => net.paths?.length ? netPathNames(net, ids) || "All paths" : undefined;
+  const paths = (ids?: string[]) => net.paths?.length ? ids?.length === 0 ? "No path" : netPathNames(net, ids) || "All paths" : undefined;
   const names = new Map(net.blocks.map((b) => [b.id, blockName(b)]));
   if (hit.kind === "link") {
     const ids = layout.links.find((l) => l.id === hit.id)?.ids ?? [hit.id];
@@ -85,7 +85,7 @@ export function details(net: Net, hit: Hit, layout: NetLayout, concrete: boolean
   };
 }
 
-function sourceUrl(value?: string) {
+export function sourceUrl(value?: string) {
   if (!value || !/^https?:\/\/[^/]/i.test(value) || /[\s\\]/.test(value)) return;
   try {
     const url = new URL(value);
@@ -106,6 +106,7 @@ export function Outline({ net, concrete, selected, folds, toggle, onSelect, onLi
 }) {
   const tree = useMemo(() => outlineTree(net, concrete), [net, concrete]);
   const names = new Map(net.blocks.map((b) => [b.id, blockName(b)]));
+  let row = 0;
   function list(nodes: Branch[]): ReactNode {
     if (!nodes.length) return null;
     return (
@@ -114,14 +115,16 @@ export function Outline({ net, concrete, selected, folds, toggle, onSelect, onLi
           const name = blockName(block);
           const kind = typeof block.kind === "string" ? block.kind : block.kind.custom;
           const summary = line.slice((name + " (" + kind + ") · ").replace(/[\r\n]+/g, " ").length);
+          const description = summary ? "net-summary-" + row++ : undefined;
           const open = folds.get(block.id) ?? !block.collapsed;
           return (
             <li key={i}>
               <div className="outline-row">
-                <button type="button" aria-label={name + " (" + kind + ")"} aria-current={selected === block.id || undefined}
+                <button type="button" aria-label={name + " (" + kind + ")"} aria-describedby={description}
+                  aria-current={selected === block.id || undefined}
                   onClick={() => onSelect(block.id)}>
                   <strong>{name}</strong> ({kind})
-                  {summary && <span className="muted">{summary}</span>}
+                  {summary && <span id={description} className="muted">{summary}</span>}
                 </button>
                 {!!children.length && (
                   <button type="button" aria-expanded={open} aria-label={(open ? "Shut " : "Open ") + name}
@@ -160,7 +163,7 @@ export function Outline({ net, concrete, selected, folds, toggle, onSelect, onLi
             {net.links.map((l, i) => (
               <li key={i}>
                 <button type="button" aria-current={l.id === selected || undefined} onClick={() => onLink(l.id)}>
-                  <strong>{names.get(l.from)} → {names.get(l.to)}</strong> · {l.label || l.id}
+                  <strong>{names.get(l.from) ?? l.from} → {names.get(l.to) ?? l.to}</strong> · {l.label || l.id}
                 </button>
               </li>
             ))}

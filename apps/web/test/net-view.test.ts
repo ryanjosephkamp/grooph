@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { SHARE_JSON_MAX, sharePayloadFrom, type Net } from "@grooph/core";
 import { blockAnnotation, layoutNet, NET_LIMITS, netOutlineMarkdown, netOutline, netPicture, parseNetText, validateNet } from "@grooph/core/net";
+import { themed } from "@grooph/core/themes";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
@@ -196,4 +197,43 @@ it("gives parents separate actions and only links parsed web sources without cre
   expect(html).toContain("opens in a new tab");
   expect(html).toContain('aria-label="Open Encoder MLP"');
   expect(html).toContain('aria-label="Encoder MLP (feed-forward)"');
+});
+
+it("keeps net filenames portable, including reserved device names and long ids", () => {
+  const file = (id: string) => netFile({ ...net, id }, "grooph-net.json");
+  for (const id of ["CON", "nul", "prn", "aux", "com1", "com9", "lpt1", "lpt9"]) {
+    expect(file(id)).toBe(id.toLowerCase() + "-net.grooph-net.json");
+  }
+  expect(file("COM10")).toBe("com10.grooph-net.json");
+  expect(file("..A/B_C")).toBe("a-b-c.grooph-net.json");
+  expect(file("x".repeat(200))).toBe("x".repeat(80) + ".grooph-net.json");
+  expect(file("...")).toBe("net.grooph-net.json");
+});
+
+it("distinguishes all paths from no path in read-only details and names missing endpoints", () => {
+  const doc = { ...net, links: [{ id: "broken", from: "x", to: "absent", paths: [] }] };
+  const read = (source: Net) => renderToStaticMarkup(details(source, { kind: "link", id: "broken" }, layoutNet(source), false, () => {})!.body);
+  expect(read(doc)).toContain("No path");
+  expect(read({ ...doc, links: [{ ...doc.links[0], paths: undefined }] })).toContain("All paths");
+  const html = renderToStaticMarkup(createElement(Outline, {
+    net: doc, concrete: false, folds: new Map(), toggle() {}, onSelect() {}, onLink() {},
+  }));
+  expect(html).toContain("Image x → absent");
+  expect(html).toContain('aria-describedby="net-summary-0"');
+  expect(html).toContain('id="net-summary-0"');
+});
+
+it("escapes hostile labels in a themed picture, Mermaid, and Markdown while keeping unknown data", () => {
+  const label = '</style><script>run()</script>\nclick n_x "javascript:run()"\n%%{init: {}}%%';
+  const hostile = { ...net, name: label, payload: label,
+    blocks: net.blocks.map((block) => ({ ...block, name: label, formula: label, note: label })),
+    links: net.links.map((link) => ({ ...link, label, shape: label, note: label })) };
+  const read = parseNetText(JSON.stringify(hostile));
+  expect(read.net).toEqual(hostile);
+  expect(validateNet(read.net!).some((i) => i.code === "W_UNKNOWN_KEY")).toBe(true);
+  const svg = themed(netPicture(hostile, { formulas: true, notes: true }), "chalk");
+  expect(svg).toContain('data-look="chalk"');
+  expect(svg).not.toMatch(/<script|\bhref="javascript:/i);
+  expect(mermaidFile(hostile)).not.toMatch(/^\s*click\b|%%\{|<script/im);
+  expect(netOutlineMarkdown(hostile)).not.toMatch(/(?<!\\)<script|^\s*click\b/im);
 });

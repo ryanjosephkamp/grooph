@@ -564,6 +564,8 @@ test("a link can be the only explicit use of a path, and omitted paths cover eve
     ["W_PATH_MISMATCH", "a-b", "a", "infer"], ["W_PATH_MISMATCH", "a-b", "b", "train"],
   ]);
   links[0]!.paths = [];
+  assert.deepEqual(validateNet(net).map((i) => [i.code, ...i.at]), [["W_PATH_MISMATCH", "a-b", "a", "b"]]);
+  blocks[1]!.paths = ["train", "infer"];
   assert.deepEqual(validateNet(net), []);
   blocks.push({ ...block("group", "block"), paths: [] });
   blocks[0]!.parent = "group";
