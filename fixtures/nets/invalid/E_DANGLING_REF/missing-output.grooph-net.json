@@ -1,0 +1,20 @@
+{
+  "groophNet": 0,
+  "id": "missing-output",
+  "name": "Missing output",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input",
+      "name": "Features"
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-scores",
+      "from": "features",
+      "to": "scores"
+    }
+  ]
+}

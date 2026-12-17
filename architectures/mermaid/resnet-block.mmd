@@ -1,0 +1,89 @@
+%% grooph mermaid: ResNet blocks
+%% Params, paths, symbols, broadcast, stopGradient, and parallel live only in the net document.
+flowchart BT
+  subgraph n_basic["Basic block"]
+    n_basic_x(["x"])
+    n_basic_conv_1("3 × 3 convolution")
+    n_basic_bn_1("Batch norm")
+    n_basic_relu_1("ReLU")
+    n_basic_conv_2("3 × 3 convolution")
+    n_basic_bn_2("Batch norm")
+    n_basic_add(("Add"))
+    n_basic_relu("ReLU")
+    n_basic_x -->|"B × 64 × 56 × 56"| n_basic_conv_1
+    n_basic_conv_1 -->|"B × 64 × 56 × 56"| n_basic_bn_1
+    n_basic_bn_1 -->|"B × 64 × 56 × 56"| n_basic_relu_1
+    n_basic_relu_1 -->|"B × 64 × 56 × 56"| n_basic_conv_2
+    n_basic_conv_2 -->|"B × 64 × 56 × 56"| n_basic_bn_2
+    n_basic_bn_2 -->|"B × 64 × 56 × 56"| n_basic_add
+    n_basic_x ==>|"B × 64 × 56 × 56"| n_basic_add
+    n_basic_add -->|"B × 64 × 56 × 56"| n_basic_relu
+  end
+  n_basic_input(["Input"])
+  n_basic_output(["Output"])
+  subgraph n_downsample["Downsampling"]
+    n_downsample_x(["x"])
+    n_downsample_conv_1("3 × 3 convolution")
+    n_downsample_bn_1("Batch norm")
+    n_downsample_relu_1("ReLU")
+    n_downsample_conv_2("3 × 3 convolution")
+    n_downsample_bn_2("Batch norm")
+    n_downsample_add(("Add"))
+    n_downsample_projection("Projection")
+    n_downsample_projection_bn("Batch norm")
+    n_downsample_relu("ReLU")
+    n_downsample_x -->|"B × 64 × 56 × 56"| n_downsample_conv_1
+    n_downsample_conv_1 -->|"B × 128 × 28 × 28"| n_downsample_bn_1
+    n_downsample_bn_1 -->|"B × 128 × 28 × 28"| n_downsample_relu_1
+    n_downsample_relu_1 -->|"B × 128 × 28 × 28"| n_downsample_conv_2
+    n_downsample_conv_2 -->|"B × 128 × 28 × 28"| n_downsample_bn_2
+    n_downsample_bn_2 -->|"B × 128 × 28 × 28"| n_downsample_add
+    n_downsample_x -->|"B × 64 × 56 × 56"| n_downsample_projection
+    n_downsample_projection -->|"B × 128 × 28 × 28"| n_downsample_projection_bn
+    n_downsample_projection_bn -->|"B × 128 × 28 × 28"| n_downsample_add
+    n_downsample_add -->|"B × 128 × 28 × 28"| n_downsample_relu
+  end
+  n_downsample_input(["Input"])
+  n_downsample_output(["Output"])
+  subgraph n_bottleneck["Bottleneck"]
+    n_bottleneck_x(["x"])
+    n_bottleneck_conv_1("1 × 1 convolution")
+    n_bottleneck_bn_1("Batch norm")
+    n_bottleneck_relu_1("ReLU")
+    n_bottleneck_conv_2("3 × 3 convolution")
+    n_bottleneck_bn_2("Batch norm")
+    n_bottleneck_relu_2("ReLU")
+    n_bottleneck_conv_3("1 × 1 convolution")
+    n_bottleneck_bn_3("Batch norm")
+    n_bottleneck_add(("Add"))
+    n_bottleneck_relu("ReLU")
+    n_bottleneck_x -->|"B × 256 × 56 × 56"| n_bottleneck_conv_1
+    n_bottleneck_conv_1 -->|"B × 64 × 56 × 56"| n_bottleneck_bn_1
+    n_bottleneck_bn_1 -->|"B × 64 × 56 × 56"| n_bottleneck_relu_1
+    n_bottleneck_relu_1 -->|"B × 64 × 56 × 56"| n_bottleneck_conv_2
+    n_bottleneck_conv_2 -->|"B × 64 × 56 × 56"| n_bottleneck_bn_2
+    n_bottleneck_bn_2 -->|"B × 64 × 56 × 56"| n_bottleneck_relu_2
+    n_bottleneck_relu_2 -->|"B × 64 × 56 × 56"| n_bottleneck_conv_3
+    n_bottleneck_conv_3 -->|"B × 256 × 56 × 56"| n_bottleneck_bn_3
+    n_bottleneck_bn_3 -->|"B × 256 × 56 × 56"| n_bottleneck_add
+    n_bottleneck_x ==>|"B × 256 × 56 × 56"| n_bottleneck_add
+    n_bottleneck_add -->|"B × 256 × 56 × 56"| n_bottleneck_relu
+  end
+  n_bottleneck_input(["Input"])
+  n_bottleneck_output(["Output"])
+  n_basic_input -->|"B × 64 × 56 × 56"| n_basic_x
+  n_basic_relu -->|"B × 64 × 56 × 56"| n_basic_output
+  n_downsample_input -->|"B × 64 × 56 × 56"| n_downsample_x
+  n_downsample_relu -->|"B × 128 × 28 × 28"| n_downsample_output
+  n_bottleneck_input -->|"B × 256 × 56 × 56"| n_bottleneck_x
+  n_bottleneck_relu -->|"B × 256 × 56 × 56"| n_bottleneck_output
+  classDef ends fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_basic_x,n_basic_input,n_basic_output,n_downsample_x,n_downsample_input,n_downsample_output,n_bottleneck_x,n_bottleneck_input,n_bottleneck_output ends
+  classDef layers fill:#fdfefe,stroke:#2b5f9e,color:#1a201e
+  class n_basic_conv_1,n_basic_conv_2,n_downsample_conv_1,n_downsample_conv_2,n_downsample_projection,n_bottleneck_conv_1,n_bottleneck_conv_2,n_bottleneck_conv_3 layers
+  classDef normalization fill:#fdfefe,stroke:#955500,color:#1a201e
+  class n_basic_bn_1,n_basic_bn_2,n_downsample_bn_1,n_downsample_bn_2,n_downsample_projection_bn,n_bottleneck_bn_1,n_bottleneck_bn_2,n_bottleneck_bn_3 normalization
+  classDef activation fill:#fdfefe,stroke:#1f7a4d,color:#1a201e
+  class n_basic_relu_1,n_basic_relu,n_downsample_relu_1,n_downsample_relu,n_bottleneck_relu_1,n_bottleneck_relu_2,n_bottleneck_relu activation
+  classDef join fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_basic_add,n_downsample_add,n_bottleneck_add join

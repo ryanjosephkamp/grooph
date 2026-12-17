@@ -1,0 +1,1048 @@
+{
+  "groophNet": 0,
+  "id": "unet",
+  "name": "U-Net",
+  "version": 1,
+  "description": "U-Net assigns a class to each pixel in the center of an image. Follow each horizontal skip to see how the decoder recovers detail from the encoder. The two convolutions at each level shrink the image, so the copied features need a crop.",
+  "sources": [
+    {
+      "title": "U-Net: Convolutional Networks for Biomedical Image Segmentation",
+      "authors": "Ronneberger et al.",
+      "year": 2015,
+      "url": "https://arxiv.org/abs/1505.04597",
+      "figure": "Figure 1"
+    }
+  ],
+  "symbols": [
+    {
+      "name": "B",
+      "meaning": "batch size"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "image",
+      "kind": "input",
+      "name": "Input image",
+      "place": {
+        "rank": 1,
+        "lane": 0
+      }
+    },
+    {
+      "id": "down-1",
+      "kind": "block",
+      "name": "Down · 64",
+      "collapsed": true,
+      "flow": "right",
+      "place": {
+        "rank": 2,
+        "lane": 0
+      }
+    },
+    {
+      "id": "down-1-conv-1",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "down-1",
+      "params": {
+        "channels": 64,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "down-1-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "down-1",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "down-1-conv-2",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "down-1",
+      "params": {
+        "channels": 64,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "down-1-relu-2",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "down-1",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "down-1-pool",
+      "kind": "pool",
+      "name": "Max pool",
+      "parent": "down-1",
+      "params": {
+        "kernel": "2 × 2",
+        "op": "max",
+        "padding": 0,
+        "stride": 2
+      }
+    },
+    {
+      "id": "down-2",
+      "kind": "block",
+      "name": "Down · 128",
+      "collapsed": true,
+      "flow": "right",
+      "place": {
+        "rank": 3,
+        "lane": 0
+      }
+    },
+    {
+      "id": "down-2-conv-1",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "down-2",
+      "params": {
+        "channels": 128,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "down-2-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "down-2",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "down-2-conv-2",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "down-2",
+      "params": {
+        "channels": 128,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "down-2-relu-2",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "down-2",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "down-2-pool",
+      "kind": "pool",
+      "name": "Max pool",
+      "parent": "down-2",
+      "params": {
+        "kernel": "2 × 2",
+        "op": "max",
+        "padding": 0,
+        "stride": 2
+      }
+    },
+    {
+      "id": "down-3",
+      "kind": "block",
+      "name": "Down · 256",
+      "collapsed": true,
+      "flow": "right",
+      "place": {
+        "rank": 4,
+        "lane": 0
+      }
+    },
+    {
+      "id": "down-3-conv-1",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "down-3",
+      "params": {
+        "channels": 256,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "down-3-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "down-3",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "down-3-conv-2",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "down-3",
+      "params": {
+        "channels": 256,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "down-3-relu-2",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "down-3",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "down-3-pool",
+      "kind": "pool",
+      "name": "Max pool",
+      "parent": "down-3",
+      "params": {
+        "kernel": "2 × 2",
+        "op": "max",
+        "padding": 0,
+        "stride": 2
+      }
+    },
+    {
+      "id": "down-4",
+      "kind": "block",
+      "name": "Down · 512",
+      "collapsed": true,
+      "flow": "right",
+      "place": {
+        "rank": 5,
+        "lane": 0
+      }
+    },
+    {
+      "id": "down-4-conv-1",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "down-4",
+      "params": {
+        "channels": 512,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "down-4-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "down-4",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "down-4-conv-2",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "down-4",
+      "params": {
+        "channels": 512,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "down-4-relu-2",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "down-4",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "down-4-pool",
+      "kind": "pool",
+      "name": "Max pool",
+      "parent": "down-4",
+      "params": {
+        "kernel": "2 × 2",
+        "op": "max",
+        "padding": 0,
+        "stride": 2
+      }
+    },
+    {
+      "id": "bottom",
+      "kind": "block",
+      "name": "Bottom · 1024",
+      "collapsed": true,
+      "flow": "right",
+      "place": {
+        "rank": 6,
+        "lane": 1
+      }
+    },
+    {
+      "id": "bottom-conv-1",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "bottom",
+      "params": {
+        "channels": 1024,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "bottom-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "bottom",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "bottom-conv-2",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "bottom",
+      "params": {
+        "channels": 1024,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "bottom-relu-2",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "bottom",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "up-4",
+      "kind": "block",
+      "name": "Up · 512",
+      "collapsed": true,
+      "flow": "right",
+      "place": {
+        "rank": 5,
+        "lane": 2
+      }
+    },
+    {
+      "id": "up-4-upconv",
+      "kind": "conv",
+      "name": "Up-convolution",
+      "parent": "up-4",
+      "params": {
+        "channels": 512,
+        "kernel": "2 × 2",
+        "padding": 0,
+        "stride": 2,
+        "transposed": true
+      }
+    },
+    {
+      "id": "up-4-crop",
+      "kind": "crop",
+      "name": "Center crop",
+      "parent": "up-4",
+      "params": {
+        "border": 4
+      },
+      "note": "The border gives the number of pixels per side. Crop the copied features to match the up-convolution after the unpadded convolutions shrink the image."
+    },
+    {
+      "id": "up-4-concat",
+      "kind": "concat",
+      "parent": "up-4"
+    },
+    {
+      "id": "up-4-conv-1",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "up-4",
+      "params": {
+        "channels": 512,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "up-4-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "up-4",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "up-4-conv-2",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "up-4",
+      "params": {
+        "channels": 512,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "up-4-relu-2",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "up-4",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "up-3",
+      "kind": "block",
+      "name": "Up · 256",
+      "collapsed": true,
+      "flow": "right",
+      "place": {
+        "rank": 4,
+        "lane": 2
+      }
+    },
+    {
+      "id": "up-3-upconv",
+      "kind": "conv",
+      "name": "Up-convolution",
+      "parent": "up-3",
+      "params": {
+        "channels": 256,
+        "kernel": "2 × 2",
+        "padding": 0,
+        "stride": 2,
+        "transposed": true
+      }
+    },
+    {
+      "id": "up-3-crop",
+      "kind": "crop",
+      "name": "Center crop",
+      "parent": "up-3",
+      "params": {
+        "border": 16
+      },
+      "note": "The border gives the number of pixels per side. Crop the copied features to match the up-convolution after the unpadded convolutions shrink the image."
+    },
+    {
+      "id": "up-3-concat",
+      "kind": "concat",
+      "parent": "up-3"
+    },
+    {
+      "id": "up-3-conv-1",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "up-3",
+      "params": {
+        "channels": 256,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "up-3-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "up-3",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "up-3-conv-2",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "up-3",
+      "params": {
+        "channels": 256,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "up-3-relu-2",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "up-3",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "up-2",
+      "kind": "block",
+      "name": "Up · 128",
+      "collapsed": true,
+      "flow": "right",
+      "place": {
+        "rank": 3,
+        "lane": 2
+      }
+    },
+    {
+      "id": "up-2-upconv",
+      "kind": "conv",
+      "name": "Up-convolution",
+      "parent": "up-2",
+      "params": {
+        "channels": 128,
+        "kernel": "2 × 2",
+        "padding": 0,
+        "stride": 2,
+        "transposed": true
+      }
+    },
+    {
+      "id": "up-2-crop",
+      "kind": "crop",
+      "name": "Center crop",
+      "parent": "up-2",
+      "params": {
+        "border": 40
+      },
+      "note": "The border gives the number of pixels per side. Crop the copied features to match the up-convolution after the unpadded convolutions shrink the image."
+    },
+    {
+      "id": "up-2-concat",
+      "kind": "concat",
+      "parent": "up-2"
+    },
+    {
+      "id": "up-2-conv-1",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "up-2",
+      "params": {
+        "channels": 128,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "up-2-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "up-2",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "up-2-conv-2",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "up-2",
+      "params": {
+        "channels": 128,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "up-2-relu-2",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "up-2",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "up-1",
+      "kind": "block",
+      "name": "Up · 64",
+      "collapsed": true,
+      "flow": "right",
+      "place": {
+        "rank": 2,
+        "lane": 2
+      }
+    },
+    {
+      "id": "up-1-upconv",
+      "kind": "conv",
+      "name": "Up-convolution",
+      "parent": "up-1",
+      "params": {
+        "channels": 64,
+        "kernel": "2 × 2",
+        "padding": 0,
+        "stride": 2,
+        "transposed": true
+      }
+    },
+    {
+      "id": "up-1-crop",
+      "kind": "crop",
+      "name": "Center crop",
+      "parent": "up-1",
+      "params": {
+        "border": 88
+      },
+      "note": "The border gives the number of pixels per side. Crop the copied features to match the up-convolution after the unpadded convolutions shrink the image."
+    },
+    {
+      "id": "up-1-concat",
+      "kind": "concat",
+      "parent": "up-1"
+    },
+    {
+      "id": "up-1-conv-1",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "up-1",
+      "params": {
+        "channels": 64,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "up-1-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "up-1",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "up-1-conv-2",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "up-1",
+      "params": {
+        "channels": 64,
+        "kernel": "3 × 3",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "up-1-relu-2",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "up-1",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "class-map",
+      "kind": "conv",
+      "name": "Class scores",
+      "params": {
+        "channels": 2,
+        "kernel": "1 × 1",
+        "padding": 0,
+        "stride": 1
+      },
+      "place": {
+        "rank": 1,
+        "lane": 2
+      }
+    },
+    {
+      "id": "output",
+      "kind": "output",
+      "name": "Segmentation",
+      "place": {
+        "rank": 0,
+        "lane": 2
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "image-to-down-1-conv-1",
+      "from": "image",
+      "to": "down-1-conv-1",
+      "shape": "B × 1 × 572 × 572"
+    },
+    {
+      "id": "down-1-conv-1-to-down-1-relu-1",
+      "from": "down-1-conv-1",
+      "to": "down-1-relu-1",
+      "shape": "B × 64 × 570 × 570"
+    },
+    {
+      "id": "down-1-relu-1-to-down-1-conv-2",
+      "from": "down-1-relu-1",
+      "to": "down-1-conv-2",
+      "shape": "B × 64 × 570 × 570"
+    },
+    {
+      "id": "down-1-conv-2-to-down-1-relu-2",
+      "from": "down-1-conv-2",
+      "to": "down-1-relu-2",
+      "shape": "B × 64 × 568 × 568"
+    },
+    {
+      "id": "down-1-relu-2-to-down-1-pool",
+      "from": "down-1-relu-2",
+      "to": "down-1-pool",
+      "shape": "B × 64 × 568 × 568"
+    },
+    {
+      "id": "down-1-pool-to-down-2-conv-1",
+      "from": "down-1-pool",
+      "to": "down-2-conv-1",
+      "shape": "B × 64 × 284 × 284"
+    },
+    {
+      "id": "down-2-conv-1-to-down-2-relu-1",
+      "from": "down-2-conv-1",
+      "to": "down-2-relu-1",
+      "shape": "B × 128 × 282 × 282"
+    },
+    {
+      "id": "down-2-relu-1-to-down-2-conv-2",
+      "from": "down-2-relu-1",
+      "to": "down-2-conv-2",
+      "shape": "B × 128 × 282 × 282"
+    },
+    {
+      "id": "down-2-conv-2-to-down-2-relu-2",
+      "from": "down-2-conv-2",
+      "to": "down-2-relu-2",
+      "shape": "B × 128 × 280 × 280"
+    },
+    {
+      "id": "down-2-relu-2-to-down-2-pool",
+      "from": "down-2-relu-2",
+      "to": "down-2-pool",
+      "shape": "B × 128 × 280 × 280"
+    },
+    {
+      "id": "down-2-pool-to-down-3-conv-1",
+      "from": "down-2-pool",
+      "to": "down-3-conv-1",
+      "shape": "B × 128 × 140 × 140"
+    },
+    {
+      "id": "down-3-conv-1-to-down-3-relu-1",
+      "from": "down-3-conv-1",
+      "to": "down-3-relu-1",
+      "shape": "B × 256 × 138 × 138"
+    },
+    {
+      "id": "down-3-relu-1-to-down-3-conv-2",
+      "from": "down-3-relu-1",
+      "to": "down-3-conv-2",
+      "shape": "B × 256 × 138 × 138"
+    },
+    {
+      "id": "down-3-conv-2-to-down-3-relu-2",
+      "from": "down-3-conv-2",
+      "to": "down-3-relu-2",
+      "shape": "B × 256 × 136 × 136"
+    },
+    {
+      "id": "down-3-relu-2-to-down-3-pool",
+      "from": "down-3-relu-2",
+      "to": "down-3-pool",
+      "shape": "B × 256 × 136 × 136"
+    },
+    {
+      "id": "down-3-pool-to-down-4-conv-1",
+      "from": "down-3-pool",
+      "to": "down-4-conv-1",
+      "shape": "B × 256 × 68 × 68"
+    },
+    {
+      "id": "down-4-conv-1-to-down-4-relu-1",
+      "from": "down-4-conv-1",
+      "to": "down-4-relu-1",
+      "shape": "B × 512 × 66 × 66"
+    },
+    {
+      "id": "down-4-relu-1-to-down-4-conv-2",
+      "from": "down-4-relu-1",
+      "to": "down-4-conv-2",
+      "shape": "B × 512 × 66 × 66"
+    },
+    {
+      "id": "down-4-conv-2-to-down-4-relu-2",
+      "from": "down-4-conv-2",
+      "to": "down-4-relu-2",
+      "shape": "B × 512 × 64 × 64"
+    },
+    {
+      "id": "down-4-relu-2-to-down-4-pool",
+      "from": "down-4-relu-2",
+      "to": "down-4-pool",
+      "shape": "B × 512 × 64 × 64"
+    },
+    {
+      "id": "down-4-pool-to-bottom-conv-1",
+      "from": "down-4-pool",
+      "to": "bottom-conv-1",
+      "shape": "B × 512 × 32 × 32"
+    },
+    {
+      "id": "bottom-conv-1-to-bottom-relu-1",
+      "from": "bottom-conv-1",
+      "to": "bottom-relu-1",
+      "shape": "B × 1024 × 30 × 30"
+    },
+    {
+      "id": "bottom-relu-1-to-bottom-conv-2",
+      "from": "bottom-relu-1",
+      "to": "bottom-conv-2",
+      "shape": "B × 1024 × 30 × 30"
+    },
+    {
+      "id": "bottom-conv-2-to-bottom-relu-2",
+      "from": "bottom-conv-2",
+      "to": "bottom-relu-2",
+      "shape": "B × 1024 × 28 × 28"
+    },
+    {
+      "id": "bottom-relu-2-to-up-4-upconv",
+      "from": "bottom-relu-2",
+      "to": "up-4-upconv",
+      "shape": "B × 1024 × 28 × 28"
+    },
+    {
+      "id": "down-4-relu-2-to-up-4-crop",
+      "from": "down-4-relu-2",
+      "to": "up-4-crop",
+      "shape": "B × 512 × 64 × 64",
+      "role": "skip"
+    },
+    {
+      "id": "up-4-upconv-to-up-4-concat",
+      "from": "up-4-upconv",
+      "to": "up-4-concat",
+      "shape": "B × 512 × 56 × 56"
+    },
+    {
+      "id": "up-4-crop-to-up-4-concat",
+      "from": "up-4-crop",
+      "to": "up-4-concat",
+      "shape": "B × 512 × 56 × 56"
+    },
+    {
+      "id": "up-4-concat-to-up-4-conv-1",
+      "from": "up-4-concat",
+      "to": "up-4-conv-1",
+      "shape": "B × 1024 × 56 × 56"
+    },
+    {
+      "id": "up-4-conv-1-to-up-4-relu-1",
+      "from": "up-4-conv-1",
+      "to": "up-4-relu-1",
+      "shape": "B × 512 × 54 × 54"
+    },
+    {
+      "id": "up-4-relu-1-to-up-4-conv-2",
+      "from": "up-4-relu-1",
+      "to": "up-4-conv-2",
+      "shape": "B × 512 × 54 × 54"
+    },
+    {
+      "id": "up-4-conv-2-to-up-4-relu-2",
+      "from": "up-4-conv-2",
+      "to": "up-4-relu-2",
+      "shape": "B × 512 × 52 × 52"
+    },
+    {
+      "id": "up-4-relu-2-to-up-3-upconv",
+      "from": "up-4-relu-2",
+      "to": "up-3-upconv",
+      "shape": "B × 512 × 52 × 52"
+    },
+    {
+      "id": "down-3-relu-2-to-up-3-crop",
+      "from": "down-3-relu-2",
+      "to": "up-3-crop",
+      "shape": "B × 256 × 136 × 136",
+      "role": "skip"
+    },
+    {
+      "id": "up-3-upconv-to-up-3-concat",
+      "from": "up-3-upconv",
+      "to": "up-3-concat",
+      "shape": "B × 256 × 104 × 104"
+    },
+    {
+      "id": "up-3-crop-to-up-3-concat",
+      "from": "up-3-crop",
+      "to": "up-3-concat",
+      "shape": "B × 256 × 104 × 104"
+    },
+    {
+      "id": "up-3-concat-to-up-3-conv-1",
+      "from": "up-3-concat",
+      "to": "up-3-conv-1",
+      "shape": "B × 512 × 104 × 104"
+    },
+    {
+      "id": "up-3-conv-1-to-up-3-relu-1",
+      "from": "up-3-conv-1",
+      "to": "up-3-relu-1",
+      "shape": "B × 256 × 102 × 102"
+    },
+    {
+      "id": "up-3-relu-1-to-up-3-conv-2",
+      "from": "up-3-relu-1",
+      "to": "up-3-conv-2",
+      "shape": "B × 256 × 102 × 102"
+    },
+    {
+      "id": "up-3-conv-2-to-up-3-relu-2",
+      "from": "up-3-conv-2",
+      "to": "up-3-relu-2",
+      "shape": "B × 256 × 100 × 100"
+    },
+    {
+      "id": "up-3-relu-2-to-up-2-upconv",
+      "from": "up-3-relu-2",
+      "to": "up-2-upconv",
+      "shape": "B × 256 × 100 × 100"
+    },
+    {
+      "id": "down-2-relu-2-to-up-2-crop",
+      "from": "down-2-relu-2",
+      "to": "up-2-crop",
+      "shape": "B × 128 × 280 × 280",
+      "role": "skip"
+    },
+    {
+      "id": "up-2-upconv-to-up-2-concat",
+      "from": "up-2-upconv",
+      "to": "up-2-concat",
+      "shape": "B × 128 × 200 × 200"
+    },
+    {
+      "id": "up-2-crop-to-up-2-concat",
+      "from": "up-2-crop",
+      "to": "up-2-concat",
+      "shape": "B × 128 × 200 × 200"
+    },
+    {
+      "id": "up-2-concat-to-up-2-conv-1",
+      "from": "up-2-concat",
+      "to": "up-2-conv-1",
+      "shape": "B × 256 × 200 × 200"
+    },
+    {
+      "id": "up-2-conv-1-to-up-2-relu-1",
+      "from": "up-2-conv-1",
+      "to": "up-2-relu-1",
+      "shape": "B × 128 × 198 × 198"
+    },
+    {
+      "id": "up-2-relu-1-to-up-2-conv-2",
+      "from": "up-2-relu-1",
+      "to": "up-2-conv-2",
+      "shape": "B × 128 × 198 × 198"
+    },
+    {
+      "id": "up-2-conv-2-to-up-2-relu-2",
+      "from": "up-2-conv-2",
+      "to": "up-2-relu-2",
+      "shape": "B × 128 × 196 × 196"
+    },
+    {
+      "id": "up-2-relu-2-to-up-1-upconv",
+      "from": "up-2-relu-2",
+      "to": "up-1-upconv",
+      "shape": "B × 128 × 196 × 196"
+    },
+    {
+      "id": "down-1-relu-2-to-up-1-crop",
+      "from": "down-1-relu-2",
+      "to": "up-1-crop",
+      "shape": "B × 64 × 568 × 568",
+      "role": "skip"
+    },
+    {
+      "id": "up-1-upconv-to-up-1-concat",
+      "from": "up-1-upconv",
+      "to": "up-1-concat",
+      "shape": "B × 64 × 392 × 392"
+    },
+    {
+      "id": "up-1-crop-to-up-1-concat",
+      "from": "up-1-crop",
+      "to": "up-1-concat",
+      "shape": "B × 64 × 392 × 392"
+    },
+    {
+      "id": "up-1-concat-to-up-1-conv-1",
+      "from": "up-1-concat",
+      "to": "up-1-conv-1",
+      "shape": "B × 128 × 392 × 392"
+    },
+    {
+      "id": "up-1-conv-1-to-up-1-relu-1",
+      "from": "up-1-conv-1",
+      "to": "up-1-relu-1",
+      "shape": "B × 64 × 390 × 390"
+    },
+    {
+      "id": "up-1-relu-1-to-up-1-conv-2",
+      "from": "up-1-relu-1",
+      "to": "up-1-conv-2",
+      "shape": "B × 64 × 390 × 390"
+    },
+    {
+      "id": "up-1-conv-2-to-up-1-relu-2",
+      "from": "up-1-conv-2",
+      "to": "up-1-relu-2",
+      "shape": "B × 64 × 388 × 388"
+    },
+    {
+      "id": "up-1-relu-2-to-class-map",
+      "from": "up-1-relu-2",
+      "to": "class-map",
+      "shape": "B × 64 × 388 × 388"
+    },
+    {
+      "id": "class-map-to-output",
+      "from": "class-map",
+      "to": "output",
+      "shape": "B × 2 × 388 × 388"
+    }
+  ]
+}

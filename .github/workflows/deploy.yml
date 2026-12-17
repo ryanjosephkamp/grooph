@@ -51,6 +51,7 @@ jobs:
         run: |
           pnpm --filter @grooph/core build
           node scripts/patterns-index.mjs --check
+          node scripts/architectures-index.mjs --check
           cp -R patterns apps/web/dist/patterns
           test -f apps/web/dist/patterns/glyphs/review-gate.svg
 

@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-import { byHandLines, hasErrors, isMapLike, isProposalSetLike, mapShape, mapShapeLine, parseGraphText, parseMapText, validate, validateMap } from "@grooph/core";
+import { byHandLines, hasErrors, isMapLike, isProposalSetLike, mapShape, mapShapeLine, parseGraphText, parseMapText, validate, validateMap, validateNet } from "@grooph/core";
 
 import { readText } from "../io.js";
 import { printIssues, printNext, type Output } from "../print.js";
+import { asNet, netCounts } from "./net.js";
 import { onlyAPlansLacks } from "./plan.js";
 
 export type ValidateFlags = { forExport?: boolean; loops?: boolean; json?: boolean };
@@ -21,6 +22,18 @@ const parsesAsProposalSet = (text: string): boolean => looksLike(text, isProposa
 /** `grooph validate <file>` — exit 1 when the document has errors. */
 export function validateCommand(io: Output, file: string, flags: ValidateFlags = {}): number {
   const text = readText(file);
+
+  const parsedNet = asNet(text);
+  if (parsedNet) {
+    const { net } = parsedNet;
+    const issues = net ? validateNet(net) : parsedNet.issues;
+    if (flags.json) io.out(JSON.stringify({ file, ok: !hasErrors(issues), kind: "net", issues }, null, 2));
+    else {
+      if (net) io.out(`${net.id}: ${netCounts(net).line}`);
+      printIssues(io, issues, file);
+    }
+    return hasErrors(issues) ? 1 : 0;
+  }
 
   // A proposal set is not a graph: say so, and point to the command that checks one (review 0006, finding 5).
   if (parsesAsProposalSet(text)) {

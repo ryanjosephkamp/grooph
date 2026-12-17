@@ -19,3 +19,8 @@ export const RUN_SCHEMA_PATH = fileURLToPath(
 export const MAP_SCHEMA_PATH = fileURLToPath(
   new URL("../../../schema/grooph-map-0.schema.json", import.meta.url),
 );
+
+/** Absolute path of the published net schema (docs/nets.md §1). */
+export const NET_SCHEMA_PATH = fileURLToPath(
+  new URL("../../../schema/grooph-net-0.schema.json", import.meta.url),
+);

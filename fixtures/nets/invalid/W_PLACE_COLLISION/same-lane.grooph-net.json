@@ -1,0 +1,31 @@
+{
+  "groophNet": 0,
+  "id": "same-lane",
+  "name": "Two siblings in the same place",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input",
+      "place": {
+        "rank": 0,
+        "lane": 0
+      }
+    },
+    {
+      "id": "scores",
+      "kind": "linear",
+      "place": {
+        "rank": 0,
+        "lane": 0
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-scores",
+      "from": "features",
+      "to": "scores"
+    }
+  ]
+}

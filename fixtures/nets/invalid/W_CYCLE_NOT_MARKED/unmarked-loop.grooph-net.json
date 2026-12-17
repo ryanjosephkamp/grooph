@@ -1,0 +1,28 @@
+{
+  "groophNet": 0,
+  "id": "unmarked-loop",
+  "name": "Unmarked sampling loop",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "sample",
+      "kind": "sample"
+    },
+    {
+      "id": "step",
+      "kind": "scheduler"
+    }
+  ],
+  "links": [
+    {
+      "id": "step-to-sample",
+      "from": "step",
+      "to": "sample"
+    },
+    {
+      "id": "sample-to-step",
+      "from": "sample",
+      "to": "step"
+    }
+  ]
+}

@@ -1,0 +1,294 @@
+{
+  "groophNet": 0,
+  "id": "encoder-decoder",
+  "name": "Encoder and decoder",
+  "version": 1,
+  "flow": "up",
+  "symbols": [
+    {
+      "name": "B",
+      "meaning": "Examples in a batch"
+    },
+    {
+      "name": "n",
+      "meaning": "Sequence length"
+    },
+    {
+      "name": "d_model",
+      "value": "512",
+      "meaning": "Embedding width"
+    },
+    {
+      "name": "N",
+      "value": "6",
+      "meaning": "Layers in each stack"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "source",
+      "kind": "embedding",
+      "name": "Input embedding"
+    },
+    {
+      "id": "source-pos",
+      "kind": "positional-encoding",
+      "name": "Position",
+      "params": {
+        "type": "sinusoidal"
+      }
+    },
+    {
+      "id": "source-sum",
+      "kind": "add"
+    },
+    {
+      "id": "encoder",
+      "kind": "block",
+      "name": "Encoder",
+      "repeat": "N"
+    },
+    {
+      "id": "source-layer-0",
+      "kind": "attention",
+      "name": "Self-attention",
+      "parent": "encoder"
+    },
+    {
+      "id": "source-norm-0",
+      "kind": "norm",
+      "name": "Add & norm",
+      "parent": "encoder"
+    },
+    {
+      "id": "source-layer-1",
+      "kind": "feed-forward",
+      "name": "Feed forward",
+      "parent": "encoder"
+    },
+    {
+      "id": "source-norm-1",
+      "kind": "norm",
+      "name": "Add & norm",
+      "parent": "encoder"
+    },
+    {
+      "id": "target",
+      "kind": "embedding",
+      "name": "Output embedding"
+    },
+    {
+      "id": "target-pos",
+      "kind": "positional-encoding",
+      "name": "Position",
+      "params": {
+        "type": "sinusoidal"
+      }
+    },
+    {
+      "id": "target-sum",
+      "kind": "add"
+    },
+    {
+      "id": "decoder",
+      "kind": "block",
+      "name": "Decoder",
+      "repeat": "N"
+    },
+    {
+      "id": "target-layer-0",
+      "kind": "attention",
+      "name": "Masked self-attention",
+      "parent": "decoder"
+    },
+    {
+      "id": "target-norm-0",
+      "kind": "norm",
+      "name": "Add & norm",
+      "parent": "decoder"
+    },
+    {
+      "id": "cross-attention",
+      "kind": "attention",
+      "name": "Cross-attention",
+      "parent": "decoder"
+    },
+    {
+      "id": "target-norm-1",
+      "kind": "norm",
+      "name": "Add & norm",
+      "parent": "decoder"
+    },
+    {
+      "id": "target-layer-2",
+      "kind": "feed-forward",
+      "name": "Feed forward",
+      "parent": "decoder"
+    },
+    {
+      "id": "target-norm-2",
+      "kind": "norm",
+      "name": "Add & norm",
+      "parent": "decoder"
+    },
+    {
+      "id": "linear",
+      "kind": "linear"
+    },
+    {
+      "id": "softmax",
+      "kind": "softmax"
+    },
+    {
+      "id": "output",
+      "kind": "output",
+      "name": "Probabilities"
+    }
+  ],
+  "links": [
+    {
+      "id": "source-to-source-sum",
+      "from": "source",
+      "to": "source-sum",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "source-pos-to-source-sum",
+      "from": "source-pos",
+      "to": "source-sum",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "source-sum-to-source-layer-0",
+      "from": "source-sum",
+      "to": "source-layer-0",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "source-layer-0-to-source-norm-0",
+      "from": "source-layer-0",
+      "to": "source-norm-0",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "source-sum-to-source-norm-0",
+      "from": "source-sum",
+      "to": "source-norm-0",
+      "shape": "B × n × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "source-norm-0-to-source-layer-1",
+      "from": "source-norm-0",
+      "to": "source-layer-1",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "source-layer-1-to-source-norm-1",
+      "from": "source-layer-1",
+      "to": "source-norm-1",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "source-norm-0-to-source-norm-1",
+      "from": "source-norm-0",
+      "to": "source-norm-1",
+      "shape": "B × n × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "target-to-target-sum",
+      "from": "target",
+      "to": "target-sum",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "target-pos-to-target-sum",
+      "from": "target-pos",
+      "to": "target-sum",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "target-sum-to-target-layer-0",
+      "from": "target-sum",
+      "to": "target-layer-0",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "target-layer-0-to-target-norm-0",
+      "from": "target-layer-0",
+      "to": "target-norm-0",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "target-sum-to-target-norm-0",
+      "from": "target-sum",
+      "to": "target-norm-0",
+      "shape": "B × n × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "target-norm-0-to-cross-attention",
+      "from": "target-norm-0",
+      "to": "cross-attention",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "cross-attention-to-target-norm-1",
+      "from": "cross-attention",
+      "to": "target-norm-1",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "target-norm-0-to-target-norm-1",
+      "from": "target-norm-0",
+      "to": "target-norm-1",
+      "shape": "B × n × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "target-norm-1-to-target-layer-2",
+      "from": "target-norm-1",
+      "to": "target-layer-2",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "target-layer-2-to-target-norm-2",
+      "from": "target-layer-2",
+      "to": "target-norm-2",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "target-norm-1-to-target-norm-2",
+      "from": "target-norm-1",
+      "to": "target-norm-2",
+      "shape": "B × n × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "source-norm-1-to-cross-attention",
+      "from": "source-norm-1",
+      "to": "cross-attention",
+      "shape": "B × n × d_model",
+      "broadcast": true
+    },
+    {
+      "id": "target-norm-2-to-linear",
+      "from": "target-norm-2",
+      "to": "linear",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "linear-to-softmax",
+      "from": "linear",
+      "to": "softmax",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "softmax-to-output",
+      "from": "softmax",
+      "to": "output",
+      "shape": "B × n × d_model"
+    }
+  ]
+}

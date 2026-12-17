@@ -24,10 +24,12 @@ import {
   type Graph,
   type InflateRaw,
   type IssueLike,
+  type Net,
   type OperationMap,
   type ProposalSet,
   type RunBundle,
 } from "@grooph/core";
+import { isNetLike, parseNet } from "@grooph/core/net";
 
 import { readText } from "./io.js";
 
@@ -40,6 +42,7 @@ export type Loaded =
   | { kind: "graph"; doc: Graph }
   | { kind: "proposals"; doc: ProposalSet; files: Record<string, string> }
   | { kind: "run"; doc: RunBundle }
+  | { kind: "net"; doc: Net }
   | { kind: "map"; doc: OperationMap };
 
 /** Something the user can fix, with the issue lines that say what. */
@@ -67,6 +70,11 @@ function readJson(file: string): unknown {
 /** A graph document, a proposal set with every `{ file }` candidate read and inlined, a run bundle file, or an operation map. */
 export function loadShareable(file: string, cwd = process.cwd()): Loaded {
   const json = readJson(file);
+  if (isNetLike(json)) {
+    const parsed = parseNet(json);
+    if (!parsed.net) throw new LoadError(`${file} is not a net grooph can read`, lines(parsed.issues));
+    return { kind: "net", doc: parsed.net };
+  }
   if (isMapLike(json)) {
     const parsed = parseMap(json);
     if (!parsed.map) throw new LoadError(`${file} is not an operation map grooph can read`, lines(parsed.issues));

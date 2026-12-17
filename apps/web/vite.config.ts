@@ -12,6 +12,8 @@ import { BUILT_INS, FRONT } from "./src/doors.js";
 // Core without the compiler (packages/core/src/base.ts says why); the compiler is the next line.
 const coreSource = fileURLToPath(new URL("../../packages/core/src/base.ts", import.meta.url));
 const compileSource = fileURLToPath(new URL("../../packages/core/src/compile/index.ts", import.meta.url));
+// The CLI modules used by the codec and embed tests also read net documents.
+const netSource = fileURLToPath(new URL("../../packages/core/src/net/index.ts", import.meta.url));
 // An operation map's other views are a third door into core. The map screen's piece (src/ui/map/views.tsx)
 // goes through it, is fetched when a map is drawn, and is named in the page as the compiler is.
 const mapViewsSource = fileURLToPath(new URL("../../packages/core/src/picture/map-views.ts", import.meta.url));
@@ -238,6 +240,7 @@ export default defineConfig({
     // The compiler first: it is a part of core with an address of its own, fetched when a person exports.
     alias: [
       { find: "@grooph/core/compile", replacement: compileSource },
+      { find: "@grooph/core/net", replacement: netSource },
       { find: "@grooph/core/map-views", replacement: mapViewsSource },
       { find: "@grooph/core/units", replacement: unitsSource },
       { find: "@grooph/core/themes", replacement: themesSource },

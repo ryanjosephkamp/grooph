@@ -1,0 +1,235 @@
+{
+  "groophNet": 0,
+  "id": "rag-pipeline",
+  "name": "Retrieval-augmented generation",
+  "version": 1,
+  "description": "A shared text encoder maps questions and passages into the same vector space. This pipeline sends the closest passages to a language model with the question. Lewis et al. used separate encoders and combined predictions over passages.",
+  "sources": [
+    {
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "authors": "Lewis et al.",
+      "year": 2020,
+      "url": "https://arxiv.org/abs/2005.11401"
+    }
+  ],
+  "flow": "right",
+  "symbols": [
+    {
+      "name": "B",
+      "meaning": "batch size"
+    },
+    {
+      "name": "M",
+      "meaning": "number of indexed chunks"
+    },
+    {
+      "name": "d",
+      "meaning": "features per vector"
+    },
+    {
+      "name": "k",
+      "meaning": "passages per question"
+    }
+  ],
+  "paths": [
+    {
+      "id": "index",
+      "name": "Indexing"
+    },
+    {
+      "id": "query",
+      "name": "Query"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "documents",
+      "kind": "dataset",
+      "name": "Documents",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "chunk",
+      "kind": "preprocess",
+      "name": "Split into chunks",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "doc-embedding",
+      "kind": "embedding",
+      "name": "Chunk embedding",
+      "weights": "retrieval",
+      "paths": [
+        "index"
+      ],
+      "note": "A pretrained text encoder maps each whole chunk to one d-dimensional vector."
+    },
+    {
+      "id": "store",
+      "kind": "store",
+      "name": "Vector store",
+      "note": "Store each chunk’s text alongside its vector."
+    },
+    {
+      "id": "question",
+      "kind": "input",
+      "name": "Question",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "query-embedding",
+      "kind": "embedding",
+      "name": "Question embedding",
+      "weights": "retrieval",
+      "paths": [
+        "query"
+      ],
+      "note": "The same pretrained text encoder maps each whole question to one d-dimensional vector."
+    },
+    {
+      "id": "retrieve",
+      "kind": "retriever",
+      "name": "Top-k retrieval",
+      "params": {
+        "top-k": "k"
+      },
+      "paths": [
+        "query"
+      ],
+      "note": "Look up the k nearest vectors and return the matching text."
+    },
+    {
+      "id": "prompt",
+      "kind": "prompt",
+      "name": "Build prompt",
+      "paths": [
+        "query"
+      ],
+      "place": {
+        "rank": 5
+      }
+    },
+    {
+      "id": "generator",
+      "kind": "model",
+      "name": "Language model",
+      "paths": [
+        "query"
+      ],
+      "note": "Lewis et al. froze the document encoder and marginalized the BART generator’s predictions over the retrieved passages."
+    },
+    {
+      "id": "answer",
+      "kind": "output",
+      "name": "Answer",
+      "paths": [
+        "query"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "documents-to-chunk",
+      "from": "documents",
+      "to": "chunk",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "chunk-to-doc-embedding",
+      "from": "chunk",
+      "to": "doc-embedding",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "chunk-to-store",
+      "from": "chunk",
+      "to": "store",
+      "label": "Text",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "doc-embedding-to-store",
+      "from": "doc-embedding",
+      "to": "store",
+      "shape": "M × d",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "question-to-query-embedding",
+      "from": "question",
+      "to": "query-embedding",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "query-embedding-to-retrieve",
+      "from": "query-embedding",
+      "to": "retrieve",
+      "shape": "B × d",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "store-to-retrieve",
+      "from": "store",
+      "to": "retrieve",
+      "label": "Index",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "question-to-prompt",
+      "from": "question",
+      "to": "prompt",
+      "label": "Question",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "retrieve-to-prompt",
+      "from": "retrieve",
+      "to": "prompt",
+      "shape": "B × k",
+      "label": "Passages",
+      "role": "condition",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "prompt-to-generator",
+      "from": "prompt",
+      "to": "generator",
+      "label": "Prompt",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "generator-to-answer",
+      "from": "generator",
+      "to": "answer",
+      "paths": [
+        "query"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "groophNet": 0,
+  "id": "one-way",
+  "name": "A return link with no way back",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input"
+    },
+    {
+      "id": "scores",
+      "kind": "linear"
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-scores",
+      "from": "features",
+      "to": "scores",
+      "back": true
+    }
+  ]
+}

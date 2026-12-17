@@ -2,6 +2,15 @@
 
 Each version of grooph, newest first: its date and what changed for a person using it. A version is a [tag on the repository](https://github.com/ryanjosephkamp/grooph/tags). To install or update, follow the [quickstart](quickstart.md).
 
+## Unreleased
+
+[Nets on a page](exports.md#on-any-page-without-an-iframe) use a separate script so a page that never draws a net never loads the code for one. For nets, load both files from `dist/browser/` or add `import "grooph/browser/net"` to a page that imports `grooph/browser`.
+
+```html
+<script src="./grooph.global.js"></script>
+<script src="./grooph-net.global.js"></script>
+```
+
 ## 0.5.0 · November 1, 2026
 
 - **Mermaid in and out.** `grooph mermaid` gives each loop one note that lists its stops, so Mermaid renderers draw it compactly. `grooph mermaid --agentflow` writes Mermaid's `agentflow-beta` syntax, which Mermaid labels beta. `grooph import`, and Mermaid text in the app's **Paste a document** and **Import a file**, read a flowchart or an agentflow into a diagram and say what they guessed ([pictures](exports.md)).

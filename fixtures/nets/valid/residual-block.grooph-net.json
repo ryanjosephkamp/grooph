@@ -1,0 +1,77 @@
+{
+  "groophNet": 0,
+  "id": "residual-block",
+  "name": "Residual block",
+  "version": 1,
+  "flow": "up",
+  "blocks": [
+    {
+      "id": "input",
+      "kind": "input"
+    },
+    {
+      "id": "branch",
+      "kind": "block",
+      "name": "Residual branch"
+    },
+    {
+      "id": "conv",
+      "kind": "conv",
+      "parent": "branch",
+      "params": {
+        "channels": 64,
+        "kernel": "3 × 3",
+        "padding": 1
+      }
+    },
+    {
+      "id": "norm",
+      "kind": "norm",
+      "parent": "branch",
+      "params": {
+        "type": "batch"
+      }
+    },
+    {
+      "id": "sum",
+      "kind": "add"
+    },
+    {
+      "id": "output",
+      "kind": "output"
+    }
+  ],
+  "links": [
+    {
+      "id": "input-to-conv",
+      "from": "input",
+      "to": "conv",
+      "shape": "64 × 56 × 56"
+    },
+    {
+      "id": "conv-to-norm",
+      "from": "conv",
+      "to": "norm",
+      "shape": "64 × 56 × 56"
+    },
+    {
+      "id": "norm-to-sum",
+      "from": "norm",
+      "to": "sum",
+      "shape": "64 × 56 × 56"
+    },
+    {
+      "id": "input-to-sum",
+      "from": "input",
+      "to": "sum",
+      "shape": "64 × 56 × 56",
+      "role": "skip"
+    },
+    {
+      "id": "sum-to-output",
+      "from": "sum",
+      "to": "output",
+      "shape": "64 × 56 × 56"
+    }
+  ]
+}

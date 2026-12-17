@@ -1,0 +1,26 @@
+{
+  "groophNet": 0,
+  "id": "misspelled-repeat",
+  "name": "Misspelled repeat",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input",
+      "name": "Features"
+    },
+    {
+      "id": "scores",
+      "kind": "linear",
+      "name": "Class scores",
+      "repaet": 3
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-scores",
+      "from": "features",
+      "to": "scores"
+    }
+  ]
+}

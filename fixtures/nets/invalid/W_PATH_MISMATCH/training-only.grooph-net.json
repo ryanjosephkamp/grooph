@@ -1,0 +1,39 @@
+{
+  "groophNet": 0,
+  "id": "training-only",
+  "name": "Inference needs a training-only block",
+  "version": 1,
+  "paths": [
+    {
+      "id": "train",
+      "name": "Training"
+    },
+    {
+      "id": "infer",
+      "name": "Inference"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "scores",
+      "kind": "linear"
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-scores",
+      "from": "features",
+      "to": "scores",
+      "paths": [
+        "infer"
+      ]
+    }
+  ]
+}

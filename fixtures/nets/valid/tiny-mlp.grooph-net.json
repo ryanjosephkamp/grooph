@@ -1,0 +1,79 @@
+{
+  "groophNet": 0,
+  "id": "tiny-mlp",
+  "name": "MLP classifier",
+  "version": 1,
+  "symbols": [
+    {
+      "name": "B",
+      "meaning": "Examples in a batch"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input",
+      "name": "Features"
+    },
+    {
+      "id": "hidden",
+      "kind": "linear",
+      "params": {
+        "width": 16
+      }
+    },
+    {
+      "id": "relu",
+      "kind": "activation",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "scores",
+      "kind": "linear",
+      "name": "Class scores"
+    },
+    {
+      "id": "softmax",
+      "kind": "softmax"
+    },
+    {
+      "id": "classes",
+      "kind": "output",
+      "name": "Class probabilities"
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-hidden",
+      "from": "features",
+      "to": "hidden",
+      "shape": "B × 4"
+    },
+    {
+      "id": "hidden-to-relu",
+      "from": "hidden",
+      "to": "relu",
+      "shape": "B × 16"
+    },
+    {
+      "id": "relu-to-scores",
+      "from": "relu",
+      "to": "scores",
+      "shape": "B × 16"
+    },
+    {
+      "id": "scores-to-softmax",
+      "from": "scores",
+      "to": "softmax",
+      "shape": "B × 3"
+    },
+    {
+      "id": "softmax-to-classes",
+      "from": "softmax",
+      "to": "classes",
+      "shape": "B × 3"
+    }
+  ]
+}

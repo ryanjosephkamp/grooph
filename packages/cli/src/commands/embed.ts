@@ -15,6 +15,7 @@ import {
 } from "@grooph/core";
 
 import type { Output } from "../print.js";
+import { refuseNet } from "./net.js";
 import { LoadError, deflateRaw, loadShareable, type Loaded } from "../share-io.js";
 
 /**
@@ -70,7 +71,7 @@ const attr = (text: string): string =>
     .replace(new RegExp("[" + "\\u0000-\\u001f\\u007f-\\u009f" + "\u2028" + "\u2029" + "]", "g"), (ch) => `&#${ch.charCodeAt(0)};`);
 
 /** The picture an embed opens on at a phone's width, and so its height there. */
-function pictureHeight(envelope: ShareEnvelope): number {
+function pictureHeight(envelope: Exclude<ShareEnvelope, { kind: "net" }>): number {
   const svg =
     envelope.kind === "map"
       ? mapPicture(envelope.doc)
@@ -105,6 +106,7 @@ export function resizeScript(base: string = SHARE_BASE): string {
 
 /** The two lines `grooph embed` prints for a document already checked for sharing: the frame, and the script that sizes it. */
 export function embedHtml(envelope: ShareEnvelope, flags: EmbedFlags = {}): { frame: string; script: string; src: string } {
+  if (envelope.kind === "net") throw new ShareError("this version of grooph cannot embed a net");
   const src = embedSrc(encodeSharePayload(envelope, deflateRaw), flags);
   const height = flags.height ?? Math.ceil(pictureHeight(envelope) + BAR_HEIGHT + (envelope.kind === "run" ? REPLAY_HEIGHT : 0));
   return {
@@ -149,6 +151,7 @@ export function embedCommand(io: Output, file: string, flags: EmbedFlags = {}, g
     return 1;
   }
 
+  if (loaded.kind === "net") return refuseNet(io, "embed");
   let envelope: ShareEnvelope;
   try {
     envelope = buildShareEnvelope(loaded.doc);

@@ -1,0 +1,361 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://grooph.dev/schema/grooph-net-0.schema.json",
+  "title": "grooph net v0",
+  "description": "A machine-learning architecture or pipeline, with blocks and the links between them. See docs/nets.md §1. Generated from packages/core/src/net/schema.ts.",
+  "type": "object",
+  "properties": {
+    "groophNet": {
+      "const": 0
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "\\S",
+      "minLength": 1
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "description": {
+      "type": "string"
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "maxItems": 200
+    },
+    "flow": {
+      "enum": [
+        "down",
+        "up",
+        "right",
+        "left"
+      ]
+    },
+    "symbols": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NetSymbol"
+      },
+      "maxItems": 200
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NetPath"
+      },
+      "maxItems": 50
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Block"
+      },
+      "maxItems": 1000
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Link"
+      },
+      "maxItems": 4000
+    }
+  },
+  "required": [
+    "groophNet",
+    "id",
+    "name",
+    "version",
+    "blocks",
+    "links"
+  ],
+  "$defs": {
+    "Block": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "embedding",
+                "positional-encoding",
+                "attention",
+                "route",
+                "feed-forward",
+                "linear",
+                "conv",
+                "recurrent",
+                "norm",
+                "dropout",
+                "activation",
+                "softmax",
+                "sample",
+                "scheduler",
+                "dataset",
+                "preprocess",
+                "model",
+                "loss",
+                "optimizer",
+                "metric",
+                "store",
+                "retriever",
+                "prompt",
+                "input",
+                "output",
+                "state",
+                "add",
+                "concat",
+                "multiply",
+                "reshape",
+                "split",
+                "crop",
+                "pool",
+                "upsample",
+                "op",
+                "block"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "custom": {
+                  "type": "string",
+                  "pattern": "^(?=.*\\S)[^\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]+$",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "custom"
+              ]
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 2
+            },
+            {
+              "type": "string",
+              "pattern": "\\S",
+              "minLength": 1
+            }
+          ]
+        },
+        "parallel": {
+          "type": "boolean"
+        },
+        "collapsed": {
+          "type": "boolean"
+        },
+        "flow": {
+          "enum": [
+            "down",
+            "up",
+            "right",
+            "left"
+          ]
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "propertyNames": {
+            "pattern": "\\S"
+          }
+        },
+        "formula": {
+          "type": "string"
+        },
+        "weights": {
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1
+        },
+        "frozen": {
+          "type": "boolean"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "maxItems": 10000
+        },
+        "note": {
+          "type": "string"
+        },
+        "place": {
+          "type": "object",
+          "properties": {
+            "rank": {
+              "type": "integer"
+            },
+            "lane": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ]
+    },
+    "Link": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "shape": {
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "data",
+            "skip",
+            "condition",
+            "gradient",
+            "update"
+          ]
+        },
+        "back": {
+          "type": "boolean"
+        },
+        "broadcast": {
+          "type": "boolean"
+        },
+        "stopGradient": {
+          "type": "boolean"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "maxItems": 10000
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to"
+      ]
+    },
+    "NetPath": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "NetSymbol": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string"
+        },
+        "meaning": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "minLength": 1
+        },
+        "authors": {
+          "type": "string"
+        },
+        "year": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        },
+        "figure": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ]
+    }
+  }
+}

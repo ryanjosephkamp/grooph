@@ -1,0 +1,19 @@
+{
+  "groophNet": 0,
+  "id": "parents",
+  "name": "Each block contains the other",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "outer",
+      "kind": "block",
+      "parent": "inner"
+    },
+    {
+      "id": "inner",
+      "kind": "block",
+      "parent": "outer"
+    }
+  ],
+  "links": []
+}

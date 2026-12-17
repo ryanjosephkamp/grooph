@@ -1,0 +1,325 @@
+{
+  "groophNet": 0,
+  "id": "u-shape",
+  "name": "U-Net",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "down-1",
+      "kind": "block",
+      "name": "Encoder 1",
+      "flow": "left",
+      "place": {
+        "rank": 0,
+        "lane": 0
+      }
+    },
+    {
+      "id": "conv-1",
+      "kind": "conv",
+      "name": "Conv 64",
+      "parent": "down-1"
+    },
+    {
+      "id": "pool-1",
+      "kind": "pool",
+      "name": "Pool",
+      "parent": "down-1"
+    },
+    {
+      "id": "crop-1",
+      "kind": "crop",
+      "name": "Crop",
+      "place": {
+        "rank": 0,
+        "lane": 1
+      }
+    },
+    {
+      "id": "up-1",
+      "kind": "block",
+      "name": "Decoder 1",
+      "flow": "right",
+      "place": {
+        "rank": 0,
+        "lane": 2
+      }
+    },
+    {
+      "id": "upscale-1",
+      "kind": "upsample",
+      "name": "Upsample",
+      "parent": "up-1"
+    },
+    {
+      "id": "merge-1",
+      "kind": "concat",
+      "parent": "up-1"
+    },
+    {
+      "id": "decode-1",
+      "kind": "conv",
+      "name": "Conv 64",
+      "parent": "up-1"
+    },
+    {
+      "id": "down-2",
+      "kind": "block",
+      "name": "Encoder 2",
+      "flow": "right",
+      "place": {
+        "rank": 1,
+        "lane": 0
+      }
+    },
+    {
+      "id": "conv-2",
+      "kind": "conv",
+      "name": "Conv 128",
+      "parent": "down-2"
+    },
+    {
+      "id": "pool-2",
+      "kind": "pool",
+      "name": "Pool",
+      "parent": "down-2"
+    },
+    {
+      "id": "crop-2",
+      "kind": "crop",
+      "name": "Crop",
+      "place": {
+        "rank": 1,
+        "lane": 1
+      }
+    },
+    {
+      "id": "up-2",
+      "kind": "block",
+      "name": "Decoder 2",
+      "flow": "right",
+      "place": {
+        "rank": 1,
+        "lane": 2
+      }
+    },
+    {
+      "id": "upscale-2",
+      "kind": "upsample",
+      "name": "Upsample",
+      "parent": "up-2"
+    },
+    {
+      "id": "merge-2",
+      "kind": "concat",
+      "parent": "up-2"
+    },
+    {
+      "id": "decode-2",
+      "kind": "conv",
+      "name": "Conv 128",
+      "parent": "up-2"
+    },
+    {
+      "id": "down-3",
+      "kind": "block",
+      "name": "Encoder 3",
+      "flow": "right",
+      "place": {
+        "rank": 2,
+        "lane": 0
+      }
+    },
+    {
+      "id": "conv-3",
+      "kind": "conv",
+      "name": "Conv 256",
+      "parent": "down-3"
+    },
+    {
+      "id": "pool-3",
+      "kind": "pool",
+      "name": "Pool",
+      "parent": "down-3"
+    },
+    {
+      "id": "crop-3",
+      "kind": "crop",
+      "name": "Crop",
+      "place": {
+        "rank": 2,
+        "lane": 1
+      }
+    },
+    {
+      "id": "up-3",
+      "kind": "block",
+      "name": "Decoder 3",
+      "flow": "right",
+      "place": {
+        "rank": 2,
+        "lane": 2
+      }
+    },
+    {
+      "id": "upscale-3",
+      "kind": "upsample",
+      "name": "Upsample",
+      "parent": "up-3"
+    },
+    {
+      "id": "merge-3",
+      "kind": "concat",
+      "parent": "up-3"
+    },
+    {
+      "id": "decode-3",
+      "kind": "conv",
+      "name": "Conv 256",
+      "parent": "up-3"
+    },
+    {
+      "id": "bottom",
+      "kind": "block",
+      "name": "Bottleneck",
+      "flow": "right",
+      "place": {
+        "rank": 3,
+        "lane": 1
+      }
+    },
+    {
+      "id": "deep",
+      "kind": "conv",
+      "name": "Conv 512",
+      "parent": "bottom"
+    },
+    {
+      "id": "bottom-act",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "bottom"
+    }
+  ],
+  "links": [
+    {
+      "id": "conv-1-to-pool-1",
+      "from": "conv-1",
+      "to": "pool-1"
+    },
+    {
+      "id": "upscale-1-to-merge-1",
+      "from": "upscale-1",
+      "to": "merge-1"
+    },
+    {
+      "id": "merge-1-to-decode-1",
+      "from": "merge-1",
+      "to": "decode-1"
+    },
+    {
+      "id": "conv-1-to-crop-1",
+      "from": "conv-1",
+      "to": "crop-1",
+      "shape": "B × 64 × 568 × 568",
+      "role": "skip"
+    },
+    {
+      "id": "crop-1-to-merge-1",
+      "from": "crop-1",
+      "to": "merge-1",
+      "role": "skip"
+    },
+    {
+      "id": "conv-2-to-pool-2",
+      "from": "conv-2",
+      "to": "pool-2"
+    },
+    {
+      "id": "upscale-2-to-merge-2",
+      "from": "upscale-2",
+      "to": "merge-2"
+    },
+    {
+      "id": "merge-2-to-decode-2",
+      "from": "merge-2",
+      "to": "decode-2"
+    },
+    {
+      "id": "conv-2-to-crop-2",
+      "from": "conv-2",
+      "to": "crop-2",
+      "shape": "B × 128 × 280 × 280",
+      "role": "skip"
+    },
+    {
+      "id": "crop-2-to-merge-2",
+      "from": "crop-2",
+      "to": "merge-2",
+      "role": "skip"
+    },
+    {
+      "id": "pool-1-to-conv-2",
+      "from": "pool-1",
+      "to": "conv-2"
+    },
+    {
+      "id": "decode-2-to-upscale-1",
+      "from": "decode-2",
+      "to": "upscale-1"
+    },
+    {
+      "id": "conv-3-to-pool-3",
+      "from": "conv-3",
+      "to": "pool-3"
+    },
+    {
+      "id": "upscale-3-to-merge-3",
+      "from": "upscale-3",
+      "to": "merge-3"
+    },
+    {
+      "id": "merge-3-to-decode-3",
+      "from": "merge-3",
+      "to": "decode-3"
+    },
+    {
+      "id": "conv-3-to-crop-3",
+      "from": "conv-3",
+      "to": "crop-3",
+      "shape": "B × 256 × 136 × 136",
+      "role": "skip"
+    },
+    {
+      "id": "crop-3-to-merge-3",
+      "from": "crop-3",
+      "to": "merge-3",
+      "role": "skip"
+    },
+    {
+      "id": "pool-2-to-conv-3",
+      "from": "pool-2",
+      "to": "conv-3"
+    },
+    {
+      "id": "decode-3-to-upscale-2",
+      "from": "decode-3",
+      "to": "upscale-2"
+    },
+    {
+      "id": "pool-3-to-deep",
+      "from": "pool-3",
+      "to": "deep"
+    },
+    {
+      "id": "deep-to-bottom-act",
+      "from": "deep",
+      "to": "bottom-act"
+    },
+    {
+      "id": "bottom-act-to-upscale-3",
+      "from": "bottom-act",
+      "to": "upscale-3"
+    }
+  ]
+}

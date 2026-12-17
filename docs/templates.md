@@ -2,6 +2,8 @@
 
 A template is a graph document with a `template` block: a shape of work to start from, with slots (`{{key}}`) to fill in. It is checked, drawn, and edited like any graph. grooph ships twenty templates of agent work, called the pattern library, and four plan templates for work people do.
 
+`grooph template list` also lists eight [built-in architectures](nets.md#the-built-in-architectures) after the plans. Each is a complete net with no slots. Read one with `grooph template show unet` or save a copy with `grooph template use unet --out segmentation.grooph-net.json`.
+
 ## 1. The template block
 
 A field of `Graph` ([graph-ir.md](graph-ir.md) §1):

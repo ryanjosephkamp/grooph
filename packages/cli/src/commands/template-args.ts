@@ -13,31 +13,34 @@ export const TEMPLATE_USAGE = `Usage
   grooph template list [--json] [--registry <url>]
   grooph template show <name> [--json] [--registry <url>]
   grooph template use <name> [--name <graph name>] [--set key=value …] [--out <file>] [--force]
+  grooph template use <architecture> [--name <net name>] [--out <file>] [--force]
   grooph template insert <name> --into <file> [--set key=value …] [--prefix <p>] [--write]
   grooph template save <file> --id <id> --title <t> --summary <s> --when <w>
                        [--fragment --nodes a,b,c] [--to project|user] [--force]
   grooph template add <name | url> [--to project|user] [--registry <url>] [--force]
 
-A name is a template id. It resolves, first hit wins, in .grooph/templates/ at the root of
+A name is a template id. The first match wins. Search .grooph/templates/ at the root of
 the working tree, then ~/.grooph/templates/ ($GROOPH_HOME/templates), then the built-in
-pattern library, then the plan templates beside it, and only then remotely: each --registry <url> (an index.json, or the folder
-holding one), or else the published library (${"$"}GROOPH_REGISTRY overrides it).
+patterns, plans, and architectures. Next, try each --registry <url> (an index.json or its
+folder) or the published library (${"$"}GROOPH_REGISTRY overrides it).
 
-  list     Every local template with its kind, profile and when-to-use line; --registry adds a
-           remote registry's. A local template shadows a later one with the same id. --json
-           adds each row's index entry, source and location, and \`glyph\`: the path or URL of
+  list     Every local template with its kind, profile, and when-to-use line. Use --registry
+           to add remote templates. A local template shadows a later one with the same id. --json
+           adds each row's index entry, source, location, and \`glyph\`: the path or URL of
            its pre-drawn glyph where the registry keeps one (grooph glyph draws any other).
-           The plan templates (graphs a person follows) are listed last under a heading of their
-           own, Plans, with no profile, since nothing was measured of one; they are not counted
-           with the templates, and --json gives them in a list of their own, \`plans\`.
-  show     One template: summary, when to use and not, profile, slots with their questions,
-           nodes, edges and loops.
+           Plans and Architectures follow in their own sections. Each architecture lists
+           its source. With --json, these lists are called \`plans\` and \`architectures\`.
+  show     Show a template's summary, when to use it, its profile, slots, nodes, edges,
+           and loops. For an architecture, show the full net outline.
   use      A new graph from a whole-graph template: slots filled from --set, a new id and name
            (--name, else the template's title), version 1, lineage naming the template. At a
-           terminal it writes <id>.grooph.json here; piped, it prints the document. --out writes
+           terminal, it writes <id>.grooph.json here. Piped, it prints the document. --out writes
            that file (never over a file without --force). Questions for unfilled slots go to stderr.
            For a graph that is a plan, the last line names grooph plan.
-  insert   Add a template's nodes, edges, loops and policies to a graph, renaming ids that
+           An architecture has no slots. It makes a version 1 net with the given name
+           and an id derived from it. Omit --name to keep the built-in name and id.
+           At a terminal, the default file is <id>.grooph-net.json.
+  insert   Add a template's nodes, edges, loops, and policies to a graph, renaming ids that
            collide (or prefixing them all with --prefix) and printing where each id landed.
            Nothing is connected to the graph's nodes. Dry run unless --write.
   save     Make a template from a graph, or with --fragment --nodes from some of its nodes,
@@ -46,7 +49,8 @@ holding one), or else the published library (${"$"}GROOPH_REGISTRY overrides it)
   add      Copy a template from a remote registry (by name) or a URL into the project
            (default) or user folder, so it resolves locally from then on.
 
-Example
+Examples
+  grooph template use transformer --out translation.grooph-net.json
   grooph template use grind-loop --name "Fix the flaky test" --set task="make the checkout test pass" --out flaky.grooph.json`;
 
 type Outcome = number | { usage: string };
@@ -107,7 +111,7 @@ export async function templateCommand(io: Output, argv: string[], env: RegistryE
       const name = positionals[0];
       if (name === undefined) return { usage: "template use needs a template name: grooph template use <name> (grooph template list shows them)" };
       const graphName = values.name;
-      if (graphName !== undefined && graphName.trim() === "") return { usage: `--name needs the new graph's name: grooph template use ${name} --name "<graph name>"` };
+      if (graphName !== undefined && graphName.trim() === "") return { usage: `--name needs a name: grooph template use ${name} --name "<name>"` };
       return templateUse(io, env, name, {
         ...(graphName !== undefined ? { name: graphName } : {}),
         sets: list(values.set),

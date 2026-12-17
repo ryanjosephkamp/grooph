@@ -441,7 +441,7 @@ test("an offline page takes a theme as a picture does: its picture in the theme,
   assert.equal(svg.exec(themedPage(offlinePage(map, { version: "0.0.0" }), "ink"))![0], themed(mapPicture(map), "ink").trimEnd());
 });
 
-test("the themes are behind a door of their own: core's first door does not lead to them, and they import nothing", () => {
+test("the themes are behind a door of their own: the first load omits themes, and only their net palette loads with them", () => {
   // The web app starts from base.ts and a bundler follows every import: an address that shows
   // only Paper would carry the five if any file base.ts reaches imported them.
   const src = join(repoRoot, "packages", "core", "src");
@@ -456,7 +456,10 @@ test("the themes are behind a door of their own: core's first door does not lead
   assert.ok(reached.size > 20 && reached.has(join(src, "picture", "svg.ts")), "base.ts was not followed");
   assert.ok(!reached.has(join(src, "picture", "themes.ts")), "base.ts leads to picture/themes.ts");
   // Nothing shared with the rest of core, so fetching the themes moves no other file (map-kit.ts says what happens otherwise).
-  assert.deepEqual(runtimeImports(join(src, "picture", "themes.ts")), []);
+  const colors = join(src, "net", "colors.ts");
+  assert.ok(!reached.has(colors));
+  assert.deepEqual(runtimeImports(join(src, "picture", "themes.ts")), [colors]);
+  assert.deepEqual(runtimeImports(colors), []);
   // Nothing on base's side names a theme, and none of it was changed for them: a theme is added to a picture after
   // it is drawn. (Ink shares its name with a color, so it is not looked for.)
   for (const file of reached) for (const name of FIVE) assert.ok(name === "ink" || !new RegExp(`["'\`]${name}["'\`]`).test(read(file)), `${file.slice(src.length + 1)} names the theme ${name}`);
@@ -492,4 +495,3 @@ test("the picture's own palette counts for nothing against a page's rule: every 
   // A theme's rules still name the picture with its look, so they still win over Paper's.
   assert.match(themeParts("ink")!.css, /^\.grooph-picture\[data-look="ink"\]/);
 });
-

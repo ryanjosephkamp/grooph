@@ -38,6 +38,7 @@ const given = {
   userDir: empty,
   builtinDir: empty,
   plansDir: empty,
+  architecturesDir: empty,
   defaultRegistry: UNREACHABLE,
   fetch: async () => {
     fetched += 1;

@@ -1,0 +1,29 @@
+{
+  "groophNet": 0,
+  "id": "into-head",
+  "name": "Attention links to its own projection",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "attention",
+      "kind": "attention"
+    },
+    {
+      "id": "head",
+      "kind": "block",
+      "parent": "attention"
+    },
+    {
+      "id": "query",
+      "kind": "linear",
+      "parent": "head"
+    }
+  ],
+  "links": [
+    {
+      "id": "attention-to-query",
+      "from": "attention",
+      "to": "query"
+    }
+  ]
+}

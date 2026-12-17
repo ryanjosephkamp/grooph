@@ -1,0 +1,24 @@
+{
+  "groophNet": 0,
+  "id": "missing-branch",
+  "name": "One input to a join",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input",
+      "name": "Features"
+    },
+    {
+      "id": "sum",
+      "kind": "add"
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-sum",
+      "from": "features",
+      "to": "sum"
+    }
+  ]
+}

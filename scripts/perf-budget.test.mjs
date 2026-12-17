@@ -29,6 +29,7 @@ function scratch(t) {
   copyFileSync(join(root, "scripts", "perf-budget.mjs"), join(dir, "scripts", "perf-budget.mjs"));
   put("packages/cli/bin/grooph.js", "process.exit(0);\n");
   put("packages/cli/dist/browser/grooph.global.js", randomBytes(400));
+  put("packages/cli/dist/browser/grooph-net.global.js", randomBytes(250));
   put("apps/web/dist/index.html", "<!doctype html><title>made up</title>");
   put("apps/web/dist/assets/index-a.js", randomBytes(3000));
   put("apps/web/dist/assets/App-a.js", randomBytes(2000));
@@ -58,12 +59,37 @@ function scratch(t) {
   for (let more = 0; !(((weigh() / 1024) * 10) % 1 > 0.1 && ((weigh() / 1024) * 10) % 1 < 0.4); more += 10) put("apps/web/dist/assets/screens-a.js", randomBytes(5000 + more));
   const canvas = weigh();
   const run = (canvasLimitBytes) => {
-    const roomy = { firstLoadKB: 1000, entryJsKB: 1000, cssKB: 1000, fontsKB: 1000, firstVisitKB: 1000, templateLoadKB: 1000, embedLoadKB: 1000, mapSpaceKB: 1000, graphStageKB: 1000, graphViewsKB: 1000, graphMoreKB: 1000, sketchKB: 1000, browserKB: 1000, cliColdMs: 60000 };
+    const roomy = { firstLoadKB: 1000, entryJsKB: 1000, cssKB: 1000, fontsKB: 1000, firstVisitKB: 1000, templateLoadKB: 1000, embedLoadKB: 1000, mapSpaceKB: 1000, graphStageKB: 1000, graphViewsKB: 1000, graphMoreKB: 1000, sketchKB: 1000, browserKB: 1000, browserNetKB: 1000, cliColdMs: 60000 };
     writeFileSync(join(dir, "scripts", "perf-budget.json"), JSON.stringify({ ...roomy, canvasLoadKB: canvasLimitBytes / 1024 }));
     return spawnSync(process.execPath, ["scripts/perf-budget.mjs", "--check"], { cwd: dir, encoding: "utf8" });
   };
   return { canvas, run, dir };
 }
+
+test("each browser script has its own gzip budget and both must be built", (t) => {
+  const { canvas, run, dir } = scratch(t);
+  const done = run(canvas);
+  assert.equal(done.status, 0, done.stderr);
+  const json = join(dir, "scripts/perf-budget.json");
+  const limits = JSON.parse(readFileSync(json, "utf8"));
+  for (const [file, key] of [["grooph.global.js", "browserKB"], ["grooph-net.global.js", "browserNetKB"]]) {
+    const path = join(dir, "packages/cli/dist/browser", file);
+    const script = readFileSync(path);
+    const bytes = gzipSync(script).length;
+    const line = (out) => out.split("\n").find((s) => s.includes(file));
+    assert.equal(/^ok\s+(\d+\.\d\d) of/.exec(line(done.stdout))[1], (bytes / 1024).toFixed(2));
+    writeFileSync(json, JSON.stringify({ ...limits, [key]: (bytes - 1) / 1024 }));
+    const over = spawnSync(process.execPath, ["scripts/perf-budget.mjs", "--check"], { cwd: dir, encoding: "utf8" });
+    assert.equal(over.status, 1);
+    assert.match(line(over.stdout), /^OVER /);
+    assert.match(over.stderr, /1 over budget/);
+    rmSync(path);
+    const missing = spawnSync(process.execPath, ["scripts/perf-budget.mjs"], { cwd: dir, encoding: "utf8" });
+    assert.equal(missing.status, 1);
+    assert.ok(missing.stderr.includes(file), missing.stderr);
+    writeFileSync(path, script);
+  }
+});
 
 test("a figure a few bytes over its budget fails, and a few bytes under passes: nothing is rounded before it is compared", (t) => {
   const { canvas, run } = scratch(t);

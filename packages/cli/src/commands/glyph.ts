@@ -1,5 +1,6 @@
-import { formatIssue, glyph, mermaid, mermaidAgentflow, parseGraphText } from "@grooph/core";
+import { formatIssue, glyph, mermaid, mermaidAgentflow, netMermaid, parseGraphText } from "@grooph/core";
 
+import { asNet, refuseNet } from "./net.js";
 import { readText, writeText } from "../io.js";
 import type { Output } from "../print.js";
 
@@ -18,13 +19,16 @@ Prints the SVG, or writes it with --out. --scale multiplies the width and height
 attributes (the viewBox is unchanged). Uses the document's own layout when it has
 one, otherwise a layered layout, left to right.`;
 
-export const MERMAID_HELP = `grooph mermaid <graph file> [--agentflow] [--out <file>]
+export const MERMAID_HELP = `grooph mermaid <graph | net> [--agentflow] [--out <file>]
 
 A Mermaid projection of a graph: a flowchart LR with one subgraph per loop
 (nested when loops nest), node labels shaped by kind and role family, edge labels
 from the edge's condition and approval, a loop's back edges dotted, and one note
 per loop that lists its stops. grooph import reads it back: its nodes, edges, loops
 and stops. Briefs, bars, brakes and the rest live only in the graph document.
+
+For a net, a flowchart follows its flow, with a subgraph for each group of blocks,
+colors by family, and labels and shapes on the links. Keep the JSON for edits.
 
 --agentflow (beta) writes Mermaid's agentflow-beta syntax instead, the diagram type
 Mermaid 12 added for agent workflows: an agent is a flow holding its task, with its
@@ -37,8 +41,8 @@ Prints the text, or writes it with --out.`;
 
 type Flags = { out?: string; scale?: number; agentflow?: boolean };
 
-function load(io: Output, file: string) {
-  const parsed = parseGraphText(readText(file));
+function load(io: Output, file: string, input: string) {
+  const parsed = parseGraphText(input);
   if (!parsed.doc) {
     io.err(`grooph: ${file} is not a graph document`);
     for (const issue of parsed.issues) io.err(formatIssue(issue));
@@ -48,7 +52,9 @@ function load(io: Output, file: string) {
 
 /** `grooph glyph <file> [--out <svg>] [--scale <n>]`. Exit 1 when the file is not a graph document. */
 export function glyphCommand(io: Output, file: string, flags: Flags = {}): number {
-  const doc = load(io, file);
+  const input = readText(file);
+  if (asNet(input)) return refuseNet(io, "glyph");
+  const doc = load(io, file, input);
   if (!doc) return 1;
   const svg = glyph(doc, flags.scale !== undefined ? { scale: flags.scale } : {});
   if (flags.out !== undefined) {
@@ -60,11 +66,23 @@ export function glyphCommand(io: Output, file: string, flags: Flags = {}): numbe
   return 0;
 }
 
-/** `grooph mermaid <file> [--agentflow] [--out <file>]`. Exit 1 when the file is not a graph document. */
+/** Write a graph or net as a flowchart. Only graphs have the agentflow form. */
 export function mermaidCommand(io: Output, file: string, flags: Flags = {}): number {
-  const doc = load(io, file);
-  if (!doc) return 1;
-  const text = flags.agentflow === true ? mermaidAgentflow(doc) : mermaid(doc);
+  const input = readText(file);
+  const parsed = asNet(input);
+  let text: string;
+  if (parsed) {
+    if (flags.agentflow) return refuseNet(io, "mermaid --agentflow");
+    if (!parsed.net) {
+      for (const issue of parsed.issues) io.err(formatIssue(issue));
+      return 1;
+    }
+    text = netMermaid(parsed.net);
+  } else {
+    const doc = load(io, file, input);
+    if (!doc) return 1;
+    text = flags.agentflow ? mermaidAgentflow(doc) : mermaid(doc);
+  }
   if (flags.out !== undefined) {
     writeText(flags.out, text);
     io.out(`wrote ${flags.out}`);

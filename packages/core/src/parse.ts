@@ -1,5 +1,5 @@
 import { error, type Issue } from "./issues.js";
-import { overLimit } from "./limits.js";
+import { overGraphOrMapLimit } from "./limits.js";
 import { graphSchema } from "./schema/graph.js";
 import type { Graph } from "./types.js";
 
@@ -13,7 +13,7 @@ export type ParseResult = { doc?: Graph; issues: Issue[] };
  */
 export function parseGraph(json: unknown): ParseResult {
   // A document over grooph's size caps is refused before anything else reads it (limits.ts).
-  const over = overLimit(json, "graph");
+  const over = overGraphOrMapLimit(json, "graph");
   if (over) return { issues: [error("E_SCHEMA", `${over.path}: ${over.message}`, [])] };
   const schemaIssues: { path: string; message: string }[] = [];
   graphSchema.check(json, "", schemaIssues);

@@ -591,7 +591,7 @@ test("the plan templates are in the package's own folder, listed under a heading
       assert.equal(lines[at + 1], `      ${when}`);
     }
     assert.ok(!lines.slice(heading).some((line) => /(low|medium|high) · /.test(line)), listed.out);
-    assert.equal(lines.at(-1), '20 templates, and 4 plans apart from them. Read one: grooph template show <name>. Start from one: grooph template use <name> --name "<graph name>".');
+    assert.equal(lines.at(-1), '20 templates, and 4 plans and 8 architectures apart from them. Read one: grooph template show <name>. Start from one: grooph template use <name> --name "<name>".');
 
     // As data: the library is still twenty under "templates", and the plans are a list of their own with no profile.
     const json = JSON.parse((await grooph(["template", "list", "--json"], dir)).out) as { templates: { id: string }[]; plans: Record<string, unknown>[] };
@@ -610,7 +610,7 @@ test("the plan templates are in the package's own folder, listed under a heading
     put(join(dir, ".grooph", "templates", "solo-project.grooph.json"), mine);
     const shadowed = await grooph(["template", "list"], dir);
     assert.match(shadowed.out, /^ {2}solo-project +graph {3}\(shadowed by the project one\)$/m);
-    assert.match(shadowed.out, /^21 templates, and 3 plans apart from them\. /m);
+    assert.match(shadowed.out, /^21 templates, and 3 plans and 8 architectures apart from them\. /m);
   });
 });
 

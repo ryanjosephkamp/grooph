@@ -5,5 +5,5 @@
     "types": [],
     "noEmit": true
   },
-  "include": ["index.ts", "grooph.d.ts", "declared.ts"]
+  "include": ["*.ts"]
 }

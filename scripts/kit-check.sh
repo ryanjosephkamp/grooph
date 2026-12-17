@@ -34,7 +34,7 @@ cd "$SCRATCH/work"
 G() { node "$SKILL/scripts/grooph.mjs" "$@"; }
 [[ "$(G --version)" == "$VERSION" ]] || fail "the skill's script did not print $VERSION"
 G template list | grep >/dev/null "^  grind-loop " || fail "the skill's script did not find its templates"
-G template list | grep >/dev/null "^20 templates, and 4 plans apart from them\. " || fail "the skill's script did not find its four plan templates"
+G template list | grep >/dev/null "^20 templates, and 4 plans and 8 architectures apart from them\. " || fail "the skill's script did not find its four plan templates and eight architectures"
 G template use solo-project --name "A zine" --set project="A zine about tide pools." --set where="its own web address" --out zine.grooph.json >/dev/null
 G plan zine.grooph.json >/dev/null && [[ -s a-zine-plan/PLAN.md ]] || fail "the skill's script wrote no plan from a plan template"
 G template use grind-loop --name "Fix the flaky test" --set task="make the checkout test pass" --set test-command="pnpm test checkout" --out flaky.grooph.json

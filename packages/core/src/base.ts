@@ -12,7 +12,7 @@
 export * from "./types.js";
 export * from "./issues.js";
 export { parseGraph, parseGraphText, type ParseResult } from "./parse.js";
-export { GRAPH_LIMITS, MAP_LIMITS, overLimit } from "./limits.js";
+export { GRAPH_LIMITS, MAP_LIMITS, NET_LIMITS, overLimit } from "./limits.js";
 export { canonicalize, canonicalizeWithoutLayout } from "./canonicalize.js";
 export { validate, DOC_SIZE_LIMIT, LOOP_RULES, type ValidateOptions } from "./validate.js";
 export type { CompileOptions, CompileResult, CompileTarget } from "./compile/index.js";
@@ -26,7 +26,7 @@ export * from "./ops/index.js";
 export * from "./template.js";
 export { closest, didYouMean } from "./suggest.js";
 export * from "./proposals.js";
-export * from "./share.js";
+export * from "./share-viewer.js";
 export { proposalSetSchema, proposalsJsonSchema, PROPOSALS_SCHEMA_ID } from "./schema/proposals.js";
 export * from "./runs.js";
 export * from "./replay.js";

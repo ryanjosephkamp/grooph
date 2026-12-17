@@ -812,6 +812,7 @@ export const AUTHOR_TOOLS: Tool[] = [
         }
       }
       const envelope = envelopeOf(json, read.label, "grooph_share");
+      if (envelope.kind === "net") throw new Refusal(["This version of grooph cannot display a shared net."], "Keep the net as a .grooph-net.json file.");
       const link = shareLink(encodeSharePayload(envelope, deflateRaw), base ?? SHARE_BASE);
       const embed = embedHtml(envelope, base !== undefined ? { base } : {});
       // A shared plan is not told what only a package asks for as an error of its own: that is said once, as what a package needs.
