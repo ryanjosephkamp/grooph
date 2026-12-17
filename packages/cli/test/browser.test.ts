@@ -112,14 +112,70 @@ test("the script with one global sets grooph, and draws what the module draws", 
   assert.equal(sandbox.grooph!.WIDE_FROM, 680);
 });
 
-test("the browser build draws a net with its viewing options and refuses other views", async () => {
+const mainScript = readFileSync(join(built, "grooph.global.js"), "utf8");
+const netScript = readFileSync(join(built, "grooph-net.global.js"), "utf8");
+const pipeline = readFileSync(join(repoRoot, "fixtures/nets/valid/training-pipeline.grooph-net.json"), "utf8");
+
+test("both main builds leave the net schema, limits, picture, themes, and options out", () => {
+  for (const code of [mainScript, readFileSync(join(built, "grooph.js"), "utf8")]) {
+    assert.doesNotMatch(code, /positional-encoding|path entries in all|data-net-shapes|gp-net-chalk|list of block ids|net has no view/);
+  }
+  const module = readFileSync(join(built, "grooph-net.js"), "utf8");
+  assert.match(module, /from\s*["']\.\/grooph\.js["']/);
+  assert.doesNotMatch(module, /a graph starts with|a view of an operation map/);
+});
+
+function checkMissing(api: Api, message: string) {
+  const missing = (e: unknown) => e instanceof api.GroophError && e.code === "net-not-loaded" && e.message === message;
+  assert.throws(() => api.render(JSON.parse(pipeline)), missing);
+  assert.throws(() => api.mount({ clientWidth: 400 }, pipeline), missing);
+  const root = { querySelectorAll: () => [
+    { textContent: JSON.stringify(review), dataset: {}, replaceWith: () => assert.fail("a block was replaced") },
+    { textContent: pipeline, dataset: {} },
+  ] };
+  assert.throws(() => api.drawAll({ root }), missing);
+  assert.throws(() => api.render({ ...review, groophNet: 0 }), (e: unknown) => e instanceof api.GroophError && e.code === "not-grooph");
+}
+
+test("the main builds say which net script to load for render, mount, and drawAll", async () => {
+  const sandbox: { grooph?: Api } = {};
+  runInNewContext(mainScript, sandbox);
+  checkMissing(sandbox.grooph!, "This is a net. Load grooph-net.global.js after grooph.global.js to draw nets.");
+  const main = await import(join(built, "grooph.js") + "?alone") as Api;
+  checkMissing(main, 'This is a net. Import "grooph/browser/net" to draw nets.');
+});
+
+test("the global scripts register nets in either order, including a second copy of the net script", async () => {
   const { netPicture, parseNetText } = await import("@grooph/core");
+  const options = { layout: "phone", open: "all", path: "infer" } as const;
+  const expected = themed(netPicture(parseNetText(pipeline).net!, options), "transit", "light");
+  for (const order of [[mainScript, netScript], [netScript, netScript, mainScript]]) {
+    const sandbox: { grooph?: Api } = {};
+    for (const script of order) runInNewContext(script, sandbox);
+    const api = sandbox.grooph!;
+    assert.equal(api.render(pipeline, { ...options, theme: "transit-light" }).svg, expected);
+    runInNewContext(netScript, sandbox);
+    assert.equal(sandbox.grooph, api);
+    assert.equal(api.render(pipeline, { ...options, theme: "transit-light" }).svg, expected);
+    assert.throws(() => api.render(pipeline, { path: "missing" }), (e: unknown) => e instanceof api.GroophError && e.code === "bad-option");
+    assert.equal(api.render(review).svg, picture(review));
+    assert.equal(api.render(maps[0]![1]).svg, mapPicture(maps[0]![1]));
+    assert.deepEqual(Object.keys(sandbox), ["grooph"]);
+  }
+});
+
+test("importing the net module enables the existing render function with all its net options", async () => {
+  const { netPicture, parseNetText } = await import("@grooph/core");
+  const { render } = browser;
+  await import(join(built, "grooph-net.js"));
   for (const file of readdirSync(join(repoRoot, "fixtures/nets/valid")).filter((f) => f.endsWith(".grooph-net.json"))) {
     const json = readFileSync(join(repoRoot, "fixtures/nets/valid", file), "utf8");
     const net = parseNetText(json).net!;
-    assert.equal(browser.render(json).svg, netPicture(net));
+    assert.equal(render(json).svg, netPicture(net));
     const options = { open: "all", layout: "wide", concrete: true, formulas: true, notes: true, legend: false, path: net.paths?.[0]?.id } as const;
-    assert.equal(browser.render(net, { ...options, theme: "chalk-dark" }).svg, themed(netPicture(net, options), "chalk", "dark"));
+    for (const theme of ["blueprint", "ink", "phosphor", "transit", "chalk"]) {
+      assert.equal(render(net, { ...options, theme: `${theme}-dark` }).svg, themed(netPicture(net, options), theme, "dark"));
+    }
     assert.equal(browser.render(net, { close: "all" }).svg, netPicture(net, { close: "all" }));
     assert.throws(() => browser.render(net, { view: "stairs" }), /net has no view/);
   }
@@ -127,13 +183,15 @@ test("the browser build draws a net with its viewing options and refuses other v
   assert.throws(() => browser.render({ groophNet: 1 }), /not a net grooph can draw/);
 });
 
-test("render checks own kind keys and validates net options before drawing", () => {
+test("render checks own kind keys and validates net options before drawing", async () => {
+  await import(join(built, "grooph-net.js"));
   const net = JSON.parse(readFileSync(join(repoRoot, "fixtures/nets/valid/projections-example.grooph-net.json"), "utf8"));
   const error = (code: string) => (e: unknown) => e instanceof browser.GroophError && e.code === code;
   const graph = Object.assign(Object.create({ groophNet: 0 }), review);
   assert.equal(browser.render(graph).svg, picture(review));
   assert.equal(browser.render({ ...review, groophNet: undefined }).svg, picture(review));
   assert.throws(() => browser.render(Object.create(net)), error("not-grooph"));
+  assert.throws(() => browser.render({ ...net, blocks: Array(1001).fill(null) }), error("too-large"));
   for (const doc of [{ ...review, groophNet: 0 }, { ...net, groophMap: 0 }, { ...review, groophMap: 0 }]) {
     assert.throws(() => browser.render(doc), error("not-grooph"));
   }
@@ -145,10 +203,11 @@ test("render checks own kind keys and validates net options before drawing", () 
   assert.equal(browser.render(net, { flow: "up" } as never).svg, browser.render(net).svg);
 });
 
-test("drawAll passes a net and its options to mount, including on update", () => {
-  const json = readFileSync(join(repoRoot, "fixtures/nets/valid/training-pipeline.grooph-net.json"), "utf8");
-  const options = { path: "infer", close: "all", open: ["classifier", "head"], layout: "wide", legend: false, concrete: true, formulas: true, notes: true } as const;
-  const dataset = { path: "infer", close: "all", open: "classifier, head", layout: "wide", legend: "false", formulas: "", notes: "true", concrete: "true" };
+test("drawAll passes a net and its options to mount, including on update", async () => {
+  await import(join(built, "grooph-net.js"));
+  const json = pipeline;
+  const options = { path: "infer", close: "all", open: ["classifier", "head"], layout: "wide", theme: "chalk-dark", legend: false, concrete: true, formulas: true, notes: true } as const;
+  const dataset = { path: "infer", close: "all", open: "classifier, head", layout: "wide", theme: "chalk-dark", legend: "false", formulas: "", notes: "true", concrete: "true" };
   // Record what the built script hands to the page's SVG parser without starting a browser.
   let drawn: string | undefined;
   const sandbox = {
@@ -164,7 +223,14 @@ test("drawAll passes a net and its options to mount, including on update", () =>
     importNode: (node: unknown) => node,
   };
   const root = { querySelectorAll: () => [{ ownerDocument: page, textContent: json, dataset, replaceWith() {} }] };
-  runInNewContext(readFileSync(join(built, "grooph.global.js"), "utf8"), sandbox);
+  runInNewContext(mainScript, sandbox);
+  const existing = sandbox.grooph!.mount(page.createElement(), review, options);
+  assert.throws(() => existing.update(json), (e: unknown) => e instanceof sandbox.grooph!.GroophError && e.code === "net-not-loaded");
+  assert.equal(drawn, browser.render(review, options).svg);
+  runInNewContext(netScript, sandbox);
+  existing.update(json);
+  assert.equal(drawn, browser.render(json, options).svg);
+  existing.destroy();
   const [mounted] = sandbox.grooph!.drawAll({ root, path: "train", legend: true });
   assert.equal(drawn, browser.render(json, options).svg);
   const next = { ...JSON.parse(json), name: "Another pipeline", symbols: [{ name: "B", value: "8" }] };
@@ -173,4 +239,6 @@ test("drawAll passes a net and its options to mount, including on update", () =>
   assert.equal(drawn, browser.render(next, options).svg);
   mounted!.destroy();
   assert.equal(drawn, undefined);
+  dataset.legend = "off";
+  assert.throws(() => sandbox.grooph!.drawAll({ root }), (e: unknown) => e instanceof sandbox.grooph!.GroophError && e.code === "bad-option");
 });

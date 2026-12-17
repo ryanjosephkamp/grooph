@@ -39,9 +39,9 @@ tar -tzf "$TARBALL" | grep >/dev/null '\.map$' && fail "the tarball carries sour
 tar -tzf "$TARBALL" | grep -E >/dev/null '^package/(dist/src|dist/test|src|test|node_modules)/' && fail "the tarball carries files that are not the package's"
 tar -tzf "$TARBALL" | grep -E >/dev/null '^package/dist/app/(docs|patterns|community)/' && fail "the tarball carries the site's pages inside the app"
 tar -tzf "$TARBALL" | grep >/dev/null '^package/dist/app/grooph-app.json$' || fail "the packaged app has no mark, so watch would not serve it"
-# grooph on a page: the ES module, the script with one global, and their declarations.
-for file in grooph.js grooph.global.js grooph.d.ts; do
-  tar -tzf "$TARBALL" | grep >/dev/null "^package/dist/browser/$file\$" || fail "the tarball has no dist/browser/$file"
+# Both browser entries ship as ES modules, scripts, and declarations.
+for file in grooph.js grooph.global.js grooph.d.ts grooph-net.js grooph-net.global.js grooph-net.d.ts; do
+  tar -tzf "$TARBALL" | grep -Fx >/dev/null "package/dist/browser/$file" || fail "the tarball has no dist/browser/$file"
 done
 # The app is a built file with other people's code inside it: their notices travel with the package, one section for
 # each package the app itself depends on at the least, and the fonts' own license texts beside the fonts.
@@ -73,8 +73,12 @@ node --input-type=module -e '
   const drawn = render(fs.readFileSync(process.argv[1], "utf8"));
   if (!drawn.svg.startsWith("<svg ") || !(drawn.width > 0)) throw new Error("render drew no picture");
   try { render("{}"); throw new Error("render drew a document that is not one"); } catch (err) { if (!(err instanceof GroophError) || err.code !== "not-grooph") throw err; }
-' "$REPO/fixtures/valid/review-loop.grooph.json" || fail "import(\"grooph/browser\") does not draw from the installed package"
-[[ -s node_modules/grooph/dist/browser/grooph.global.js ]] || fail "the installed package has no grooph.global.js"
+  const net = fs.readFileSync(process.argv[2], "utf8");
+  try { render(net); throw new Error("the main module drew a net"); } catch (err) { if (!(err instanceof GroophError) || err.code !== "net-not-loaded") throw err; }
+  await import("grooph/browser/net");
+  if (!render(net).svg.includes(`data-picture="net"`)) throw new Error("the net module did not register");
+  for (const name of ["grooph/global", "grooph/net-global"]) fs.accessSync(new URL(import.meta.resolve(name)));
+' "$REPO/fixtures/valid/review-loop.grooph.json" "$REPO/fixtures/nets/valid/tiny-mlp.grooph-net.json" || fail "the installed browser entries do not draw graphs and nets"
 
 # The built-in templates answer with the network's registry out of reach.
 export GROOPH_REGISTRY=http://127.0.0.1:9/unreachable/index.json

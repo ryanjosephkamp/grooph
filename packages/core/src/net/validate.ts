@@ -1,11 +1,11 @@
 /** Net checks run in the order of the table in docs/nets.md §3. */
 import type { Severity } from "../issues.js";
-import { overLimit } from "../limits.js";
 import { nearestIds } from "../parse.js";
 import type { SchemaIssue, UnknownKey } from "../schema/dsl.js";
 import { closest } from "../suggest.js";
 import type { Id } from "../types.js";
 import { canonicalizeNet } from "./canonical.js";
+import { overNetLimit } from "./limits.js";
 import { siblingDepth } from "./nesting.js";
 import { netSchema } from "./schema.js";
 import { incompatibleInputs, normalizeShape } from "./shapes.js";
@@ -51,7 +51,7 @@ export const isNetLike = (json: unknown): boolean =>
 
 /** Check the array lengths before visiting any entries, then report schema failures by JSON pointer. */
 export function parseNet(json: unknown): NetParseResult {
-  const over = overLimit(json, "net");
+  const over = overNetLimit(json);
   if (over) return { issues: [issue("E_SCHEMA", `${over.path}: ${over.message}`)] };
   const found: SchemaIssue[] = [];
   netSchema.check(json, "", found);

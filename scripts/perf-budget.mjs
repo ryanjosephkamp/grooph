@@ -129,14 +129,15 @@ for (let i = 0; i < 5; i += 1) {
   times.push(Number(process.hrtime.bigint() - began) / 1e6);
 }
 const cli = times.sort((a, b) => a - b)[2];
-// grooph on a page (packages/cli/browser): the script a page loads with one tag, as a CDN sends it, gzipped. The ES
-// module beside it is the same code.
-const browserBuild = join(root, "packages", "cli", "dist", "browser", "grooph.global.js");
-if (!existsSync(browserBuild)) {
-  console.error("perf-budget: packages/cli/dist/browser/grooph.global.js is not there. Run pnpm -r build first.");
-  process.exit(1);
-}
-const browser = kb(browserBuild);
+// Weigh each script tag separately. Only pages that draw nets need the second one.
+const browserKB = (file) => {
+  const build = join(root, "packages", "cli", "dist", "browser", file);
+  if (!existsSync(build)) {
+    console.error(`perf-budget: packages/cli/dist/browser/${file} is not there. Run pnpm -r build first.`);
+    process.exit(1);
+  }
+  return kb(build);
+};
 
 const rows = [
   ["the app's first load (HTML, scripts and styles), gzip KB", js + css + html, budget.firstLoadKB],
@@ -152,7 +153,8 @@ const rows = [
   ["the kinds not in the stage (rings, columns): what choosing one fetches beside it, on no first load, gzip KB", more, budget.graphMoreKB],
   ["the switch and the graph's reading: what every canvas fetches once it is drawn, gzip KB", views, budget.graphViewsKB],
   ["Sketch: what choosing it over a graph fetches, on no address's first load, gzip KB", sketch, budget.sketchKB],
-  ["grooph on a page: the script a page loads with one tag (dist/browser/grooph.global.js), gzip KB", browser, budget.browserKB],
+  ["grooph on a page: graphs and maps (dist/browser/grooph.global.js), gzip KB", browserKB("grooph.global.js"), budget.browserKB],
+  ["grooph on a page: optional nets (dist/browser/grooph-net.global.js), gzip KB", browserKB("grooph-net.global.js"), budget.browserNetKB],
   ["the CLI's cold start, ms (middle of five)", cli, budget.cliColdMs],
 ];
 // A line with no limit is not held to anything: `value > undefined` is false, and it would read "ok". A budget

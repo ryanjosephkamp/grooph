@@ -8,8 +8,7 @@
  *   dist/patterns/          the built-in templates
  *   dist/plans/             the plan templates, listed apart from them
  *   dist/architectures/     the built-in nets and their index
- *   dist/browser/           grooph on a page: grooph.js (an ES module, `grooph/browser`), grooph.global.js (a script
- *                           that sets one `grooph` global, `grooph/global`) and grooph.d.ts (scripts/browser.mjs)
+ *   dist/browser/           grooph on a page and its optional net drawer as ES modules, scripts, and declarations
  *   THIRD-PARTY-NOTICES.md  every other package whose code is in dist/app or dist/bundle, with its license's text
  *   dist/app/               the built web app `grooph watch` serves, without its source maps
  *   hooks/                  the event hook and the script that sends events to a branch
@@ -49,7 +48,6 @@ await bundleCli(join(out, "dist", "bundle", "grooph.js"), (ids) => (commandModul
 /** Every module the browser build is made of, built again here so the list is the bundler's own. */
 let browserModules = [];
 await bundleBrowser(join(out, "dist", "browser"), (ids) => (browserModules = ids));
-cpSync(join(pkg, "browser", "grooph.d.ts"), join(out, "dist", "browser", "grooph.d.ts"));
 cpSync(join(pkg, "dist", "patterns"), join(out, "dist", "patterns"), { recursive: true });
 if (!existsSync(join(pkg, "dist", "plans"))) fail("the CLI is not built with its plan templates: run pnpm -r build first");
 cpSync(join(pkg, "dist", "plans"), join(out, "dist", "plans"), { recursive: true });
@@ -178,10 +176,12 @@ writeFileSync(
       author: "Ryan Kamp",
       type: "module",
       bin: { grooph: "dist/bundle/grooph.js" },
-      // grooph on a page: the ES module and the script with one global. The command is the bin; nothing else is an entry.
+      // Each way of loading grooph on a page has a second entry for nets.
       exports: {
         "./browser": { types: "./dist/browser/grooph.d.ts", default: "./dist/browser/grooph.js" },
+        "./browser/net": { types: "./dist/browser/grooph-net.d.ts", default: "./dist/browser/grooph-net.js" },
         "./global": "./dist/browser/grooph.global.js",
+        "./net-global": "./dist/browser/grooph-net.global.js",
         "./package.json": "./package.json",
       },
       files: ["dist", "hooks", NOTICES],

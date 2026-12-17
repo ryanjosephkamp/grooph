@@ -65,6 +65,10 @@ export { mermaidAgentflow } from "./mermaid-agentflow.js";
 // Mermaid read back into a graph document (`mermaid-read.ts`): the command line's here, and the app's through a door.
 export { MERMAID_SUBSET, isMermaidText, readMermaid, readMermaidSyntax, readStop, type MermaidRead, type MermaidReadOptions } from "./mermaid-read.js";
 
+export { overGraphOrMapLimit } from "./limits.js";
+export { overNetLimit } from "./net/limits.js";
+export { netStyle } from "./net/colors.js";
+export { themedWith, type ThemeStyle } from "./picture/themes.js";
 export { layoutNet, type NetBox, type NetLayout, type NetLayoutOptions, type NetRoute } from "./net/layout.js";
 export { netPicture, type NetPictureOptions } from "./net/picture.js";
 export { netOutline, netOutlineMarkdown } from "./net/outline.js";

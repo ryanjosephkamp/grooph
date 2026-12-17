@@ -14,7 +14,7 @@ The command line and the app draw the same views of a graph (`.grooph.json`) or 
 
 ## Nets
 
-Draw a [net](nets.md#6-pictures-and-commands) (`.grooph-net.json`) with `grooph image`, show it on a page with `grooph/browser`, or export its outline or Mermaid flowchart. You can open a block, follow one path, and put symbol values in the drawing. `grooph share` makes a net link, but the web app cannot display it yet.
+Draw a [net](nets.md#6-pictures-and-commands) (`.grooph-net.json`) with `grooph image`, [show it on a page](#on-any-page-without-an-iframe) with `grooph/browser` and `grooph/browser/net`, or export its outline or Mermaid flowchart. You can open a block, follow one path, and put symbol values in the drawing. `grooph share` makes a net link, but the web app cannot display it yet.
 
 ## The picture
 
@@ -210,17 +210,34 @@ Nothing is refused: a plan with no goal or a loop with no stop still gets its fi
 
 ## On any page, without an iframe
 
-From version 0.5.0 of the `grooph` package, one script draws a graph or an operation map straight into a page, as SVG, with no frame, no server, and nothing fetched. It is the same drawing as `grooph image`, made by the same code. The script carries no other package's code.
+One script draws graphs and operation maps straight into a page as SVG. It uses the same code as `grooph image` and fetches nothing. [Nets](nets.md#drawing-options) have a separate script so a page that never draws a net never loads the code for one.
 
-For [nets](nets.md#drawing-options), use the script built from this repository (`packages/cli/dist/browser/grooph.global.js`, about 63 KB gzipped). The example below uses the published script for graphs and maps.
+Serve the files from `packages/cli/dist/browser/` together. This example puts them under `/js/`. Omit the second script on pages with only graphs and maps.
 
 ```html
-<pre class="grooph">{ "grooph": 0, "id": "review", "name": "Review", … }</pre>
-<script type="application/grooph+json" data-view="stairs">{ "grooph": 0, … }</script>
+<pre class="grooph">
+{ "grooph": 0, "id": "review", "name": "Review", "version": 1,
+  "nodes": [{ "id": "done", "kind": "stop", "name": "Done" }], "edges": [], "loops": [] }
+</pre>
+<script type="application/grooph+json" data-legend="false">
+{ "groophNet": 0, "id": "example", "name": "Input to output", "version": 1,
+  "blocks": [{ "id": "in", "kind": "input" }, { "id": "out", "kind": "output" }],
+  "links": [{ "id": "data", "from": "in", "to": "out" }] }
+</script>
 
-<script src="https://cdn.jsdelivr.net/npm/grooph@0.5.0/dist/browser/grooph.global.js"></script>
+<script src="/js/grooph.global.js"></script>
+<script src="/js/grooph-net.global.js"></script>
 <script>grooph.drawAll();</script>
 ```
+
+In a bundler or Node, import the functions and their types from `grooph/browser`. Add the second import for nets. `render` needs no browser.
+
+```js
+import { render, mount, drawAll } from "grooph/browser";
+import "grooph/browser/net";
+```
+
+The package exports the two files for script tags as `grooph/global` and `grooph/net-global`. Both scripts use the same `grooph` global. Load both before calling a drawing function for a net.
 
 `grooph.drawAll()` draws every `<pre class="grooph">` and `<script type="application/grooph+json">` on the page, each holding a document's JSON. `data-theme`, `data-layout`, and `data-view` on either set its options. Call it once the page is read. It draws what it finds then.
 
@@ -232,16 +249,16 @@ For [nets](nets.md#drawing-options), use `data-open` and `data-close` with `all`
   - `theme`: one of the six themes, optionally with `-light` or `-dark`, or `light`, `dark`, or `auto`. The default is Paper, following the viewer.
   - `layout`: `phone` (400 units wide) or `wide` (an operation map's lanes side by side, and a 3D still 800 units wide). A graph's flat picture has one layout. A net keeps its own direction in `wide` and turns horizontal flow down in `phone`.
   - `view`: a 3D still (`stairs`, `panes`, `spiral`, `rings`, or `columns`; a map has `stairs`), or a map's `sequence`. A net refuses `view` and has its own [drawing options](nets.md#drawing-options).
-- **What `render` cannot draw, it throws** as a `GroophError` with a `code` and a message in plain words. Show the message as text (`textContent`), never as HTML: it can quote the document. The codes are:
-  - `bad-json`: the text is not JSON;
-  - `not-grooph`: grooph cannot draw the input as a graph, map, or net;
-  - `too-large`: it is over the size caps in [security](security.md);
-  - `bad-option`: an option it does not know.
-- **`grooph.mount(element, doc, options)`** draws into an element and returns `{ update(doc), destroy() }`. With no layout given, it takes `phone` while the element is narrower than 640 pixels and `wide` again from 680, and draws again when that changes; the gap keeps a drawing from flipping back and forth at one width. An error is shown as text in the drawing's place. The SVG is parsed and added as an element, never set as HTML. After `destroy()`, nothing is drawn there again.
-- **As a module,** `import { render, mount, drawAll } from "grooph/browser"` gives the same three, with their types, for a bundler or Node. `render` needs no browser. `grooph/global` is the script that sets the `grooph` global, as a file in the package, for a site that serves it itself.
+- **When `render` cannot draw a document**, it throws a `GroophError` with a `code` and a message in plain words. Show the message as text (`textContent`), never as HTML, because it can quote the document.
+  - `bad-json` means the text is not JSON.
+  - `not-grooph` means grooph cannot draw the input as a graph, map, or net.
+  - `too-large` means the document exceeds the [size caps](security.md).
+  - `bad-option` means an option is invalid.
+  - `net-not-loaded` means the document is a net and the second script or import is missing. All three functions throw this error. Load the net script and retry. `drawAll` leaves the blocks in place.
+- **`grooph.mount(element, doc, options)`** draws into an element and returns `{ update(doc), destroy() }`. With no layout given, it takes `phone` while the element is narrower than 640 pixels and `wide` again from 680. It draws again when the layout changes. The gap keeps a drawing from flipping back and forth at one width. Except for `net-not-loaded`, errors appear as text in the drawing's place. The SVG is parsed and added as an element, never set as HTML. After `destroy()`, nothing is drawn there again.
 
 A page's own security policy can stop parts of this:
-- **The page must allow the script:** from `https://cdn.jsdelivr.net` in `script-src`, or from its own site. `grooph.drawAll()` can be called from the page's own script file instead of an inline `<script>`.
+- **The page must allow each script's source** in `script-src`. You can call `grooph.drawAll()` from the page's own script file instead of an inline `<script>`.
 - **A policy with no `'unsafe-inline'` in `style-src` blocks the picture's own styles.** The picture is then a solid black shape with nothing readable in it. Add `'unsafe-inline'` to `style-src` to draw it.
 - **On a page that requires Trusted Types** (`require-trusted-types-for 'script'`), `mount` and `drawAll` cannot read the drawing, and show that as the error in its place. Use `render`, and add the SVG through the page's own policy.
 

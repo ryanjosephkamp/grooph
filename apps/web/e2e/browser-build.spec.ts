@@ -12,6 +12,7 @@ import { repoRoot, reviewLoop } from "./support.js";
  * as text in the drawing's place, runs nothing a document says, and asks for nothing but the script.
  */
 const SCRIPT = "https://cdn.example.test/npm/grooph/dist/browser/grooph.global.js";
+const NET_SCRIPT = "https://cdn.example.test/npm/grooph/dist/browser/grooph-net.global.js";
 const built = join(repoRoot, "packages/cli/dist/browser/grooph.global.js");
 const map: OperationMap = parseMapText(readFileSync(join(repoRoot, "fixtures/maps/valid/a-small-studio.grooph-map.json"), "utf8")).map!;
 const mapWide = (m: OperationMap): string => mapWideWith(mapKit, m);
@@ -58,6 +59,28 @@ test("one script tag draws every grooph block on a plain page, shows a bad one's
   await expect(drawn.nth(1)).toContainText("<img src=x");
   // Nothing was asked for but the script: no font, no picture, no data.
   expect(asked.filter((url) => url !== "about:blank")).toEqual([SCRIPT]);
+});
+
+test("a second script tag lets drawAll open a net and highlight a path beside a graph", async ({ page }) => {
+  const net = JSON.parse(readFileSync(join(repoRoot, "fixtures/nets/valid/training-pipeline.grooph-net.json"), "utf8"));
+  const asked: string[] = [];
+  page.on("request", (request) => asked.push(request.url()));
+  await page.route(SCRIPT, (route) => route.fulfill({ contentType: "text/javascript", path: built }));
+  await page.route(NET_SCRIPT, (route) => route.fulfill({ contentType: "text/javascript", path: join(repoRoot, "packages/cli/dist/browser/grooph-net.global.js") }));
+  await page.setContent(`<!doctype html><html><body>
+    <script type="application/grooph+json">${inScript(reviewLoop())}</script>
+    <script type="application/grooph+json" data-close="all" data-open="classifier" data-path="infer"
+      data-theme="blueprint-dark" data-layout="phone" data-legend="false">${inScript(net)}</script>
+    <script src="${SCRIPT}"></script>
+    <script src="${NET_SCRIPT}"></script>
+    <script>grooph.drawAll();</script></body></html>`);
+  await expect(page.locator('div.grooph > svg[data-picture="graph"]')).toHaveCount(1);
+  const svg = page.locator('div.grooph > svg[data-picture="net"]');
+  await expect(svg).toHaveAttribute("data-look", "blueprint");
+  await expect(svg.locator('[data-block="inference-features"]')).toBeVisible();
+  await expect(svg.locator('[data-block="examples"]')).toHaveAttribute("opacity", "0.2");
+  await expect(svg.locator("[data-key]")).toHaveCount(0);
+  expect(asked.filter((url) => url !== "about:blank").sort()).toEqual([SCRIPT, NET_SCRIPT].sort());
 });
 
 test("a mounted drawing takes the phone layout below 640 pixels and the wide one from 680, redraws when it changes, and update and destroy work", async ({ page }) => {

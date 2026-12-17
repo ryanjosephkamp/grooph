@@ -7,8 +7,8 @@
  * binary per platform: without it `grooph image --out x.png` says so and the SVG still works.
  */
 
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { dirname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { rolldown } from "rolldown";
@@ -38,27 +38,43 @@ export async function bundleCli(outFile, modules) {
 }
 
 /**
- * grooph on a page (browser/index.ts) as two files in `outDir`: `grooph.js`, an ES module, and `grooph.global.js`, a
- * script that sets one `grooph` global. Minified, with no comments and no source map. `modules`, when given, is handed
- * the path of every module that went into them, as the bundler lists them (`npm-package.mjs` writes the notices from it).
+ * Build the ES modules together so grooph-net.js imports its registration function and all shared
+ * core helpers from ./grooph.js, the file exported as grooph/browser. The classic scripts share one global.
+ * Core's modules have no side effects. Only the imported parts belong in each drawing script.
  */
 export async function bundleBrowser(outDir, modules) {
-  const entry = join(pkg, "browser", "index.ts");
+  const entry = (file) => join(pkg, "browser", file);
+  const netDir = join(repo, "packages", "core", "dist", "src", "net") + sep;
   mkdirSync(outDir, { recursive: true });
   const ids = new Set();
-  for (const [file, format] of [
-    ["grooph.js", "esm"],
-    ["grooph.global.js", "iife"],
+  for (const [input, options] of [
+    [{ grooph: entry("module.ts"), "grooph-net": entry("net.ts") }, { format: "esm" }],
+    [{ "grooph.global": entry("global.ts") }, { format: "iife", name: "grooph", codeSplitting: false }],
+    [{ "grooph-net.global": entry("net-global.ts") }, { format: "iife", codeSplitting: false }],
   ]) {
-    const bundle = await rolldown({ input: entry, platform: "browser", logLevel: "warn" });
+    const bundle = await rolldown({
+      input,
+      platform: "browser",
+      logLevel: "warn",
+      treeshake: { moduleSideEffects: false },
+      // Put shared helpers in grooph.js so a page can load it without a third file.
+      preserveEntrySignatures: "allow-extension",
+    });
     try {
-      const { output } = await bundle.write({ file: join(outDir, file), format, name: "grooph", codeSplitting: false, sourcemap: false, comments: false, minify: true });
-      for (const chunk of output) for (const id of chunk.moduleIds ?? []) ids.add(id);
+      const { output } = await bundle.write({ dir: outDir, ...options, sourcemap: false, comments: false, minify: true });
+      for (const chunk of output) {
+        for (const id of chunk.moduleIds ?? []) {
+          if (chunk.fileName.startsWith("grooph.") && (normalize(id).startsWith(netDir) || normalize(id) === entry("net-drawer.ts"))) {
+            throw new Error(`${chunk.fileName} includes ${id}`);
+          }
+          ids.add(id);
+        }
+      }
     } finally {
       await bundle.close();
     }
   }
+  for (const file of ["grooph.d.ts", "grooph-net.d.ts"]) copyFileSync(entry(file), join(outDir, file));
   modules?.([...ids]);
   return outDir;
 }
-

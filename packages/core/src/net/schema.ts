@@ -1,6 +1,6 @@
 /** One declaration sets the runtime checks, JSON Schema, and canonical key order (docs/nets.md §1). */
-import { NET_LIMITS } from "../limits.js";
 import { ONE_LINE_PATTERN, anyOf, arr, bool, either, enumOf, id, lit, num, obj, opt, rec, str, toJsonSchema, type TypeOf } from "../schema/dsl.js";
+import { NET_LIMITS } from "./limits.js";
 import { BLOCK_KINDS, type Net } from "./types.js";
 
 const nonblank = str({ minLength: 1, pattern: /\S/, patternName: "nonblank string" });

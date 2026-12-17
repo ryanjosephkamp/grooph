@@ -18,7 +18,7 @@ This document adds a third kind, the **net**: a model or a pipeline drawn as blo
 | Pictures | `picture/` draws deterministic SVG (same document and theme, same bytes) in six themes, light and dark; `grooph image` writes PNG through resvg. | `net/picture.ts` draws a net in the same themes; PNG comes the same way. |
 | Mermaid | `mermaid.ts` writes a flowchart; `mermaid-read.ts` reads one back. | `net/mermaid.ts` writes a flowchart with a subgraph per nested block and a class per block family. |
 | Sharing | `share.ts` wraps a document in an envelope, `{ v, kind: "graph" | "map" | …, doc }`, compressed into a link. | A new envelope kind, `"net"`. |
-| On a page | `grooph/browser` (`render`, `mount`, `drawAll`) tells a graph from a map by its first key. | It also knows `groophNet`. |
+| On a page | `grooph/browser` (`render`, `mount`, and `drawAll`) draws graphs and maps. | It recognizes `groophNet` and hands the document to the optional net script. |
 | Obsidian | The plugin (its own repository) calls `render` from the published package on each `grooph` code block. | A code block holding a net draws once the plugin is built against a package that has nets. The plugin needs no change of its own for the default drawing. |
 | Web app | Graphs open in the editor (`#/g/<key>`), a React Flow canvas; maps open read-only from a link or an import (`MapView`). | A net opens in a net editor of its own (`#/n/<key>`) and read-only from a link, with Keep to save it. |
 
@@ -216,9 +216,19 @@ The net is a document like the others, so the commands that take a graph or a ma
 - **Editor (`#/n/<key>`).** The picture fills the screen, drawn by the same core code as the exports, so what is edited is what is saved. Tap a block or a link to select it; an inspector (a sheet from the bottom on a phone, a column at the right on a computer) edits its fields: name, kind, params as rows of name and value, repeat, the block it sits in, paths, note, and shut; and for a link, shape, label, role, back, and paths. A toolbar adds a block by kind (inside the selected block, when one is selected), connects two blocks (select one, press Connect, tap the other), deletes, opens and shuts boxes, picks a path, and undoes and redoes. The issue list shows the net's checks as they change.
 - **Exports.** SVG, PNG, Mermaid text, the document, the outline, and a share link, from the editor and from a link's read-only view, drawn with the toggles in effect (concrete values, formulas, notes, the open boxes, and the path).
 - **From a link.** `#/open?d=…` with a net shows it read-only, with its path chips, open-and-shut taps, the toggles, the exports, and Keep, which saves it to the library.
-- **On any page.** `mount` in `grooph/browser`, which study pages and the Obsidian plugin use, draws a net with the same open-and-shut taps and path chips, so a figure in a study guide can be explored where it sits.
 
 Positions are not stored: the layout draws every net, and hints (`place`) are the way to shape a figure. Dragging blocks to place them is a later step if hints prove too coarse.
+
+## On any page
+
+Nets have a separate script so a page that never draws a net never loads the code for one. Load both scripts before drawing a net.
+
+```html
+<script src="./grooph.global.js"></script>
+<script src="./grooph-net.global.js"></script>
+```
+
+With ES modules, add `import "grooph/browser/net"` to enable nets in `grooph/browser`. A study page can use `mount` to show a figure with a block open or a path selected.
 
 ## The first architectures
 
@@ -240,8 +250,8 @@ Each is a finished net in `architectures/`, credited to its source, checked with
 All of a net's code sits in files of its own: `packages/core/src/net/` (types, schema, checks, canonical form, operations, layout, picture, Mermaid, outline), `packages/core/test/net-*.test.ts`, `fixtures/nets/`, `architectures/`, `apps/web/src/ui/net/`, and `docs/nets.md`. Shared files change only where a document kind is registered, and each of those changes is a few lines:
 
 - `packages/core/src/types.ts` and the index files re-export the net's types and functions.
-- `share.ts` adds the `"net"` envelope kind; `limits.ts` adds the net's size caps.
-- `packages/cli/browser/index.ts` and the CLI's commands tell a net by its first key.
+- `share.ts` handles the `"net"` envelope kind. `net/limits.ts` sets the net's size caps.
+- `packages/cli/browser/index.ts` recognizes the `groophNet` key. `net-drawer.ts` supplies the net checks, options, and picture.
 - The web app's router adds `#/n/<key>`, the open screen sends a net envelope to the net view, the library lists nets, and the templates screen adds its section.
 
 Sketching work developed on another branch can merge with few conflicts and has two places to plug in:

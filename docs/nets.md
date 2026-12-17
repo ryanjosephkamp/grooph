@@ -233,7 +233,19 @@ The phone layout starts at 400 units across. It draws a `right` or `left` net do
 | `--no-legend` | `legend: false` | Omit the key. Keep the symbols and credit. |
 | `--theme blueprint-dark` | `theme: "blueprint-dark"` | Choose a [theme and form](exports.md#themes). An SVG follows the viewer's light or dark setting by default. |
 
-For a PNG, use `--out picture.png`. The default is light at three pixels per unit. Use `--scale 2` for two. On a page, [`render`, `mount`, and `drawAll`](exports.md#on-any-page-without-an-iframe) accept a net and the options above. A net has no `view` option.
+For a PNG, use `--out picture.png`. The default is light at three pixels per unit. Use `--scale 2` for two.
+
+### On a page
+
+Nets have a separate script so a page that never draws a net never loads the code for one. Serve both files from `dist/browser/` alongside the page and call `drawAll` after both load.
+
+```html
+<script src="./grooph.global.js"></script>
+<script src="./grooph-net.global.js"></script>
+<script>grooph.drawAll();</script>
+```
+
+With ES modules, add `import "grooph/browser/net"` alongside `import { render, mount, drawAll } from "grooph/browser"`. All three [drawing functions](exports.md#on-any-page-without-an-iframe) accept the options above. A net has no `view` option. For `drawAll`, set options on the document's element, such as `data-open="classifier"` and `data-path="infer"` for the training pipeline.
 
 ### The outline and Mermaid
 

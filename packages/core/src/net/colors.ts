@@ -1,4 +1,4 @@
-import type { ThemeValues } from "../picture/themes.js";
+import type { ThemeStyle, ThemeValues } from "../picture/themes.js";
 
 /** Keep the seven hues distinct even on themes that use the same ink for unrelated graph marks. */
 export function netColors(theme: ThemeValues, mode: "light" | "dark"): ThemeValues["light"] {
@@ -15,3 +15,13 @@ export function netColors(theme: ThemeValues, mode: "light" | "dark"): ThemeValu
     }
   }
 }
+
+export const netStyle: ThemeStyle = {
+  colors: netColors,
+  scope: '[data-picture="net"]',
+  cards: "& [data-block] rect[data-card],",
+  transitDashes: '& [data-edge] path[stroke-dasharray="9 3 2 3"]{stroke-dasharray:15 5 3 5;stroke-linecap:butt}',
+  // A straight edge has almost no bounding box. Filter the shapes together in drawing coordinates.
+  chalkShapes: "& [data-net-shapes]{filter:url(#gp-net-chalk)}",
+  chalkFilter: '<filter id="gp-net-chalk" filterUnits="userSpaceOnUse" x="-10%" y="-10%" width="120%" height="120%">',
+};

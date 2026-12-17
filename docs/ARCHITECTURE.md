@@ -20,15 +20,26 @@ The core is pure: no DOM, no Node-only APIs, and no network. Everything a person
 | `packages/core` | The graph's schema, parsing, checking, canonical form, operations, templates, layout, pictures, and share links. Every other part is built on it. |
 | `apps/web` | The app: the canvas, the 3D views, the outline, the store on the device, and share links. |
 | `packages/cli` | The `grooph` command: drawing, checking, and sharing; and, experimental, `watch`, the hooks, and the MCP server. |
-| `packages/cli/browser` | grooph on a page: `render`, `mount`, and `drawAll`, as a module (`grooph/browser`) and as one script (`grooph/global`), built from core. |
+| `packages/cli/browser` | The [drawing functions](exports.md#on-any-page-without-an-iframe) in `grooph/browser` and `grooph/global`, with optional nets in `grooph/browser/net` and `grooph/net-global`. |
 | `lab/` | Experimental: compiling a diagram into a package, and following runs. |
 
 - **Document in, document out.** Every change is a function of the document. The canvas edits it through the same typed operations (`addNode`, `connect`, `setStop`, and the rest) that `grooph apply` and the MCP tools take, so a person and an agent share one vocabulary and can take turns on one file.
 - **Checking is the same everywhere.** The app shows the same `{ code, severity, message, at }` list that the command line prints and the MCP server returns. [rules.md](rules.md) lists every code.
-- **Three documents, one core.** A graph is one session and its subagents, or one plan. An [operation map](operation-map.md) describes several sessions and the handoffs between them. A [net](nets.md) describes a machine-learning architecture or pipeline. Core parses, checks, and canonicalizes all three and draws graphs and maps.
+- **Three documents, one core.** A graph is one session and its subagents, or one plan. An [operation map](operation-map.md) describes several sessions and the handoffs between them. A [net](nets.md) describes a machine-learning architecture or pipeline. Core parses, checks, canonicalizes, and draws all three.
 - **Pictures are deterministic.** The same document and theme give the same SVG bytes, so pictures can be golden-tested and diffed.
 - **Storage is a shell's concern.** In the browser, IndexedDB; on the command line, files in the working tree (`.grooph/`). Nothing in core knows where a document came from.
 - **Layout is separable.** A document's `layout` is left out of checks and diffs; the canvas lays out a document that has none.
+
+## Browser scripts
+
+The main script draws graphs and operation maps. Nets have a separate script so a page that never draws a net never loads the code for one.
+
+```html
+<script src="./grooph.global.js"></script>
+<script src="./grooph-net.global.js"></script>
+```
+
+The scripts share one `grooph` global. Whichever loads first leaves its registration information under a symbol on `globalThis`. With ES modules, `import "grooph/browser/net"` registers the drawer with the same `grooph/browser` instance that exports `render`, `mount`, and `drawAll`.
 
 ## Repository shape
 
