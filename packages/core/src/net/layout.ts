@@ -27,6 +27,7 @@ export type NetBox = Bounds & {
   family: Family;
   name: string;
   params: string;
+  paramLines: string[];
   repeat: string;
   badge: string;
   tag: string;
@@ -44,6 +45,7 @@ export type NetRoute = Link & {
   points: Point[];
   tag: string;
   captions: (Bounds & { kind: "shape" | "label" | "tag"; text: string })[];
+  compact?: boolean;
 };
 export type NetLayout = {
   width: number;
@@ -204,7 +206,7 @@ function hierarchy(net: Net, options: NetLayoutOptions) {
         const box: NetBox = {
           id, block, rank: 0, lane: 0, depth: chain.length, open, inside,
           x: 0, y: 0, width: 0, height: 0, header: 0, inset: 17, titleWidth: 0, repeatRight: false, family: familyOf(block), name: nameOf(block),
-          params: paramsOf(block, show), repeat: show(String(block.repeat ?? "")),
+          params: paramsOf(block, show), paramLines: [], repeat: show(String(block.repeat ?? "")),
           badge: badges.get(block.weights ?? "") ?? "", tag: tag(block.paths),
           extra: [options.formulas && block.formula, options.notes && block.note].filter((s): s is string => !!s),
         };
@@ -317,7 +319,7 @@ const bottom = (b: Bounds) => b.y + b.height;
 const cx = (b: Bounds) => b.x + b.width / 2;
 const cy = (b: Bounds) => b.y + b.height / 2;
 
-function measure({ box, inner }: Item, upright: boolean): void {
+function measure({ box, inner }: Item, upright: boolean, compact: boolean): void {
   const { block, family, params, inside, badge } = box;
   const short = ["shape", "math", "activation", "ends"].includes(family) && !inside;
   const plain = family === "ends" && block.kind !== "state" && !inside;
@@ -326,33 +328,40 @@ function measure({ box, inner }: Item, upright: boolean): void {
   const details = pillWidth(box.tag) + pillWidth(badge) + (block.frozen ? 15 : 0)
     + (!inner && inside ? nameWidth(`${inside} inside`) + 15 : 0)
     + (!inner && box.repeat ? nameWidth("× " + box.repeat) + 6 : 0);
+  // Keep each setting intact when a convolution or pool needs more than one line.
+  box.paramLines = !params ? [] : monoWidth(params) > 210 ? params.split(" · ") : [params];
   if (isWave(box) || isJoin(box)) {
-    if (isWave(box) && params === "type = sinusoidal") box.params = "";
+    if (isWave(box) && params === "type = sinusoidal") {
+      box.params = "";
+      box.paramLines = [];
+    }
+    if (isWave(box) && !block.name) box.name = "";
     if (isJoin(box) && (!block.name || block.name === BLOCK_LABEL[block.kind as keyof typeof BLOCK_LABEL])) box.name = "";
-    const width = Math.ceil(Math.min(298, Math.max(nameWidth(box.name), monoWidth(box.params), ...box.extra.map(monoWidth), details ? details + 17 : 0)));
+    const width = Math.ceil(Math.min(298, Math.max(nameWidth(box.name), ...box.paramLines.map(monoWidth), ...box.extra.map(monoWidth), details ? details + 17 : 0)));
     box.width = box.height = 22;
     if (width) {
       box.extra = box.extra.flatMap((s) => wrap(s, width, DETAIL_SIZE, Infinity, "mono"));
-      box.header = (Number(!!box.name) + Number(!!box.params) + box.extra.length) * 14 + (footer(box) ? 19 : 0);
+      box.header = (Number(!!box.name) + box.paramLines.length + box.extra.length) * 14 + (footer(box) ? 19 : 0);
       box.aside = { width, height: box.header, below: !upright };
     }
     return;
   }
   const title = nameWidth(box.name) + nameInset(box) + (hasWeights(block) ? 4 : 0) + (inner ? 20 : 13);
-  box.titleWidth = Math.min(298, Math.ceil(Math.max(title, monoWidth(params) + 18, ...box.extra.map((s) => monoWidth(s) + 18))));
+  box.titleWidth = Math.min(298, Math.ceil(Math.max(title, ...[...box.paramLines, ...box.extra].map((s) => monoWidth(s) + 18))));
   if (inner && details) box.titleWidth = Math.max(box.titleWidth, details + 17);
   box.width = Math.ceil(Math.max(
-    short ? 36 : 102, details + 17, inner ? inner.width + 24 : 0, box.titleWidth + (inner ? 25 : 0),
+    short ? 36 : compact ? 84 : 102, details + 17, inner ? inner.width + 24 : 0, box.titleWidth + (inner ? 25 : 0),
   ));
-  box.extra = box.extra.flatMap((s) => wrap(s, box.width - 16, DETAIL_SIZE, Infinity, "mono"));
-  if (inner && box.titleWidth === 298) box.titleWidth = box.width - 6;
+  box.extra = box.extra.flatMap((s) => wrap(s, box.width - (inner ? 22 : 16), DETAIL_SIZE, Infinity, "mono"));
+  if (inner && box.titleWidth === 298) box.titleWidth = box.width - 12;
   const line = plain ? 24 : short ? 27 : 34;
-  box.header = line + (params ? 15 : 0) + (footer(box) ? 19 : 0) + box.extra.length * 14;
+  box.header = line + box.paramLines.length * 15 + (footer(box) ? 19 : 0) + box.extra.length * 14;
   box.height = box.header + (inner ? inner.height + box.inset + 14 : 0);
 }
 
+const shapeText = (link: NetRoute) => link.compact ? link.shape?.replaceAll(" × ", "×") : link.shape;
 const captionWidth = (link: NetRoute) => Math.min(220, Math.max(
-  monoWidth(link.shape ?? ""), netWidth(link.label ?? "", DETAIL_SIZE, "bold"), pillWidth(link.tag),
+  monoWidth(shapeText(link) ?? ""), netWidth(link.label ?? "", DETAIL_SIZE, "bold"), pillWidth(link.tag),
 ));
 
 const asideWidth = (b: NetBox) => b.aside ? b.aside.below ? Math.max(0, b.aside.width - b.width) : b.aside.width + 6 : 0;
@@ -368,13 +377,13 @@ export function repeatLabel(b: NetBox): Bounds | undefined {
 }
 
 /** Coordinates here are along and across the flow. A pinned row shares column centers with its siblings. */
-function pack(group: Level): void {
+function pack(group: Level, compact: boolean): void {
   const { rows, flow, edges } = group;
   const upright = vertical(flow);
   const reverse = flow === "up" || flow === "left";
   const items = rows.flat();
   for (const item of items) {
-    measure(item, upright);
+    measure(item, upright, compact);
     const box = item.box;
     if (isJoin(box) || isWave(box)) continue;
     const side = edges.filter((e) => (e.from === item || e.to === item) && (e.link.back || e.link.role === "skip" || e.from.box.rank === e.to.box.rank));
@@ -404,10 +413,13 @@ function pack(group: Level): void {
     if (link.back || from === to || (distance && (link.role === "skip" || distance > 1))) {
       const row = rows[end]!;
       const lane = row.indexOf(to);
-      const side = !distance && from !== to ? 1 : row.length > 1 ? (lane < row.length / 2 ? -1 : 1) :
+      const returns = !link.back && distance && edges.some((e) => e.link.back && e.to === from && e.from === to);
+      const side = !distance && from !== to ? 1 : returns ? -1 :
+        !link.back && rows[start]!.length > 1 && from.box.lane !== to.box.lane ? Math.sign(from.box.lane - to.box.lane) :
+        row.length > 1 ? (lane < row.length / 2 ? -1 : 1) :
         group.outer ?? (link.back || from === to || from.box.lane > 0 ? 1 : -1);
       e.side = side;
-      const key = to.box.lane + ":" + side;
+      const key = (side > 0 && lane === row.length - 1 ? "outer" : to.box.lane) + ":" + side;
       if (!tracks.has(key)) tracks.set(key, []);
       tracks.get(key)!.push(e);
     } else if (!distance) sideways.push(e);
@@ -415,7 +427,9 @@ function pack(group: Level): void {
       const fan = Math.max(...["from", "to"].map((key) => edges.filter((other) =>
         !other.link.back && other.link.role !== "skip" && (key === "from" ? other.from === from : other.to === to)).length));
       const room = upright ? 25 + labels * 17 : Math.max(38, captionWidth(link) + 28);
-      gap[rank] = Math.max(gap[rank]!, room + Math.min(6, fan - 1) * 12);
+      // At a frame boundary, leave room for both captions on the middle link of a fan.
+      const step = upright && fan >= 3 && labels >= 2 && (from.inner || to.inner) ? 30 : 12;
+      gap[rank] = Math.max(gap[rank]!, room + Math.min(6, fan - 1) * step);
     }
   }
   // Reserve only the gutter beside the lane being bypassed. Consecutive residuals can turn at the same rank.
@@ -427,9 +441,10 @@ function pack(group: Level): void {
       const side = e.side! < 0 ? 0 : 1;
       e.track = 14 + 12 * assigned.tracks[k]! + (e.from === e.to ? 8 : 0);
       for (const row of rows.slice(Math.min(from, to), Math.max(from, to) + 1)) {
-        const item = from === to && e.from !== e.to ? row.at(-1)! : row.find((i) => i.box.lane === e.to.box.lane) ?? row[0]!;
+        const item = from === to && e.from !== e.to ? row.at(-1)! : row.find((i) => i.box.lane === e.to.box.lane) ?? (pinned ? undefined : row[0]);
+        if (!item) continue;
         const space = padding.get(item)!;
-        space[side] = Math.max(space[side], e.track + 4);
+        space[side] = Math.max(space[side], e.track + (pinned && !compact ? 12 : 4));
       }
     }
   }
@@ -451,9 +466,14 @@ function pack(group: Level): void {
   const before = (i: Item) => padding.get(i)![0]!;
   const after = (i: Item) => padding.get(i)![1]!;
   const size = (i: Item) => before(i) + across(i.box) + after(i);
-  const widths = lanes.map((lane) => Math.max(...items.filter((i) => i.box.lane === lane).map(size)));
+  // In a pinned grid, the lanes share a gutter. Count each track there once, on its own side.
+  const columns = lanes.map((lane) => items.filter((i) => i.box.lane === lane));
+  const widths = columns.map((column) => Math.max(...column.map((i) => across(i.box))));
+  const allowance = (side: (i: Item) => number) => columns.map((column, j) =>
+    Math.max(0, ...column.map((i) => side(i) - (widths[j]! - across(i.box)) / 2)));
+  const left = allowance(before), right = allowance(after);
   const gutters = rows.map((row) => row.map(() => 20));
-  const common = lanes.map(() => 20);
+  const common = lanes.map((_, j) => Math.max(20, right[j]! + (left[j + 1] ?? 0)));
   for (const { from, to, link } of sideways) {
     const row = rows[index(from)]!;
     const at = pinned ? slot : (i: Item) => row.indexOf(i);
@@ -461,23 +481,25 @@ function pack(group: Level): void {
     const gaps = pinned ? common : gutters[index(from)]!;
     const labels = [link.shape, link.label, link.tag].filter(Boolean).length;
     let needed = upright ? captionWidth(link) + 26 : labels * 17 + 24;
-    if (pinned) needed -= (widths[lo]! + widths[hi]! - size(from) - size(to)) / 2;
+    if (pinned) needed -= (widths[lo]! + widths[hi]! - across(from.box) - across(to.box)) / 2;
     for (let j = lo; j < hi; j++) {
       needed -= gaps[j]!;
       if (j > lo) needed -= pinned ? widths[j]! : size(row[j]!);
     }
     if (needed > 0) for (let j = lo; j < hi; j++) gaps[j] += needed / (hi - lo);
   }
-  let span = 0;
+  let span = left[0] ?? 0;
   const centers = widths.map((width, i) => {
     if (i) span += common[i - 1]!;
     span += width;
     return span - width / 2;
   });
+  span += right.at(-1) ?? 0;
   const extent = rows.map((row, r) => row.reduce((n, i, j) => n + size(i) + (j ? gutters[r]![j - 1]! : 0), 0));
   const labelSpace = upright ? Math.max(...edges.filter((e) => e.track === undefined && e.from.box.rank !== e.to.box.rank)
     .map((e) => captionWidth(e.link) * 2 + 16), 0) : 0;
-  const breadth = Math.max(pinned ? span : 0, labelSpace, ...extent);
+  const gridRow = (row: Item[]) => pinned && new Set(row.map(slot)).size === row.length;
+  const breadth = Math.max(labelSpace, ...rows.map((row, r) => gridRow(row) ? span : extent[r]!));
   const sizes = rows.map((row) => Math.max(...row.map((i) => along(i.box))));
   const length = sizes.reduce((n, size, i) => n + size + (i ? gap[i - 1]! : 0), 0);
   group.width = upright ? breadth : length;
@@ -487,10 +509,10 @@ function pack(group: Level): void {
   for (const [r, row] of rows.entries()) {
     const depth = sizes[r]!;
     let next = (breadth - extent[r]!) / 2;
-    const grid = pinned && new Set(row.map(slot)).size === row.length;
+    const grid = gridRow(row);
     for (const [j, item] of row.entries()) {
       const { box } = item;
-      const x = grid ? centers[slot(item)]! - across(box) / 2 : next + before(item);
+      const x = grid ? (breadth - span) / 2 + centers[slot(item)]! - across(box) / 2 : next + before(item);
       const y = (reverse ? length - at - depth : at) + (depth - along(box)) / 2;
       positions.set(item, x);
       box.x = (upright ? x : y) + (box.repeatRight ? 0 : repeatSpace(box)) + (box.aside?.below ? asideWidth(box) / 2 : 0);
@@ -530,7 +552,9 @@ function pack(group: Level): void {
   }
   for (const e of edges) if (e.track !== undefined) {
     const a = index(e.from), b = index(e.to);
-    const band = rows.slice(Math.min(a, b), Math.max(a, b) + 1).map((row) => row.find((i) => i.box.lane === e.to.box.lane) ?? row[0]!);
+    const outer = !pinned && e.side! > 0 && rows[b]!.at(-1) === e.to;
+    const band = rows.slice(Math.min(a, b), Math.max(a, b) + 1).flatMap((row) =>
+      outer ? row.at(-1)! : row.find((i) => i.box.lane === e.to.box.lane) ?? (pinned ? [] : row[0]!));
     if (a === b) band.push(e.from, e.to);
     const edge = e.side! < 0 ? Math.min(...band.map((i) => positions.get(i)!)) :
       Math.max(...band.map((i) => positions.get(i)! + across(i.box)));
@@ -596,11 +620,17 @@ function connect(a: Point, b: Point, obstacles: Bounds[], upright: boolean, bend
   ys.sort((x, y) => x - y);
   const queue = [{ p: a, prev: -1 }];
   const seen = new Set<number>();
+  // Every point on one clear stretch sees the same neighbors. Scan it only once per axis.
+  const scanned = [new Set<number>(), new Set<number>()] as const;
+  const cell = (p: Point) => ys.indexOf(p.y) * xs.length + xs.indexOf(p.x);
   for (let i = 0; i < queue.length; i++) {
     const { p } = queue[i]!;
-    for (const horizontal of [true, false]) for (const step of [-1, 1]) {
+    for (const horizontal of [true, false]) {
+      const strip = scanned[horizontal ? 0 : 1];
+      if (strip.has(cell(p))) continue;
+      strip.add(cell(p));
       const axis = horizontal ? xs : ys;
-      for (let j = axis.indexOf(horizontal ? p.x : p.y) + step; j >= 0 && j < axis.length; j += step) {
+      for (const step of [-1, 1]) for (let j = axis.indexOf(horizontal ? p.x : p.y) + step; j >= 0 && j < axis.length; j += step) {
         const q = horizontal ? { x: xs[j]!, y: p.y } : { x: p.x, y: ys[j]! };
         if (!clear(p, q)) break;
         if (q.x === b.x && q.y === b.y) {
@@ -608,7 +638,8 @@ function connect(a: Point, b: Point, obstacles: Bounds[], upright: boolean, bend
           for (let k = i; k >= 0; k = queue[k]!.prev) path.push(queue[k]!.p);
           return path.reverse();
         }
-        const id = ys.indexOf(q.y) * xs.length + xs.indexOf(q.x);
+        const id = cell(q);
+        strip.add(id);
         if (seen.has(id)) continue;
         seen.add(id);
         queue.push({ p: q, prev: i });
@@ -633,7 +664,8 @@ function end(port: Port, distance = 0): Point {
 }
 
 function route(levels: Level[], boxes: Map<string, NetBox>, obstacles: Bounds[], borders: Bounds[]): void {
-  const shafts = [...borders];
+  // Copies thicken a frame edge. Only parallel runs compete with that edge.
+  const shafts = borders.map((r) => r.width > r.height ? { ...r, height: 0 } : { ...r, width: 0 });
   const outgoing = new Map<NetBox, Bounds[]>();
   const boxesOnly = [...obstacles];
   const ports = new Map<string, Port[]>();
@@ -684,13 +716,20 @@ function route(levels: Level[], boxes: Map<string, NetBox>, obstacles: Bounds[],
     const line = segment(end(p), end(p, n));
     return !obstacles.some((o) => touches(line, o, 0.01) && !touches(segment(end(p), end(p)), o, 0.01));
   };
-  for (const { link, start, finish, track, along } of routes) {
+  for (const { start, finish } of routes) {
     const displacement = start.upright ? end(start).x - end(finish).x : end(start).y - end(finish).y;
     const maySnap = (p: Port) => p.lone && !p.offset && !isJoin(p.box) && !isWave(p.box);
-    if (start.upright === finish.upright && Math.abs(displacement) <= 5) {
-      if (maySnap(finish)) finish.offset = displacement;
-      else if (maySnap(start)) start.offset = -displacement;
+    if (start.upright === finish.upright) {
+      const room = (p: Port) => Math.min(18, (p.upright ? p.box.width : p.box.height) / 2 - 8);
+      if (maySnap(finish) && Math.abs(displacement) <= 5) finish.offset = displacement;
+      else if (maySnap(start) && Math.abs(displacement) <= (start.box.depth > finish.box.depth ? room(start) : 5)) start.offset = -displacement;
     }
+  }
+  // A link crossing a frame must leave room for the tips of links inside it, even those drawn later.
+  const tips = routes.flatMap(({ finish }) => finish.bus ? [] : [segment(end(finish), end(finish, 9))]);
+  for (const { link, start, finish, track, along } of routes) {
+    const reserved = tips.filter((r) => !touches(r, segment(end(finish), end(finish)), 0.01));
+    const clearOfTips = [...obstacles, ...reserved];
     const stub = (p: Port) => {
       // The middle branch of a circular fan must turn farther out than either neighbor.
       if (p === start && isJoin(p.box) && !p.lone && !p.offset && p.upright === along && safe(p, 32)) return end(p, 14);
@@ -704,7 +743,7 @@ function route(levels: Level[], boxes: Map<string, NetBox>, obstacles: Bounds[],
     if (track !== undefined) {
       const first = onTrack(a), last = onTrack(b);
       if (![first, last].some((p) => obstacles.some((o) => touches(segment(p, p), o, 2)))) {
-        const parts = [connect(a, first, obstacles, !along), connect(first, last, obstacles, along), connect(last, b, obstacles, !along)];
+        const parts = [connect(a, first, clearOfTips, !along), connect(first, last, clearOfTips, along), connect(last, b, clearOfTips, !along)];
         if (parts.every((part) => part.length)) path = parts.flat();
       }
     }
@@ -712,9 +751,10 @@ function route(levels: Level[], boxes: Map<string, NetBox>, obstacles: Bounds[],
     // If a title splits a fan, keep the branches in port order around it.
     const siblings = outgoing.get(start.box) ?? [];
     if (!path.length && !finish.bus && !finish.trunk) {
-      const avoid = !start.lone && siblings.length ? [...obstacles, ...siblings] : obstacles;
+      const avoid = !start.lone && siblings.length ? [...clearOfTips, ...siblings] : clearOfTips;
       path = connect(a, b, avoid, start.upright, bend, shafts);
     }
+    if (!path.length) path = connect(a, b, clearOfTips, start.upright, bend);
     if (!path.length) path = connect(a, b, obstacles, start.upright, bend);
     if (!path.length) path = connect(a, b, boxesOnly, start.upright, bend, [], 0);
     if (!path.length) throw new Error(`No clear path for link "${link.id}".`);
@@ -777,7 +817,8 @@ export function markBounds(link: NetRoute): Bounds | undefined {
 /** Try both sides of every segment. Prefer a label near the tip and a shape near the middle. */
 function captions(links: NetRoute[], obstacles: Bounds[], frames: NetBox[], width: number): void {
   const segments = (link: NetRoute) => link.points.slice(1).map((p, i) => segment(link.points[i]!, p));
-  const used = [...obstacles, ...links.flatMap(segments)];
+  const shafts = links.flatMap((link) => segments(link).map((line) => ({ line, link })));
+  const used = [...obstacles, ...shafts.map((s) => s.line)];
   const clear = (r: Bounds) => !used.some((b) => touches(r, b, 1.5));
   for (const link of links) {
     const lines = segments(link);
@@ -785,15 +826,17 @@ function captions(links: NetRoute[], obstacles: Bounds[], frames: NetBox[], widt
     if (!lines.length) continue;
     const crossing = frames.filter((b) => touches(b, segment(target, target), 1) !== touches(b, segment(link.points[0]!, link.points[0]!), 1));
     for (const kind of ["label", "shape", "tag"] as const) {
-      const value = link[kind];
+      const value = kind === "shape" ? shapeText(link) : link[kind];
       if (!value) continue;
       const size = kind === "tag" ? 9.5 : DETAIL_SIZE;
       const face = kind === "shape" ? "mono" : "bold";
-      const text = fitText(value, 220, size, face);
-      const w = netWidth(text, size, face) + (kind === "tag" ? 12 : 4);
+      let text = fitText(value, 220, size, face);
       const h = kind === "tag" ? 15 : 13;
       let choice: Bounds | undefined, best = Infinity;
-      for (let distance = 5; !choice; distance += 8) {
+      let distance = 5;
+      while (!choice) {
+        const canNarrow = kind === "shape" && text.includes(" × ");
+        const w = netWidth(text, size, face) + (kind === "tag" ? 12 : 4);
         for (const line of lines) {
           const vertical = near(line.width, 0);
           const center = vertical ? cy(line) : cx(line);
@@ -810,15 +853,24 @@ function captions(links: NetRoute[], obstacles: Bounds[], frames: NetBox[], widt
               const r = { x, y, width: w, height: h };
               let cost = kind === "label" ? Math.hypot(cx(r) - target.x, cy(r) - target.y) : d - Math.min(120, span) / 3;
               if (link.back && (vertical ? line.height : line.width) < 18) cost += 28;
-              if (x < 4 || right(r) > width - 4) cost += 16;
+              if (x < 8 || right(r) > width - 8) cost += link.compact ? 120 : 16;
               if (crossing.some((b) => touches(r, b))) cost += kind === "label" ? 15 : 65;
-              if (cost < best && clear(r)) {
+              if (cost >= best || !clear(r)) continue;
+              // A caption in a narrow gap can appear to belong to the other shaft.
+              if (shafts.some((s) => s.link !== link && touches(r, s.line, distance + 0.5))) {
+                if (canNarrow) continue;
+                cost += 150;
+              }
+              if (cost < best) {
                 best = cost;
                 choice = r;
               }
             }
           }
         }
+        // Keep a tensor shape beside its shaft even when a neighboring track limits the space.
+        if (!choice && canNarrow) text = text.replaceAll(" × ", "×");
+        else distance += 8;
       }
       used.push(choice);
       link.captions.push({ ...choice, text, kind });
@@ -837,8 +889,17 @@ export function solids(box: NetBox): Bounds[] {
 }
 
 export function layoutNet(net: Net, options: NetLayoutOptions = {}): NetLayout {
+  const layout = drawLayout(net, options, false);
+  if (options.layout === "wide" || layout.width === PICTURE_WIDTH) return layout;
+  // Save the spaces around dimension separators before asking for a wider phone picture.
+  const compact = drawLayout(net, options, true);
+  return compact.width < layout.width ? compact : layout;
+}
+
+function drawLayout(net: Net, options: NetLayoutOptions, compact: boolean): NetLayout {
   const { root, links, levels } = hierarchy(net, options);
-  for (const group of [...levels].reverse()) pack(group);
+  if (compact) for (const link of links) link.compact = true;
+  for (const group of [...levels].reverse()) pack(group, compact);
   const boxes: NetBox[] = [], frames: NetBox[] = [];
   const width = Math.max(PICTURE_WIDTH, root.width + 20);
   function place(group: Level, x: number, y: number): void {
@@ -865,9 +926,16 @@ export function layoutNet(net: Net, options: NetLayoutOptions = {}): NetLayout {
   const symbols = marks(links, [...obstacles, ...borders, ...copies]);
   captions(links, [...obstacles, ...borders, ...copies, ...symbols], frames, width);
   const bounds = [...links.flatMap((l) => l.captions), ...symbols, ...links.flatMap((l) => l.points.map((p) => segment(p, p)))];
-  const dx = Math.max(0, ...bounds.map((r) => 8 - r.x));
+  let dx = Math.max(0, ...bounds.map((r) => 8 - r.x));
   const dy = Math.max(0, ...bounds.map((r) => 8 - r.y));
-  const w = Math.max(width, ...bounds.map((r) => right(r) + 8)) + dx;
+  let w = Math.max(width, ...bounds.map((r) => right(r) + 8)) + dx;
+  if (compact && w > PICTURE_WIDTH) {
+    // Use the spare margin on the opposite side before widening the page.
+    const ink = [...bounds, ...boxes, ...frames, ...obstacles, ...copies];
+    const min = Math.min(...ink.map((r) => r.x)), max = Math.max(...ink.map(right));
+    w = Math.max(PICTURE_WIDTH, max - min + 16);
+    dx = (w - min - max) / 2;
+  }
   const h = Math.max(root.height + 24, ...bounds.map((r) => bottom(r) + 8)) + dy;
   if (dx || dy) {
     for (const p of [...boxes, ...frames, ...bounds, ...links.flatMap((l) => l.points), ...links.flatMap((l) => l.mark ?? [])]) {

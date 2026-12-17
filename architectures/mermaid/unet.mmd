@@ -1,0 +1,153 @@
+%% grooph mermaid: U-Net
+%% Params, paths, symbols, broadcast, stopGradient, and parallel live only in the net document.
+flowchart TB
+  n_image(["Input image"])
+  subgraph n_down_1["Down · 64"]
+    direction LR
+    n_down_1_conv_1("Convolution")
+    n_down_1_relu_1("ReLU")
+    n_down_1_conv_2("Convolution")
+    n_down_1_relu_2("ReLU")
+    n_down_1_pool("Max pool")
+    n_down_1_conv_1 -->|"B × 64 × 570 × 570"| n_down_1_relu_1
+    n_down_1_relu_1 -->|"B × 64 × 570 × 570"| n_down_1_conv_2
+    n_down_1_conv_2 -->|"B × 64 × 568 × 568"| n_down_1_relu_2
+    n_down_1_relu_2 -->|"B × 64 × 568 × 568"| n_down_1_pool
+  end
+  subgraph n_down_2["Down · 128"]
+    direction LR
+    n_down_2_conv_1("Convolution")
+    n_down_2_relu_1("ReLU")
+    n_down_2_conv_2("Convolution")
+    n_down_2_relu_2("ReLU")
+    n_down_2_pool("Max pool")
+    n_down_2_conv_1 -->|"B × 128 × 282 × 282"| n_down_2_relu_1
+    n_down_2_relu_1 -->|"B × 128 × 282 × 282"| n_down_2_conv_2
+    n_down_2_conv_2 -->|"B × 128 × 280 × 280"| n_down_2_relu_2
+    n_down_2_relu_2 -->|"B × 128 × 280 × 280"| n_down_2_pool
+  end
+  subgraph n_down_3["Down · 256"]
+    direction LR
+    n_down_3_conv_1("Convolution")
+    n_down_3_relu_1("ReLU")
+    n_down_3_conv_2("Convolution")
+    n_down_3_relu_2("ReLU")
+    n_down_3_pool("Max pool")
+    n_down_3_conv_1 -->|"B × 256 × 138 × 138"| n_down_3_relu_1
+    n_down_3_relu_1 -->|"B × 256 × 138 × 138"| n_down_3_conv_2
+    n_down_3_conv_2 -->|"B × 256 × 136 × 136"| n_down_3_relu_2
+    n_down_3_relu_2 -->|"B × 256 × 136 × 136"| n_down_3_pool
+  end
+  subgraph n_down_4["Down · 512"]
+    direction LR
+    n_down_4_conv_1("Convolution")
+    n_down_4_relu_1("ReLU")
+    n_down_4_conv_2("Convolution")
+    n_down_4_relu_2("ReLU")
+    n_down_4_pool("Max pool")
+    n_down_4_conv_1 -->|"B × 512 × 66 × 66"| n_down_4_relu_1
+    n_down_4_relu_1 -->|"B × 512 × 66 × 66"| n_down_4_conv_2
+    n_down_4_conv_2 -->|"B × 512 × 64 × 64"| n_down_4_relu_2
+    n_down_4_relu_2 -->|"B × 512 × 64 × 64"| n_down_4_pool
+  end
+  subgraph n_bottom["Bottom · 1024"]
+    direction LR
+    n_bottom_conv_1("Convolution")
+    n_bottom_relu_1("ReLU")
+    n_bottom_conv_2("Convolution")
+    n_bottom_relu_2("ReLU")
+    n_bottom_conv_1 -->|"B × 1024 × 30 × 30"| n_bottom_relu_1
+    n_bottom_relu_1 -->|"B × 1024 × 30 × 30"| n_bottom_conv_2
+    n_bottom_conv_2 -->|"B × 1024 × 28 × 28"| n_bottom_relu_2
+  end
+  subgraph n_up_4["Up · 512"]
+    direction LR
+    n_up_4_upconv("Up-convolution")
+    n_up_4_crop("Center crop")
+    n_up_4_concat(("Concat"))
+    n_up_4_conv_1("Convolution")
+    n_up_4_relu_1("ReLU")
+    n_up_4_conv_2("Convolution")
+    n_up_4_relu_2("ReLU")
+    n_up_4_upconv -->|"B × 512 × 56 × 56"| n_up_4_concat
+    n_up_4_crop ==>|"B × 512 × 56 × 56"| n_up_4_concat
+    n_up_4_concat -->|"B × 1024 × 56 × 56"| n_up_4_conv_1
+    n_up_4_conv_1 -->|"B × 512 × 54 × 54"| n_up_4_relu_1
+    n_up_4_relu_1 -->|"B × 512 × 54 × 54"| n_up_4_conv_2
+    n_up_4_conv_2 -->|"B × 512 × 52 × 52"| n_up_4_relu_2
+  end
+  subgraph n_up_3["Up · 256"]
+    direction LR
+    n_up_3_upconv("Up-convolution")
+    n_up_3_crop("Center crop")
+    n_up_3_concat(("Concat"))
+    n_up_3_conv_1("Convolution")
+    n_up_3_relu_1("ReLU")
+    n_up_3_conv_2("Convolution")
+    n_up_3_relu_2("ReLU")
+    n_up_3_upconv -->|"B × 256 × 104 × 104"| n_up_3_concat
+    n_up_3_crop ==>|"B × 256 × 104 × 104"| n_up_3_concat
+    n_up_3_concat -->|"B × 512 × 104 × 104"| n_up_3_conv_1
+    n_up_3_conv_1 -->|"B × 256 × 102 × 102"| n_up_3_relu_1
+    n_up_3_relu_1 -->|"B × 256 × 102 × 102"| n_up_3_conv_2
+    n_up_3_conv_2 -->|"B × 256 × 100 × 100"| n_up_3_relu_2
+  end
+  subgraph n_up_2["Up · 128"]
+    direction LR
+    n_up_2_upconv("Up-convolution")
+    n_up_2_crop("Center crop")
+    n_up_2_concat(("Concat"))
+    n_up_2_conv_1("Convolution")
+    n_up_2_relu_1("ReLU")
+    n_up_2_conv_2("Convolution")
+    n_up_2_relu_2("ReLU")
+    n_up_2_upconv -->|"B × 128 × 200 × 200"| n_up_2_concat
+    n_up_2_crop ==>|"B × 128 × 200 × 200"| n_up_2_concat
+    n_up_2_concat -->|"B × 256 × 200 × 200"| n_up_2_conv_1
+    n_up_2_conv_1 -->|"B × 128 × 198 × 198"| n_up_2_relu_1
+    n_up_2_relu_1 -->|"B × 128 × 198 × 198"| n_up_2_conv_2
+    n_up_2_conv_2 -->|"B × 128 × 196 × 196"| n_up_2_relu_2
+  end
+  subgraph n_up_1["Up · 64"]
+    direction LR
+    n_up_1_upconv("Up-convolution")
+    n_up_1_crop("Center crop")
+    n_up_1_concat(("Concat"))
+    n_up_1_conv_1("Convolution")
+    n_up_1_relu_1("ReLU")
+    n_up_1_conv_2("Convolution")
+    n_up_1_relu_2("ReLU")
+    n_up_1_upconv -->|"B × 64 × 392 × 392"| n_up_1_concat
+    n_up_1_crop ==>|"B × 64 × 392 × 392"| n_up_1_concat
+    n_up_1_concat -->|"B × 128 × 392 × 392"| n_up_1_conv_1
+    n_up_1_conv_1 -->|"B × 64 × 390 × 390"| n_up_1_relu_1
+    n_up_1_relu_1 -->|"B × 64 × 390 × 390"| n_up_1_conv_2
+    n_up_1_conv_2 -->|"B × 64 × 388 × 388"| n_up_1_relu_2
+  end
+  n_class_map("Class scores")
+  n_output(["Segmentation"])
+  n_image -->|"B × 1 × 572 × 572"| n_down_1_conv_1
+  n_down_1_pool -->|"B × 64 × 284 × 284"| n_down_2_conv_1
+  n_down_2_pool -->|"B × 128 × 140 × 140"| n_down_3_conv_1
+  n_down_3_pool -->|"B × 256 × 68 × 68"| n_down_4_conv_1
+  n_down_4_pool -->|"B × 512 × 32 × 32"| n_bottom_conv_1
+  n_bottom_relu_2 -->|"B × 1024 × 28 × 28"| n_up_4_upconv
+  n_down_4_relu_2 ==>|"B × 512 × 64 × 64"| n_up_4_crop
+  n_up_4_relu_2 -->|"B × 512 × 52 × 52"| n_up_3_upconv
+  n_down_3_relu_2 ==>|"B × 256 × 136 × 136"| n_up_3_crop
+  n_up_3_relu_2 -->|"B × 256 × 100 × 100"| n_up_2_upconv
+  n_down_2_relu_2 ==>|"B × 128 × 280 × 280"| n_up_2_crop
+  n_up_2_relu_2 -->|"B × 128 × 196 × 196"| n_up_1_upconv
+  n_down_1_relu_2 ==>|"B × 64 × 568 × 568"| n_up_1_crop
+  n_up_1_relu_2 -->|"B × 64 × 388 × 388"| n_class_map
+  n_class_map -->|"B × 2 × 388 × 388"| n_output
+  classDef ends fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_image,n_output ends
+  classDef layers fill:#fdfefe,stroke:#2b5f9e,color:#1a201e
+  class n_down_1_conv_1,n_down_1_conv_2,n_down_2_conv_1,n_down_2_conv_2,n_down_3_conv_1,n_down_3_conv_2,n_down_4_conv_1,n_down_4_conv_2,n_bottom_conv_1,n_bottom_conv_2,n_up_4_upconv,n_up_4_conv_1,n_up_4_conv_2,n_up_3_upconv,n_up_3_conv_1,n_up_3_conv_2,n_up_2_upconv,n_up_2_conv_1,n_up_2_conv_2,n_up_1_upconv,n_up_1_conv_1,n_up_1_conv_2,n_class_map layers
+  classDef activation fill:#fdfefe,stroke:#1f7a4d,color:#1a201e
+  class n_down_1_relu_1,n_down_1_relu_2,n_down_2_relu_1,n_down_2_relu_2,n_down_3_relu_1,n_down_3_relu_2,n_down_4_relu_1,n_down_4_relu_2,n_bottom_relu_1,n_bottom_relu_2,n_up_4_relu_1,n_up_4_relu_2,n_up_3_relu_1,n_up_3_relu_2,n_up_2_relu_1,n_up_2_relu_2,n_up_1_relu_1,n_up_1_relu_2 activation
+  classDef shape fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_down_1_pool,n_down_2_pool,n_down_3_pool,n_down_4_pool,n_up_4_crop,n_up_3_crop,n_up_2_crop,n_up_1_crop shape
+  classDef join fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_up_4_concat,n_up_3_concat,n_up_2_concat,n_up_1_concat join

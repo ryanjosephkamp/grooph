@@ -1,0 +1,1174 @@
+{
+  "groophNet": 0,
+  "id": "transformer",
+  "name": "Transformer",
+  "version": 1,
+  "description": "The encoder reads the input sequence, and the decoder predicts the next output token. Follow the keys and values from the encoder to every decoder layer. Open the decoder’s masked attention and then its scaled dot-product attention to see where the mask hides future tokens.",
+  "sources": [
+    {
+      "title": "Attention Is All You Need",
+      "authors": "Vaswani et al.",
+      "year": 2017,
+      "url": "https://arxiv.org/abs/1706.03762",
+      "figure": "Figure 1"
+    }
+  ],
+  "flow": "up",
+  "symbols": [
+    {
+      "name": "B",
+      "meaning": "batch size"
+    },
+    {
+      "name": "n",
+      "meaning": "tokens in the input sequence"
+    },
+    {
+      "name": "m",
+      "meaning": "tokens in the shifted output sequence"
+    },
+    {
+      "name": "N",
+      "value": "6",
+      "meaning": "layers per stack"
+    },
+    {
+      "name": "d_model",
+      "value": "512",
+      "meaning": "width of each token vector"
+    },
+    {
+      "name": "h",
+      "value": "8",
+      "meaning": "attention heads"
+    },
+    {
+      "name": "d_k",
+      "value": "64",
+      "meaning": "width of each query and key"
+    },
+    {
+      "name": "d_ff",
+      "value": "2048",
+      "meaning": "hidden width of the feed-forward network"
+    },
+    {
+      "name": "d_v",
+      "value": "64",
+      "meaning": "width of each value"
+    },
+    {
+      "name": "V",
+      "meaning": "shared vocabulary size"
+    }
+  ],
+  "paths": [
+    {
+      "id": "train",
+      "name": "Training"
+    },
+    {
+      "id": "infer",
+      "name": "Inference"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "inputs",
+      "kind": "input",
+      "name": "Inputs"
+    },
+    {
+      "id": "enc-embedding",
+      "kind": "embedding",
+      "name": "Input embedding",
+      "formula": "√d_model · E[token]",
+      "weights": "tokens",
+      "place": {
+        "rank": 2
+      }
+    },
+    {
+      "id": "enc-position",
+      "kind": "positional-encoding",
+      "params": {
+        "type": "sinusoidal"
+      },
+      "formula": "PE(p, 2i) = sin(p / 10000^(2i/d_model)), PE(p, 2i+1) = cos(p / 10000^(2i/d_model))",
+      "place": {
+        "rank": 3
+      }
+    },
+    {
+      "id": "enc-add",
+      "kind": "add",
+      "place": {
+        "rank": 3
+      }
+    },
+    {
+      "id": "enc-layer",
+      "kind": "block",
+      "name": "Encoder layer",
+      "repeat": "N",
+      "collapsed": true,
+      "note": "Apply dropout to each sublayer output before the residual add and to the sum of embeddings and positions.",
+      "place": {
+        "rank": 4
+      }
+    },
+    {
+      "id": "enc-input",
+      "kind": "state",
+      "name": "Layer input",
+      "parent": "enc-layer"
+    },
+    {
+      "id": "enc-mha",
+      "kind": "attention",
+      "name": "Multi-head attention",
+      "parent": "enc-layer",
+      "collapsed": true,
+      "params": {
+        "heads": "h"
+      },
+      "formula": "MultiHead(Q, K, V) = Concat(head₁, …, head_h) Wᴼ"
+    },
+    {
+      "id": "enc-self-head",
+      "kind": "block",
+      "name": "Attention head",
+      "parent": "enc-mha",
+      "repeat": "h",
+      "parallel": true
+    },
+    {
+      "id": "enc-self-q",
+      "kind": "linear",
+      "name": "Query projection",
+      "parent": "enc-self-head",
+      "params": {
+        "in": "d_model",
+        "out": "d_k"
+      },
+      "formula": "Q = X W_Q"
+    },
+    {
+      "id": "enc-self-k",
+      "kind": "linear",
+      "name": "Key projection",
+      "parent": "enc-self-head",
+      "params": {
+        "in": "d_model",
+        "out": "d_k"
+      },
+      "formula": "K = X W_K"
+    },
+    {
+      "id": "enc-self-v",
+      "kind": "linear",
+      "name": "Value projection",
+      "parent": "enc-self-head",
+      "params": {
+        "in": "d_model",
+        "out": "d_v"
+      },
+      "formula": "V = X W_V"
+    },
+    {
+      "id": "enc-self-sdpa",
+      "kind": "op",
+      "name": "Scaled dot-product attention",
+      "parent": "enc-self-head",
+      "collapsed": true,
+      "formula": "softmax(QKᵀ / √d_k) V"
+    },
+    {
+      "id": "enc-self-sdpa-dot",
+      "kind": "op",
+      "name": "MatMul",
+      "parent": "enc-self-sdpa",
+      "formula": "QKᵀ"
+    },
+    {
+      "id": "enc-self-sdpa-scale",
+      "kind": "op",
+      "name": "Scale",
+      "parent": "enc-self-sdpa",
+      "formula": "scores × (1/√d_k)"
+    },
+    {
+      "id": "enc-self-sdpa-softmax",
+      "kind": "softmax",
+      "parent": "enc-self-sdpa",
+      "formula": "Pᵢⱼ = exp(sᵢⱼ) / Σₖ exp(sᵢₖ)"
+    },
+    {
+      "id": "enc-self-sdpa-sum",
+      "kind": "op",
+      "name": "MatMul",
+      "parent": "enc-self-sdpa",
+      "formula": "P V"
+    },
+    {
+      "id": "enc-self-concat",
+      "kind": "concat",
+      "parent": "enc-mha"
+    },
+    {
+      "id": "enc-self-out",
+      "kind": "linear",
+      "name": "Output projection",
+      "parent": "enc-mha",
+      "params": {
+        "in": "h × d_v",
+        "out": "d_model"
+      }
+    },
+    {
+      "id": "enc-self-add-norm",
+      "kind": "block",
+      "name": "Add & norm",
+      "parent": "enc-layer",
+      "collapsed": true,
+      "formula": "LayerNorm(x + Sublayer(x))"
+    },
+    {
+      "id": "enc-self-add",
+      "kind": "add",
+      "parent": "enc-self-add-norm"
+    },
+    {
+      "id": "enc-self-norm",
+      "kind": "norm",
+      "name": "Layer norm",
+      "parent": "enc-self-add-norm",
+      "params": {
+        "type": "layer"
+      }
+    },
+    {
+      "id": "enc-ff",
+      "kind": "feed-forward",
+      "name": "Feed forward",
+      "parent": "enc-layer",
+      "collapsed": true,
+      "formula": "max(0, x W₁ + b₁) W₂ + b₂"
+    },
+    {
+      "id": "enc-ff-expand",
+      "kind": "linear",
+      "name": "Linear",
+      "parent": "enc-ff",
+      "params": {
+        "in": "d_model",
+        "out": "d_ff"
+      }
+    },
+    {
+      "id": "enc-ff-relu",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "enc-ff",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "enc-ff-project",
+      "kind": "linear",
+      "name": "Linear",
+      "parent": "enc-ff",
+      "params": {
+        "in": "d_ff",
+        "out": "d_model"
+      }
+    },
+    {
+      "id": "enc-ff-add-norm",
+      "kind": "block",
+      "name": "Add & norm",
+      "parent": "enc-layer",
+      "collapsed": true,
+      "formula": "LayerNorm(x + Sublayer(x))"
+    },
+    {
+      "id": "enc-ff-add",
+      "kind": "add",
+      "parent": "enc-ff-add-norm"
+    },
+    {
+      "id": "enc-ff-norm",
+      "kind": "norm",
+      "name": "Layer norm",
+      "parent": "enc-ff-add-norm",
+      "params": {
+        "type": "layer"
+      }
+    },
+    {
+      "id": "targets",
+      "kind": "input",
+      "name": "Target tokens",
+      "paths": [
+        "train"
+      ],
+      "note": "Teacher forcing supplies the full target sequence at once."
+    },
+    {
+      "id": "shifted-outputs",
+      "kind": "state",
+      "name": "Outputs (shifted right)",
+      "note": "Start with a start token. During inference, append each prediction to the prefix."
+    },
+    {
+      "id": "dec-embedding",
+      "kind": "embedding",
+      "name": "Output embedding",
+      "formula": "√d_model · E[token]",
+      "weights": "tokens",
+      "place": {
+        "rank": 2
+      }
+    },
+    {
+      "id": "dec-position",
+      "kind": "positional-encoding",
+      "params": {
+        "type": "sinusoidal"
+      },
+      "formula": "PE(p, 2i) = sin(p / 10000^(2i/d_model)), PE(p, 2i+1) = cos(p / 10000^(2i/d_model))",
+      "place": {
+        "rank": 3
+      }
+    },
+    {
+      "id": "dec-add",
+      "kind": "add",
+      "place": {
+        "rank": 3
+      }
+    },
+    {
+      "id": "dec-layer",
+      "kind": "block",
+      "name": "Decoder layer",
+      "repeat": "N",
+      "collapsed": true,
+      "note": "Apply dropout to each sublayer output before the residual add and to the sum of embeddings and positions.",
+      "place": {
+        "rank": 4
+      }
+    },
+    {
+      "id": "dec-input",
+      "kind": "state",
+      "name": "Layer input",
+      "parent": "dec-layer"
+    },
+    {
+      "id": "dec-mha",
+      "kind": "attention",
+      "name": "Masked multi-head attention",
+      "parent": "dec-layer",
+      "collapsed": true,
+      "params": {
+        "heads": "h",
+        "masked": true
+      },
+      "formula": "MultiHead(Q, K, V) = Concat(head₁, …, head_h) Wᴼ"
+    },
+    {
+      "id": "dec-self-head",
+      "kind": "block",
+      "name": "Attention head",
+      "parent": "dec-mha",
+      "repeat": "h",
+      "parallel": true
+    },
+    {
+      "id": "dec-self-q",
+      "kind": "linear",
+      "name": "Query projection",
+      "parent": "dec-self-head",
+      "params": {
+        "in": "d_model",
+        "out": "d_k"
+      },
+      "formula": "Q = X W_Q"
+    },
+    {
+      "id": "dec-self-k",
+      "kind": "linear",
+      "name": "Key projection",
+      "parent": "dec-self-head",
+      "params": {
+        "in": "d_model",
+        "out": "d_k"
+      },
+      "formula": "K = X W_K"
+    },
+    {
+      "id": "dec-self-v",
+      "kind": "linear",
+      "name": "Value projection",
+      "parent": "dec-self-head",
+      "params": {
+        "in": "d_model",
+        "out": "d_v"
+      },
+      "formula": "V = X W_V"
+    },
+    {
+      "id": "dec-self-sdpa",
+      "kind": "op",
+      "name": "Scaled dot-product attention",
+      "parent": "dec-self-head",
+      "collapsed": true,
+      "formula": "softmax(mask(QKᵀ / √d_k)) V"
+    },
+    {
+      "id": "dec-self-sdpa-dot",
+      "kind": "op",
+      "name": "MatMul",
+      "parent": "dec-self-sdpa",
+      "formula": "QKᵀ"
+    },
+    {
+      "id": "dec-self-sdpa-scale",
+      "kind": "op",
+      "name": "Scale",
+      "parent": "dec-self-sdpa",
+      "formula": "scores × (1/√d_k)"
+    },
+    {
+      "id": "dec-self-sdpa-mask",
+      "kind": "op",
+      "name": "Mask",
+      "parent": "dec-self-sdpa",
+      "formula": "score(i, j) = −∞ for j > i"
+    },
+    {
+      "id": "dec-self-sdpa-softmax",
+      "kind": "softmax",
+      "parent": "dec-self-sdpa",
+      "formula": "Pᵢⱼ = exp(sᵢⱼ) / Σₖ exp(sᵢₖ)"
+    },
+    {
+      "id": "dec-self-sdpa-sum",
+      "kind": "op",
+      "name": "MatMul",
+      "parent": "dec-self-sdpa",
+      "formula": "P V"
+    },
+    {
+      "id": "dec-self-concat",
+      "kind": "concat",
+      "parent": "dec-mha"
+    },
+    {
+      "id": "dec-self-out",
+      "kind": "linear",
+      "name": "Output projection",
+      "parent": "dec-mha",
+      "params": {
+        "in": "h × d_v",
+        "out": "d_model"
+      }
+    },
+    {
+      "id": "dec-self-add-norm",
+      "kind": "block",
+      "name": "Add & norm",
+      "parent": "dec-layer",
+      "collapsed": true,
+      "formula": "LayerNorm(x + Sublayer(x))"
+    },
+    {
+      "id": "dec-self-add",
+      "kind": "add",
+      "parent": "dec-self-add-norm"
+    },
+    {
+      "id": "dec-self-norm",
+      "kind": "norm",
+      "name": "Layer norm",
+      "parent": "dec-self-add-norm",
+      "params": {
+        "type": "layer"
+      }
+    },
+    {
+      "id": "dec-cross-attn",
+      "kind": "attention",
+      "name": "Multi-head cross-attention",
+      "parent": "dec-layer",
+      "collapsed": true,
+      "params": {
+        "cross": true,
+        "heads": "h"
+      },
+      "formula": "MultiHead(Q, K, V) = Concat(head₁, …, head_h) Wᴼ"
+    },
+    {
+      "id": "dec-cross-head",
+      "kind": "block",
+      "name": "Attention head",
+      "parent": "dec-cross-attn",
+      "repeat": "h",
+      "parallel": true
+    },
+    {
+      "id": "dec-cross-q",
+      "kind": "linear",
+      "name": "Query projection",
+      "parent": "dec-cross-head",
+      "params": {
+        "in": "d_model",
+        "out": "d_k"
+      },
+      "formula": "Q = X W_Q"
+    },
+    {
+      "id": "dec-cross-k",
+      "kind": "linear",
+      "name": "Key projection",
+      "parent": "dec-cross-head",
+      "params": {
+        "in": "d_model",
+        "out": "d_k"
+      },
+      "formula": "K = X W_K"
+    },
+    {
+      "id": "dec-cross-v",
+      "kind": "linear",
+      "name": "Value projection",
+      "parent": "dec-cross-head",
+      "params": {
+        "in": "d_model",
+        "out": "d_v"
+      },
+      "formula": "V = X W_V"
+    },
+    {
+      "id": "dec-cross-sdpa",
+      "kind": "op",
+      "name": "Scaled dot-product attention",
+      "parent": "dec-cross-head",
+      "collapsed": true,
+      "formula": "softmax(QKᵀ / √d_k) V"
+    },
+    {
+      "id": "dec-cross-sdpa-dot",
+      "kind": "op",
+      "name": "MatMul",
+      "parent": "dec-cross-sdpa",
+      "formula": "QKᵀ"
+    },
+    {
+      "id": "dec-cross-sdpa-scale",
+      "kind": "op",
+      "name": "Scale",
+      "parent": "dec-cross-sdpa",
+      "formula": "scores × (1/√d_k)"
+    },
+    {
+      "id": "dec-cross-sdpa-softmax",
+      "kind": "softmax",
+      "parent": "dec-cross-sdpa",
+      "formula": "Pᵢⱼ = exp(sᵢⱼ) / Σₖ exp(sᵢₖ)"
+    },
+    {
+      "id": "dec-cross-sdpa-sum",
+      "kind": "op",
+      "name": "MatMul",
+      "parent": "dec-cross-sdpa",
+      "formula": "P V"
+    },
+    {
+      "id": "dec-cross-concat",
+      "kind": "concat",
+      "parent": "dec-cross-attn"
+    },
+    {
+      "id": "dec-cross-out",
+      "kind": "linear",
+      "name": "Output projection",
+      "parent": "dec-cross-attn",
+      "params": {
+        "in": "h × d_v",
+        "out": "d_model"
+      }
+    },
+    {
+      "id": "dec-cross-add-norm",
+      "kind": "block",
+      "name": "Add & norm",
+      "parent": "dec-layer",
+      "collapsed": true,
+      "formula": "LayerNorm(x + Sublayer(x))"
+    },
+    {
+      "id": "dec-cross-add",
+      "kind": "add",
+      "parent": "dec-cross-add-norm"
+    },
+    {
+      "id": "dec-cross-norm",
+      "kind": "norm",
+      "name": "Layer norm",
+      "parent": "dec-cross-add-norm",
+      "params": {
+        "type": "layer"
+      }
+    },
+    {
+      "id": "dec-ff",
+      "kind": "feed-forward",
+      "name": "Feed forward",
+      "parent": "dec-layer",
+      "collapsed": true,
+      "formula": "max(0, x W₁ + b₁) W₂ + b₂"
+    },
+    {
+      "id": "dec-ff-expand",
+      "kind": "linear",
+      "name": "Linear",
+      "parent": "dec-ff",
+      "params": {
+        "in": "d_model",
+        "out": "d_ff"
+      }
+    },
+    {
+      "id": "dec-ff-relu",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "dec-ff",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "dec-ff-project",
+      "kind": "linear",
+      "name": "Linear",
+      "parent": "dec-ff",
+      "params": {
+        "in": "d_ff",
+        "out": "d_model"
+      }
+    },
+    {
+      "id": "dec-ff-add-norm",
+      "kind": "block",
+      "name": "Add & norm",
+      "parent": "dec-layer",
+      "collapsed": true,
+      "formula": "LayerNorm(x + Sublayer(x))"
+    },
+    {
+      "id": "dec-ff-add",
+      "kind": "add",
+      "parent": "dec-ff-add-norm"
+    },
+    {
+      "id": "dec-ff-norm",
+      "kind": "norm",
+      "name": "Layer norm",
+      "parent": "dec-ff-add-norm",
+      "params": {
+        "type": "layer"
+      }
+    },
+    {
+      "id": "linear",
+      "kind": "linear",
+      "name": "Linear",
+      "params": {
+        "in": "d_model",
+        "out": "V"
+      },
+      "formula": "logits = x Eᵀ",
+      "weights": "tokens"
+    },
+    {
+      "id": "softmax",
+      "kind": "softmax",
+      "formula": "pᵢ = exp(logitᵢ) / Σⱼ exp(logitⱼ)"
+    },
+    {
+      "id": "probabilities",
+      "kind": "output",
+      "name": "Output probabilities"
+    },
+    {
+      "id": "next-token",
+      "kind": "sample",
+      "name": "Next token",
+      "paths": [
+        "infer"
+      ],
+      "note": "Draw from the last position’s distribution."
+    }
+  ],
+  "links": [
+    {
+      "id": "inputs-to-enc-embedding",
+      "from": "inputs",
+      "to": "enc-embedding",
+      "shape": "B × n"
+    },
+    {
+      "id": "enc-embedding-to-enc-add",
+      "from": "enc-embedding",
+      "to": "enc-add",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "enc-position-to-enc-add",
+      "from": "enc-position",
+      "to": "enc-add",
+      "shape": "B × n × d_model",
+      "note": "Positions repeat across the batch."
+    },
+    {
+      "id": "enc-add-to-enc-input",
+      "from": "enc-add",
+      "to": "enc-input",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "enc-input-to-enc-self-q",
+      "from": "enc-input",
+      "to": "enc-self-q",
+      "shape": "B × n × d_model",
+      "label": "Q"
+    },
+    {
+      "id": "enc-self-q-to-enc-self-sdpa-dot",
+      "from": "enc-self-q",
+      "to": "enc-self-sdpa-dot",
+      "shape": "B × n × d_k",
+      "label": "Q"
+    },
+    {
+      "id": "enc-input-to-enc-self-k",
+      "from": "enc-input",
+      "to": "enc-self-k",
+      "shape": "B × n × d_model",
+      "label": "K"
+    },
+    {
+      "id": "enc-self-k-to-enc-self-sdpa-dot",
+      "from": "enc-self-k",
+      "to": "enc-self-sdpa-dot",
+      "shape": "B × n × d_k",
+      "label": "K"
+    },
+    {
+      "id": "enc-input-to-enc-self-v",
+      "from": "enc-input",
+      "to": "enc-self-v",
+      "shape": "B × n × d_model",
+      "label": "V"
+    },
+    {
+      "id": "enc-self-v-to-enc-self-sdpa-sum",
+      "from": "enc-self-v",
+      "to": "enc-self-sdpa-sum",
+      "shape": "B × n × d_v",
+      "label": "V"
+    },
+    {
+      "id": "enc-self-sdpa-dot-to-enc-self-sdpa-scale",
+      "from": "enc-self-sdpa-dot",
+      "to": "enc-self-sdpa-scale",
+      "shape": "B × n × n"
+    },
+    {
+      "id": "enc-self-sdpa-scale-to-enc-self-sdpa-softmax",
+      "from": "enc-self-sdpa-scale",
+      "to": "enc-self-sdpa-softmax",
+      "shape": "B × n × n"
+    },
+    {
+      "id": "enc-self-sdpa-softmax-to-enc-self-sdpa-sum",
+      "from": "enc-self-sdpa-softmax",
+      "to": "enc-self-sdpa-sum",
+      "shape": "B × n × n"
+    },
+    {
+      "id": "enc-self-sdpa-sum-to-enc-self-concat",
+      "from": "enc-self-sdpa-sum",
+      "to": "enc-self-concat",
+      "shape": "B × n × d_v"
+    },
+    {
+      "id": "enc-self-concat-to-enc-self-out",
+      "from": "enc-self-concat",
+      "to": "enc-self-out",
+      "shape": "B × n × d_model",
+      "note": "Concatenating h values gives h × d_v = d_model features."
+    },
+    {
+      "id": "enc-self-out-to-enc-self-add",
+      "from": "enc-self-out",
+      "to": "enc-self-add",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "enc-input-to-enc-self-add",
+      "from": "enc-input",
+      "to": "enc-self-add",
+      "shape": "B × n × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "enc-self-add-to-enc-self-norm",
+      "from": "enc-self-add",
+      "to": "enc-self-norm",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "enc-self-norm-to-enc-ff-expand",
+      "from": "enc-self-norm",
+      "to": "enc-ff-expand",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "enc-ff-expand-to-enc-ff-relu",
+      "from": "enc-ff-expand",
+      "to": "enc-ff-relu",
+      "shape": "B × n × d_ff"
+    },
+    {
+      "id": "enc-ff-relu-to-enc-ff-project",
+      "from": "enc-ff-relu",
+      "to": "enc-ff-project",
+      "shape": "B × n × d_ff"
+    },
+    {
+      "id": "enc-ff-project-to-enc-ff-add",
+      "from": "enc-ff-project",
+      "to": "enc-ff-add",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "enc-self-norm-to-enc-ff-add",
+      "from": "enc-self-norm",
+      "to": "enc-ff-add",
+      "shape": "B × n × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "enc-ff-add-to-enc-ff-norm",
+      "from": "enc-ff-add",
+      "to": "enc-ff-norm",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "targets-to-shifted-outputs",
+      "from": "targets",
+      "to": "shifted-outputs",
+      "shape": "B × m",
+      "label": "Teacher forcing",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "shifted-outputs-to-dec-embedding",
+      "from": "shifted-outputs",
+      "to": "dec-embedding",
+      "shape": "B × m"
+    },
+    {
+      "id": "dec-embedding-to-dec-add",
+      "from": "dec-embedding",
+      "to": "dec-add",
+      "shape": "B × m × d_model"
+    },
+    {
+      "id": "dec-position-to-dec-add",
+      "from": "dec-position",
+      "to": "dec-add",
+      "shape": "B × m × d_model",
+      "note": "Positions repeat across the batch."
+    },
+    {
+      "id": "dec-add-to-dec-input",
+      "from": "dec-add",
+      "to": "dec-input",
+      "shape": "B × m × d_model"
+    },
+    {
+      "id": "dec-input-to-dec-self-q",
+      "from": "dec-input",
+      "to": "dec-self-q",
+      "shape": "B × m × d_model",
+      "label": "Q"
+    },
+    {
+      "id": "dec-self-q-to-dec-self-sdpa-dot",
+      "from": "dec-self-q",
+      "to": "dec-self-sdpa-dot",
+      "shape": "B × m × d_k",
+      "label": "Q"
+    },
+    {
+      "id": "dec-input-to-dec-self-k",
+      "from": "dec-input",
+      "to": "dec-self-k",
+      "shape": "B × m × d_model",
+      "label": "K"
+    },
+    {
+      "id": "dec-self-k-to-dec-self-sdpa-dot",
+      "from": "dec-self-k",
+      "to": "dec-self-sdpa-dot",
+      "shape": "B × m × d_k",
+      "label": "K"
+    },
+    {
+      "id": "dec-input-to-dec-self-v",
+      "from": "dec-input",
+      "to": "dec-self-v",
+      "shape": "B × m × d_model",
+      "label": "V"
+    },
+    {
+      "id": "dec-self-v-to-dec-self-sdpa-sum",
+      "from": "dec-self-v",
+      "to": "dec-self-sdpa-sum",
+      "shape": "B × m × d_v",
+      "label": "V"
+    },
+    {
+      "id": "dec-self-sdpa-dot-to-dec-self-sdpa-scale",
+      "from": "dec-self-sdpa-dot",
+      "to": "dec-self-sdpa-scale",
+      "shape": "B × m × m"
+    },
+    {
+      "id": "dec-self-sdpa-scale-to-dec-self-sdpa-mask",
+      "from": "dec-self-sdpa-scale",
+      "to": "dec-self-sdpa-mask",
+      "shape": "B × m × m"
+    },
+    {
+      "id": "dec-self-sdpa-mask-to-dec-self-sdpa-softmax",
+      "from": "dec-self-sdpa-mask",
+      "to": "dec-self-sdpa-softmax",
+      "shape": "B × m × m"
+    },
+    {
+      "id": "dec-self-sdpa-softmax-to-dec-self-sdpa-sum",
+      "from": "dec-self-sdpa-softmax",
+      "to": "dec-self-sdpa-sum",
+      "shape": "B × m × m"
+    },
+    {
+      "id": "dec-self-sdpa-sum-to-dec-self-concat",
+      "from": "dec-self-sdpa-sum",
+      "to": "dec-self-concat",
+      "shape": "B × m × d_v"
+    },
+    {
+      "id": "dec-self-concat-to-dec-self-out",
+      "from": "dec-self-concat",
+      "to": "dec-self-out",
+      "shape": "B × m × d_model",
+      "note": "Concatenating h values gives h × d_v = d_model features."
+    },
+    {
+      "id": "dec-self-out-to-dec-self-add",
+      "from": "dec-self-out",
+      "to": "dec-self-add",
+      "shape": "B × m × d_model"
+    },
+    {
+      "id": "dec-input-to-dec-self-add",
+      "from": "dec-input",
+      "to": "dec-self-add",
+      "shape": "B × m × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "dec-self-add-to-dec-self-norm",
+      "from": "dec-self-add",
+      "to": "dec-self-norm",
+      "shape": "B × m × d_model"
+    },
+    {
+      "id": "dec-self-norm-to-dec-cross-q",
+      "from": "dec-self-norm",
+      "to": "dec-cross-q",
+      "shape": "B × m × d_model",
+      "label": "Q"
+    },
+    {
+      "id": "dec-cross-q-to-dec-cross-sdpa-dot",
+      "from": "dec-cross-q",
+      "to": "dec-cross-sdpa-dot",
+      "shape": "B × m × d_k",
+      "label": "Q"
+    },
+    {
+      "id": "enc-ff-norm-to-dec-cross-k",
+      "from": "enc-ff-norm",
+      "to": "dec-cross-k",
+      "shape": "B × n × d_model",
+      "label": "K",
+      "broadcast": true
+    },
+    {
+      "id": "dec-cross-k-to-dec-cross-sdpa-dot",
+      "from": "dec-cross-k",
+      "to": "dec-cross-sdpa-dot",
+      "shape": "B × n × d_k",
+      "label": "K"
+    },
+    {
+      "id": "enc-ff-norm-to-dec-cross-v",
+      "from": "enc-ff-norm",
+      "to": "dec-cross-v",
+      "shape": "B × n × d_model",
+      "label": "V",
+      "broadcast": true
+    },
+    {
+      "id": "dec-cross-v-to-dec-cross-sdpa-sum",
+      "from": "dec-cross-v",
+      "to": "dec-cross-sdpa-sum",
+      "shape": "B × n × d_v",
+      "label": "V"
+    },
+    {
+      "id": "dec-cross-sdpa-dot-to-dec-cross-sdpa-scale",
+      "from": "dec-cross-sdpa-dot",
+      "to": "dec-cross-sdpa-scale",
+      "shape": "B × m × n"
+    },
+    {
+      "id": "dec-cross-sdpa-scale-to-dec-cross-sdpa-softmax",
+      "from": "dec-cross-sdpa-scale",
+      "to": "dec-cross-sdpa-softmax",
+      "shape": "B × m × n"
+    },
+    {
+      "id": "dec-cross-sdpa-softmax-to-dec-cross-sdpa-sum",
+      "from": "dec-cross-sdpa-softmax",
+      "to": "dec-cross-sdpa-sum",
+      "shape": "B × m × n"
+    },
+    {
+      "id": "dec-cross-sdpa-sum-to-dec-cross-concat",
+      "from": "dec-cross-sdpa-sum",
+      "to": "dec-cross-concat",
+      "shape": "B × m × d_v"
+    },
+    {
+      "id": "dec-cross-concat-to-dec-cross-out",
+      "from": "dec-cross-concat",
+      "to": "dec-cross-out",
+      "shape": "B × m × d_model",
+      "note": "Concatenating h values gives h × d_v = d_model features."
+    },
+    {
+      "id": "dec-cross-out-to-dec-cross-add",
+      "from": "dec-cross-out",
+      "to": "dec-cross-add",
+      "shape": "B × m × d_model"
+    },
+    {
+      "id": "dec-self-norm-to-dec-cross-add",
+      "from": "dec-self-norm",
+      "to": "dec-cross-add",
+      "shape": "B × m × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "dec-cross-add-to-dec-cross-norm",
+      "from": "dec-cross-add",
+      "to": "dec-cross-norm",
+      "shape": "B × m × d_model"
+    },
+    {
+      "id": "dec-cross-norm-to-dec-ff-expand",
+      "from": "dec-cross-norm",
+      "to": "dec-ff-expand",
+      "shape": "B × m × d_model"
+    },
+    {
+      "id": "dec-ff-expand-to-dec-ff-relu",
+      "from": "dec-ff-expand",
+      "to": "dec-ff-relu",
+      "shape": "B × m × d_ff"
+    },
+    {
+      "id": "dec-ff-relu-to-dec-ff-project",
+      "from": "dec-ff-relu",
+      "to": "dec-ff-project",
+      "shape": "B × m × d_ff"
+    },
+    {
+      "id": "dec-ff-project-to-dec-ff-add",
+      "from": "dec-ff-project",
+      "to": "dec-ff-add",
+      "shape": "B × m × d_model"
+    },
+    {
+      "id": "dec-cross-norm-to-dec-ff-add",
+      "from": "dec-cross-norm",
+      "to": "dec-ff-add",
+      "shape": "B × m × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "dec-ff-add-to-dec-ff-norm",
+      "from": "dec-ff-add",
+      "to": "dec-ff-norm",
+      "shape": "B × m × d_model"
+    },
+    {
+      "id": "dec-ff-norm-to-linear",
+      "from": "dec-ff-norm",
+      "to": "linear",
+      "shape": "B × m × d_model"
+    },
+    {
+      "id": "linear-to-softmax",
+      "from": "linear",
+      "to": "softmax",
+      "shape": "B × m × V"
+    },
+    {
+      "id": "softmax-to-probabilities",
+      "from": "softmax",
+      "to": "probabilities",
+      "shape": "B × m × V"
+    },
+    {
+      "id": "probabilities-to-next-token",
+      "from": "probabilities",
+      "to": "next-token",
+      "shape": "B × m × V",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "next-token-to-shifted-outputs",
+      "from": "next-token",
+      "to": "shifted-outputs",
+      "shape": "B × 1",
+      "label": "Append",
+      "back": true,
+      "paths": [
+        "infer"
+      ]
+    }
+  ]
+}

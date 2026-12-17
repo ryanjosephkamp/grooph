@@ -91,7 +91,7 @@ function blockSvg(box: NetBox, ink: Ink, path?: string): { shape: string; label:
   if (label) parts.push(text(label.x - box.x, h / 2 + 4, `${repeat} ×`, { size: NAME_SIZE, weight: "bold", fill: ink("ink") }));
   if (dot) parts.push(circle(w - 7, 7, 2.5, color));
 
-  const row = box.header - (params ? 15 : 0) - (footer(box) ? 19 : 0) - extra.length * 14;
+  const row = box.header - box.paramLines.length * 15 - (footer(box) ? 19 : 0) - extra.length * 14;
   const center = row / 2;
   const aside = annotation(box);
   let y = center + 4;
@@ -107,7 +107,7 @@ function blockSvg(box: NetBox, ink: Ink, path?: string): { shape: string; label:
     parts.push(text(open ? 10 + inset : (w + inset - (dot ? 3 : 0)) / 2, center + 4, fitText(name, room, NAME_SIZE, "bold"),
       { size: NAME_SIZE, weight: "bold", fill: ink("ink"), anchor: open ? "start" : "middle" }));
   }
-  for (const line of [params, ...extra].filter(Boolean)) {
+  for (const line of [...box.paramLines, ...extra]) {
     y += 14;
     parts.push(text(aside ? 0 : open ? 10 : w / 2, y, fitText(line, aside?.width ?? w - 16, DETAIL_SIZE, "mono"),
       { size: DETAIL_SIZE, weight: "mono", fill: ink("ink-2"), anchor: open || aside ? "start" : "middle" }));
@@ -259,11 +259,18 @@ export function netPicture(net: Net, options: NetPictureOptions = {}): string {
         `<g transform="${move(x + 7, y)}">${stroke("M-7 0H7", ink("ink-2"))}${shaftMark(ink, field === "broadcast")}</g>`, 20);
     }
     if (net.paths?.length && !options.path) {
-      x = margin;
-      y += 22;
-      for (const [i, p] of net.paths.entries()) {
-        key(p.description ? `${p.name} · ${p.description}` : p.name, (x, y) =>
-          `<g data-path="${esc(p.id)}">${pill(x, y + 3, String(i + 1), { size: 9.5, ink: ink("accent"), fill: ink("accent-soft") }).svg}</g>`, 28);
+      for (const p of net.paths) {
+        const name = fitText(p.name, 145, 9.5, "bold");
+        const tag = pill(0, 0, name, { size: 9.5, ink: ink("accent"), fill: ink("accent-soft") });
+        const w = tag.width + (p.description ? 7 + netWidth(p.description, 11) : 0);
+        if (x + w > width - margin) {
+          x = margin;
+          y += 21;
+        }
+        body.push(`<g data-path="${esc(p.id)}" transform="${move(x, y)}">${tag.svg}</g>`);
+        if (p.description) body.push(text(x + tag.width + 7, y, fitText(p.description, room - tag.width - 7, 11),
+          { size: 11, fill: ink("ink-2") }));
+        x += w + 13;
       }
     }
     for (const [name, badge] of ties(net)) {

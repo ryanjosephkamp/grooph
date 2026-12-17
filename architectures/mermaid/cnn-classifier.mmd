@@ -1,0 +1,52 @@
+%% grooph mermaid: Image classifier
+%% Params, paths, symbols, broadcast, stopGradient, and parallel live only in the net document.
+flowchart TB
+  n_image(["Grayscale image"])
+  subgraph n_classifier["Classifier"]
+    subgraph n_stage_1["Stage 1 · 6 channels"]
+      n_conv_1("Convolution")
+      n_relu_1("ReLU")
+      n_pool_1("Max pool")
+      n_conv_1 -->|"B × 6 × 24 × 24"| n_relu_1
+      n_relu_1 -->|"B × 6 × 24 × 24"| n_pool_1
+    end
+    subgraph n_stage_2["Stage 2 · 16 channels"]
+      n_conv_2("Convolution")
+      n_relu_2("ReLU")
+      n_pool_2("Max pool")
+      n_conv_2 -->|"B × 16 × 8 × 8"| n_relu_2
+      n_relu_2 -->|"B × 16 × 8 × 8"| n_pool_2
+    end
+    n_flatten("Flatten")
+    n_hidden("Linear")
+    n_relu("ReLU")
+    n_logits("Logits")
+    n_pool_1 -->|"B × 6 × 12 × 12"| n_conv_2
+    n_pool_2 -->|"B × 16 × 4 × 4"| n_flatten
+    n_flatten -->|"B × 256"| n_hidden
+    n_hidden -->|"B × 120"| n_relu
+    n_relu -->|"B × 120"| n_logits
+  end
+  n_labels(["Class labels"])
+  n_cross_entropy("Cross-entropy")
+  n_optimizer("Optimizer")
+  n_softmax("Softmax")
+  n_probabilities(["Class probabilities"])
+  n_image -->|"B × 1 × 28 × 28"| n_conv_1
+  n_labels -->|"B"| n_cross_entropy
+  n_logits -->|"B × 10"| n_cross_entropy
+  n_cross_entropy -.->|"B × 10"| n_classifier
+  n_cross_entropy -->|"Loss · B"| n_optimizer
+  n_optimizer -.-> n_classifier
+  n_logits -->|"B × 10"| n_softmax
+  n_softmax -->|"B × 10"| n_probabilities
+  classDef ends fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_image,n_labels,n_probabilities ends
+  classDef layers fill:#fdfefe,stroke:#2b5f9e,color:#1a201e
+  class n_conv_1,n_conv_2,n_hidden,n_logits layers
+  classDef activation fill:#fdfefe,stroke:#1f7a4d,color:#1a201e
+  class n_relu_1,n_relu_2,n_relu,n_softmax activation
+  classDef shape fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_pool_1,n_pool_2,n_flatten shape
+  classDef pipeline fill:#fdfefe,stroke:#0f7c8c,color:#1a201e
+  class n_cross_entropy,n_optimizer pipeline

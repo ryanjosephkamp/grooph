@@ -1,0 +1,410 @@
+{
+  "groophNet": 0,
+  "id": "vae",
+  "name": "Variational autoencoder",
+  "version": 1,
+  "description": "The encoder describes each image by a distribution, and the decoder turns a draw from it back into pixels. Trace the two branches of the loss. To generate a new image, start at the prior and use only the decoder.",
+  "sources": [
+    {
+      "title": "Auto-Encoding Variational Bayes",
+      "authors": "Kingma and Welling",
+      "year": 2013,
+      "url": "https://arxiv.org/abs/1312.6114"
+    }
+  ],
+  "symbols": [
+    {
+      "name": "B",
+      "meaning": "batch size"
+    },
+    {
+      "name": "d_z",
+      "value": "20",
+      "meaning": "latent dimensions"
+    }
+  ],
+  "paths": [
+    {
+      "id": "train",
+      "name": "Training"
+    },
+    {
+      "id": "generate",
+      "name": "Generation"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "x",
+      "kind": "input",
+      "name": "Image x",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "encoder",
+      "kind": "feed-forward",
+      "name": "Encoder MLP",
+      "collapsed": true,
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "enc-linear",
+      "kind": "linear",
+      "name": "Linear",
+      "parent": "encoder",
+      "params": {
+        "in": 784,
+        "out": 500
+      },
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "enc-act",
+      "kind": "activation",
+      "name": "Tanh",
+      "parent": "encoder",
+      "params": {
+        "fn": "tanh"
+      },
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "mu",
+      "kind": "linear",
+      "name": "Mean μ",
+      "parent": "encoder",
+      "params": {
+        "in": 500,
+        "out": "d_z"
+      },
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "log-var",
+      "kind": "linear",
+      "name": "Log variance log σ²",
+      "parent": "encoder",
+      "params": {
+        "in": 500,
+        "out": "d_z"
+      },
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "epsilon",
+      "kind": "sample",
+      "name": "Noise ε",
+      "formula": "ε ∼ N(0, I)",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "reparameterize",
+      "kind": "sample",
+      "name": "Sample z",
+      "formula": "z = μ + exp(½ log σ²) ⊙ ε",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "prior",
+      "kind": "sample",
+      "name": "Prior sample z",
+      "formula": "z ∼ N(0, I)",
+      "paths": [
+        "generate"
+      ]
+    },
+    {
+      "id": "decoder",
+      "kind": "feed-forward",
+      "name": "Decoder MLP",
+      "collapsed": true
+    },
+    {
+      "id": "dec-linear",
+      "kind": "linear",
+      "name": "Linear",
+      "parent": "decoder",
+      "params": {
+        "in": "d_z",
+        "out": 500
+      }
+    },
+    {
+      "id": "dec-act",
+      "kind": "activation",
+      "name": "Tanh",
+      "parent": "decoder",
+      "params": {
+        "fn": "tanh"
+      }
+    },
+    {
+      "id": "pixels",
+      "kind": "linear",
+      "name": "Pixel logits",
+      "parent": "decoder",
+      "params": {
+        "in": 500,
+        "out": 784
+      }
+    },
+    {
+      "id": "sigmoid",
+      "kind": "activation",
+      "name": "Sigmoid",
+      "parent": "decoder",
+      "params": {
+        "fn": "sigmoid"
+      }
+    },
+    {
+      "id": "reconstruction",
+      "kind": "output",
+      "name": "Image x̂"
+    },
+    {
+      "id": "recon-loss",
+      "kind": "loss",
+      "name": "Reconstruction",
+      "formula": "−Σ [x log x̂ + (1 − x) log(1 − x̂)]",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "kl",
+      "kind": "loss",
+      "name": "KL divergence",
+      "formula": "−½ Σ (1 + log σ² − μ² − σ²)",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "loss",
+      "kind": "add",
+      "name": "Loss",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "optimizer",
+      "kind": "optimizer",
+      "name": "Optimizer",
+      "paths": [
+        "train"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "x-to-enc-linear",
+      "from": "x",
+      "to": "enc-linear",
+      "shape": "B × 784",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "enc-linear-to-enc-act",
+      "from": "enc-linear",
+      "to": "enc-act",
+      "shape": "B × 500",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "enc-act-to-mu",
+      "from": "enc-act",
+      "to": "mu",
+      "shape": "B × 500",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "mu-to-reparameterize",
+      "from": "mu",
+      "to": "reparameterize",
+      "shape": "B × d_z",
+      "label": "μ",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "mu-to-kl",
+      "from": "mu",
+      "to": "kl",
+      "shape": "B × d_z",
+      "label": "μ",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "enc-act-to-log-var",
+      "from": "enc-act",
+      "to": "log-var",
+      "shape": "B × 500",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "log-var-to-reparameterize",
+      "from": "log-var",
+      "to": "reparameterize",
+      "shape": "B × d_z",
+      "label": "log σ²",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "log-var-to-kl",
+      "from": "log-var",
+      "to": "kl",
+      "shape": "B × d_z",
+      "label": "log σ²",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "epsilon-to-reparameterize",
+      "from": "epsilon",
+      "to": "reparameterize",
+      "shape": "B × d_z",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "reparameterize-to-dec-linear",
+      "from": "reparameterize",
+      "to": "dec-linear",
+      "shape": "B × d_z",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "prior-to-dec-linear",
+      "from": "prior",
+      "to": "dec-linear",
+      "shape": "B × d_z",
+      "paths": [
+        "generate"
+      ]
+    },
+    {
+      "id": "dec-linear-to-dec-act",
+      "from": "dec-linear",
+      "to": "dec-act",
+      "shape": "B × 500"
+    },
+    {
+      "id": "dec-act-to-pixels",
+      "from": "dec-act",
+      "to": "pixels",
+      "shape": "B × 500"
+    },
+    {
+      "id": "pixels-to-sigmoid",
+      "from": "pixels",
+      "to": "sigmoid",
+      "shape": "B × 784"
+    },
+    {
+      "id": "sigmoid-to-reconstruction",
+      "from": "sigmoid",
+      "to": "reconstruction",
+      "shape": "B × 784"
+    },
+    {
+      "id": "x-to-recon-loss",
+      "from": "x",
+      "to": "recon-loss",
+      "shape": "B × 784",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "reconstruction-to-recon-loss",
+      "from": "reconstruction",
+      "to": "recon-loss",
+      "shape": "B × 784",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "recon-loss-to-loss",
+      "from": "recon-loss",
+      "to": "loss",
+      "shape": "B",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "kl-to-loss",
+      "from": "kl",
+      "to": "loss",
+      "shape": "B",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "loss-to-optimizer",
+      "from": "loss",
+      "to": "optimizer",
+      "shape": "B",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "optimizer-to-encoder",
+      "from": "optimizer",
+      "to": "encoder",
+      "role": "update",
+      "back": true,
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "optimizer-to-decoder",
+      "from": "optimizer",
+      "to": "decoder",
+      "role": "update",
+      "back": true,
+      "paths": [
+        "train"
+      ]
+    }
+  ]
+}

@@ -32,3 +32,12 @@ const plans = existsSync(plansFrom) ? readdirSync(plansFrom).filter((name) => na
 if (plans.length > 0) mkdirSync(plansTo, { recursive: true });
 for (const file of plans) copyFileSync(join(plansFrom, file), join(plansTo, file));
 console.log(`bundled ${plans.length} plan templates into dist/plans/`);
+
+// The CLI draws its own pictures from the catalog and the nets.
+const architectures = join(pkg, "..", "..", "architectures");
+const destination = join(pkg, "dist", "architectures");
+rmSync(destination, { recursive: true, force: true });
+mkdirSync(destination, { recursive: true });
+const nets = readdirSync(architectures).filter((name) => name.endsWith(".grooph-net.json"));
+for (const name of ["index.json", ...nets]) copyFileSync(join(architectures, name), join(destination, name));
+console.log(`bundled ${nets.length} architectures into dist/architectures/`);

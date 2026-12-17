@@ -1,0 +1,424 @@
+{
+  "groophNet": 0,
+  "id": "gpt-decoder",
+  "name": "GPT-2 small",
+  "version": 1,
+  "description": "GPT-2 predicts the next token from the tokens to its left. Trace the two shortcuts around the normalization and the operation that follows it. At inference, each new token extends the sequence.",
+  "sources": [
+    {
+      "title": "Language Models are Unsupervised Multitask Learners",
+      "authors": "Radford et al.",
+      "year": 2019,
+      "url": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+    },
+    {
+      "title": "Improving Language Understanding by Generative Pre-Training",
+      "authors": "Radford et al.",
+      "year": 2018,
+      "url": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+    }
+  ],
+  "symbols": [
+    {
+      "name": "B",
+      "meaning": "batch size"
+    },
+    {
+      "name": "n",
+      "meaning": "tokens in the sequence"
+    },
+    {
+      "name": "N",
+      "value": "12",
+      "meaning": "layers per stack"
+    },
+    {
+      "name": "d_model",
+      "value": "768",
+      "meaning": "width of each token vector"
+    },
+    {
+      "name": "h",
+      "value": "12",
+      "meaning": "attention heads"
+    },
+    {
+      "name": "d_k",
+      "value": "64",
+      "meaning": "width of each query and key"
+    },
+    {
+      "name": "d_ff",
+      "value": "3072",
+      "meaning": "hidden width of the feed-forward network"
+    },
+    {
+      "name": "n_ctx",
+      "value": "1024",
+      "meaning": "maximum context length"
+    },
+    {
+      "name": "n_next",
+      "meaning": "tokens after appending one, capped at n_ctx"
+    },
+    {
+      "name": "V",
+      "value": "50257",
+      "meaning": "vocabulary size"
+    }
+  ],
+  "paths": [
+    {
+      "id": "train",
+      "name": "Training"
+    },
+    {
+      "id": "infer",
+      "name": "Inference"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "tokens",
+      "kind": "input",
+      "name": "Token sequence",
+      "note": "Use up to n_ctx tokens."
+    },
+    {
+      "id": "token-embedding",
+      "kind": "embedding",
+      "name": "Token embedding",
+      "weights": "tokens"
+    },
+    {
+      "id": "position",
+      "kind": "positional-encoding",
+      "name": "Position embedding",
+      "params": {
+        "type": "learned"
+      }
+    },
+    {
+      "id": "embedding-sum",
+      "kind": "add"
+    },
+    {
+      "id": "decoder",
+      "kind": "block",
+      "name": "Decoder block",
+      "repeat": "N",
+      "note": "GPT-1 introduced the decoder-only design. GPT-2 normalizes before both sublayers and again after the stack."
+    },
+    {
+      "id": "block-input",
+      "kind": "state",
+      "name": "Block input",
+      "parent": "decoder"
+    },
+    {
+      "id": "attn-norm",
+      "kind": "norm",
+      "name": "Layer norm",
+      "parent": "decoder",
+      "params": {
+        "type": "layer"
+      }
+    },
+    {
+      "id": "masked-attn",
+      "kind": "attention",
+      "name": "Masked self-attention",
+      "parent": "decoder",
+      "params": {
+        "heads": "h",
+        "masked": true
+      },
+      "formula": "head = softmax(mask(QKᵀ / √d_k)) V"
+    },
+    {
+      "id": "attn-add",
+      "kind": "add",
+      "parent": "decoder"
+    },
+    {
+      "id": "mlp-norm",
+      "kind": "norm",
+      "name": "Layer norm",
+      "parent": "decoder",
+      "params": {
+        "type": "layer"
+      }
+    },
+    {
+      "id": "mlp",
+      "kind": "feed-forward",
+      "name": "MLP",
+      "parent": "decoder",
+      "collapsed": true,
+      "formula": "GELU(x W₁ + b₁) W₂ + b₂",
+      "note": "The hidden width is 4 × d_model."
+    },
+    {
+      "id": "expand",
+      "kind": "linear",
+      "name": "Linear",
+      "parent": "mlp",
+      "params": {
+        "in": "d_model",
+        "out": "d_ff"
+      }
+    },
+    {
+      "id": "gelu",
+      "kind": "activation",
+      "name": "GELU",
+      "parent": "mlp",
+      "params": {
+        "fn": "GELU"
+      },
+      "formula": "GELU(x) ≈ x (1 + tanh(√(2/π) (x + 0.044715 x³))) / 2"
+    },
+    {
+      "id": "project",
+      "kind": "linear",
+      "name": "Linear",
+      "parent": "mlp",
+      "params": {
+        "in": "d_ff",
+        "out": "d_model"
+      }
+    },
+    {
+      "id": "mlp-add",
+      "kind": "add",
+      "parent": "decoder"
+    },
+    {
+      "id": "final-norm",
+      "kind": "norm",
+      "name": "Final layer norm",
+      "params": {
+        "type": "layer"
+      }
+    },
+    {
+      "id": "lm-head",
+      "kind": "linear",
+      "name": "Language model head",
+      "params": {
+        "in": "d_model",
+        "out": "V"
+      },
+      "formula": "logits = x Eᵀ",
+      "weights": "tokens"
+    },
+    {
+      "id": "targets",
+      "kind": "input",
+      "name": "Next tokens",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "loss",
+      "kind": "loss",
+      "name": "Cross-entropy",
+      "formula": "L = −Σᵢ log softmax(logitsᵢ)[targetᵢ] / n",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "softmax",
+      "kind": "softmax",
+      "name": "Vocabulary softmax",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "sample",
+      "kind": "sample",
+      "name": "Sample a token",
+      "paths": [
+        "infer"
+      ],
+      "note": "Sample at the final position."
+    },
+    {
+      "id": "append",
+      "kind": "op",
+      "name": "Append token",
+      "paths": [
+        "infer"
+      ],
+      "note": "Append to the current sequence and keep at most n_ctx tokens."
+    }
+  ],
+  "links": [
+    {
+      "id": "tokens-to-token-embedding",
+      "from": "tokens",
+      "to": "token-embedding",
+      "shape": "B × n"
+    },
+    {
+      "id": "token-embedding-to-embedding-sum",
+      "from": "token-embedding",
+      "to": "embedding-sum",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "position-to-embedding-sum",
+      "from": "position",
+      "to": "embedding-sum",
+      "shape": "B × n × d_model",
+      "note": "Position vectors repeat across the batch."
+    },
+    {
+      "id": "embedding-sum-to-block-input",
+      "from": "embedding-sum",
+      "to": "block-input",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "block-input-to-attn-norm",
+      "from": "block-input",
+      "to": "attn-norm",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "attn-norm-to-masked-attn",
+      "from": "attn-norm",
+      "to": "masked-attn",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "masked-attn-to-attn-add",
+      "from": "masked-attn",
+      "to": "attn-add",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "attn-add-to-mlp-norm",
+      "from": "attn-add",
+      "to": "mlp-norm",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "mlp-norm-to-expand",
+      "from": "mlp-norm",
+      "to": "expand",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "expand-to-gelu",
+      "from": "expand",
+      "to": "gelu",
+      "shape": "B × n × d_ff"
+    },
+    {
+      "id": "gelu-to-project",
+      "from": "gelu",
+      "to": "project",
+      "shape": "B × n × d_ff"
+    },
+    {
+      "id": "project-to-mlp-add",
+      "from": "project",
+      "to": "mlp-add",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "mlp-add-to-final-norm",
+      "from": "mlp-add",
+      "to": "final-norm",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "final-norm-to-lm-head",
+      "from": "final-norm",
+      "to": "lm-head",
+      "shape": "B × n × d_model"
+    },
+    {
+      "id": "block-input-to-attn-add",
+      "from": "block-input",
+      "to": "attn-add",
+      "shape": "B × n × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "attn-add-to-mlp-add",
+      "from": "attn-add",
+      "to": "mlp-add",
+      "shape": "B × n × d_model",
+      "role": "skip"
+    },
+    {
+      "id": "lm-head-to-loss",
+      "from": "lm-head",
+      "to": "loss",
+      "shape": "B × n × V",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "targets-to-loss",
+      "from": "targets",
+      "to": "loss",
+      "shape": "B × n",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "lm-head-to-softmax",
+      "from": "lm-head",
+      "to": "softmax",
+      "shape": "B × n × V",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "softmax-to-sample",
+      "from": "softmax",
+      "to": "sample",
+      "shape": "B × n × V",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "sample-to-append",
+      "from": "sample",
+      "to": "append",
+      "shape": "B × 1",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "tokens-to-append",
+      "from": "tokens",
+      "to": "append",
+      "shape": "B × n",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "append-to-tokens",
+      "from": "append",
+      "to": "tokens",
+      "shape": "B × n_next",
+      "back": true,
+      "paths": [
+        "infer"
+      ]
+    }
+  ]
+}

@@ -27,7 +27,7 @@ import {
 } from "@grooph/core";
 
 import { writeText } from "./io.js";
-import { patternsDir, plansDir } from "./paths.js";
+import { architecturesDir, patternsDir, plansDir } from "./paths.js";
 
 /** The published pattern library (docs/templates.md §3). */
 export const PUBLISHED_REGISTRY = "https://ryanjosephkamp.github.io/grooph/patterns/index.json";
@@ -44,6 +44,7 @@ export type RegistryEnv = {
   builtinDir: string;
   /** the plan templates bundled beside it; none are read when this is left out */
   plansDir?: string;
+  architecturesDir?: string;
   /** the remote index consulted when no --registry is given */
   defaultRegistry: string;
   fetch: typeof fetch;
@@ -55,6 +56,7 @@ export function defaultRegistryEnv(): RegistryEnv {
     userDir: join(process.env["GROOPH_HOME"] ?? join(homedir(), ".grooph"), "templates"),
     builtinDir: patternsDir(),
     plansDir: plansDir(),
+    architecturesDir: architecturesDir(),
     defaultRegistry: process.env["GROOPH_REGISTRY"] ?? PUBLISHED_REGISTRY,
     fetch: globalThis.fetch,
   };

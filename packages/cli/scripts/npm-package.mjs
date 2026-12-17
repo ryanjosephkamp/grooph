@@ -7,6 +7,7 @@
  *   dist/bundle/grooph.js   the CLI and core as one file (scripts/bundle.mjs): the `grooph` command
  *   dist/patterns/          the built-in templates
  *   dist/plans/             the plan templates, listed apart from them
+ *   dist/architectures/     the built-in nets and their index
  *   dist/browser/           grooph on a page: grooph.js (an ES module, `grooph/browser`), grooph.global.js (a script
  *                           that sets one `grooph` global, `grooph/global`) and grooph.d.ts (scripts/browser.mjs)
  *   THIRD-PARTY-NOTICES.md  every other package whose code is in dist/app or dist/bundle, with its license's text
@@ -52,6 +53,7 @@ cpSync(join(pkg, "browser", "grooph.d.ts"), join(out, "dist", "browser", "grooph
 cpSync(join(pkg, "dist", "patterns"), join(out, "dist", "patterns"), { recursive: true });
 if (!existsSync(join(pkg, "dist", "plans"))) fail("the CLI is not built with its plan templates: run pnpm -r build first");
 cpSync(join(pkg, "dist", "plans"), join(out, "dist", "plans"), { recursive: true });
+cpSync(join(pkg, "dist", "architectures"), join(out, "dist", "architectures"), { recursive: true });
 cpSync(join(pkg, "hooks"), join(out, "hooks"), { recursive: true });
 // The app as `vite build` leaves it, less the source maps (three megabytes nobody watching a run reads) and less what
 // the site adds beside it after a build: the rendered documents, the published templates, the gallery. A local run of
@@ -212,6 +214,7 @@ console.log(`  the command  ${kb(part("dist/bundle/"))}`);
 console.log(`  on a page    ${kb(part("dist/browser/"))}`);
 console.log(`  templates    ${kb(part("dist/patterns/"))}`);
 console.log(`  plans        ${kb(part("dist/plans/"))}`);
+console.log(`  architectures ${kb(part("dist/architectures/"))}`);
 console.log(`  the app      ${kb(part("dist/app/"))}`);
 console.log(`  hooks        ${kb(part("hooks/"))}`);
 console.log(`next: (cd ${relative(repo, out)} && npm pack --dry-run) lists what would be published; scripts/pack-check.sh installs the tarball in a fresh folder and runs it`);

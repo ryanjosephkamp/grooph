@@ -524,3 +524,50 @@ test("the three projection inputs do not cross each other as they skirt the fram
     for (const b of inputs.slice(i + 1).flat()) assert.ok(!overlaps(a, b));
   }
 });
+
+test("a parallel head's output crosses the frame and its copies in one stroke", () => {
+  const layout = layoutNet(fixture("heads"));
+  const link = layout.links.find((l) => l.from === "product" && l.to === "concat")!;
+  assert.equal(link.points.length, 2);
+  assert.equal(link.points[0]!.x, link.points[1]!.x);
+});
+
+test("path entries in the key use the names on the tags, including when a path has a description", () => {
+  const doc = structuredClone(pipeline);
+  doc.paths![0]!.description = "Compare the scores with the labels.";
+  const key = netPicture(doc).split('data-key=""')[1]!;
+  assert.match(key, /data-path="train"[^]*?>Training<\/text><\/g>[^]*?>Compare the scores with the labels\.<\/text>/);
+  assert.match(key, /data-path="infer"[^]*?>Inference<\/text><\/g>/);
+  assert.doesNotMatch(key, />[12]<\/text>/);
+});
+
+function checkCaptionDistances(layout: NetLayout) {
+  for (const l of layout.links) for (const c of l.captions) {
+    const distance = ({ points }: NetLayout["links"][number]) => Math.min(...points.slice(1).map((b, i) => {
+      const a = points[i]!;
+      const gap = (lo: number, hi: number, x: number, y: number) => Math.max(0, Math.min(x, y) - hi, lo - Math.max(x, y));
+      return Math.hypot(gap(c.x, c.x + c.width, a.x, b.x), gap(c.y, c.y + c.height, a.y, b.y));
+    }));
+    for (const other of layout.links) if (other !== l) {
+      assert.ok(distance(l) < distance(other), `"${c.text}" on ${l.id} looks like it belongs to ${other.id}`);
+    }
+  }
+}
+
+test("each Tokens caption is nearer its own line than the neighboring shafts", () => {
+  const layout = layoutNet(pipeline, { layout: "wide" });
+  assert.equal(layout.links.flatMap((l) => l.captions).filter((c) => c.text === "Tokens").length, 2);
+  checkCaptionDistances(layout);
+});
+
+const architectures = join(fixturesDir, "..", "architectures");
+for (const file of readdirSync(architectures).filter((f) => f.endsWith(".grooph-net.json"))) {
+  const doc = parseNetText(read(join(architectures, file))).net!;
+  test(`${doc.id} keeps the blocks, words, and arrows clear across folds`, () => {
+    for (const opts of [{}, { layout: "wide", open: "all" }, { open: "all", formulas: true, notes: true }] as const) {
+      const layout = layoutNet(doc, opts);
+      checkBounds(layout);
+      checkCaptionDistances(layout);
+    }
+  });
+}

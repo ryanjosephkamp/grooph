@@ -1,0 +1,227 @@
+{
+  "groophNet": 0,
+  "id": "rag-pipeline",
+  "name": "Retrieval-augmented generation",
+  "version": 1,
+  "description": "This pipeline looks up passages before answering a question. Follow the question to both the search and the prompt, and notice that the two embedding blocks share weights. Lewis et al. used separate query and document encoders, froze the document encoder, and marginalized a BART generator’s predictions over the retrieved passages.",
+  "sources": [
+    {
+      "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+      "authors": "Lewis et al.",
+      "year": 2020,
+      "url": "https://arxiv.org/abs/2005.11401"
+    }
+  ],
+  "flow": "right",
+  "symbols": [
+    {
+      "name": "B",
+      "meaning": "batch size"
+    },
+    {
+      "name": "d",
+      "meaning": "features per vector"
+    },
+    {
+      "name": "k",
+      "meaning": "passages per question"
+    }
+  ],
+  "paths": [
+    {
+      "id": "index",
+      "name": "Indexing"
+    },
+    {
+      "id": "query",
+      "name": "Query"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "documents",
+      "kind": "dataset",
+      "name": "Documents",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "chunk",
+      "kind": "preprocess",
+      "name": "Split into chunks",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "doc-embedding",
+      "kind": "embedding",
+      "name": "Chunk embedding",
+      "weights": "retrieval",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "store",
+      "kind": "store",
+      "name": "Vector store",
+      "note": "Store each chunk’s text alongside its vector."
+    },
+    {
+      "id": "question",
+      "kind": "input",
+      "name": "Question",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "query-embedding",
+      "kind": "embedding",
+      "name": "Question embedding",
+      "weights": "retrieval",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "retrieve",
+      "kind": "retriever",
+      "name": "Top-k retrieval",
+      "params": {
+        "top-k": "k"
+      },
+      "paths": [
+        "query"
+      ],
+      "note": "Look up the k nearest vectors and return the matching text."
+    },
+    {
+      "id": "prompt",
+      "kind": "prompt",
+      "name": "Build prompt",
+      "paths": [
+        "query"
+      ],
+      "place": {
+        "rank": 5
+      }
+    },
+    {
+      "id": "generator",
+      "kind": "model",
+      "name": "Language model",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "answer",
+      "kind": "output",
+      "name": "Answer",
+      "paths": [
+        "query"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "documents-to-chunk",
+      "from": "documents",
+      "to": "chunk",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "chunk-to-doc-embedding",
+      "from": "chunk",
+      "to": "doc-embedding",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "chunk-to-store",
+      "from": "chunk",
+      "to": "store",
+      "label": "Text",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "doc-embedding-to-store",
+      "from": "doc-embedding",
+      "to": "store",
+      "shape": "B × d",
+      "paths": [
+        "index"
+      ]
+    },
+    {
+      "id": "question-to-query-embedding",
+      "from": "question",
+      "to": "query-embedding",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "query-embedding-to-retrieve",
+      "from": "query-embedding",
+      "to": "retrieve",
+      "shape": "B × d",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "store-to-retrieve",
+      "from": "store",
+      "to": "retrieve",
+      "label": "Index",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "question-to-prompt",
+      "from": "question",
+      "to": "prompt",
+      "label": "Question",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "retrieve-to-prompt",
+      "from": "retrieve",
+      "to": "prompt",
+      "label": "Passages",
+      "role": "condition",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "prompt-to-generator",
+      "from": "prompt",
+      "to": "generator",
+      "label": "Prompt",
+      "paths": [
+        "query"
+      ]
+    },
+    {
+      "id": "generator-to-answer",
+      "from": "generator",
+      "to": "answer",
+      "paths": [
+        "query"
+      ]
+    }
+  ]
+}

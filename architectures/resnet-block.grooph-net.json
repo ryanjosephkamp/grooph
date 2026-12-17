@@ -1,0 +1,592 @@
+{
+  "groophNet": 0,
+  "id": "resnet-block",
+  "name": "ResNet blocks",
+  "version": 1,
+  "description": "A residual block learns a change to its input. Compare the identity shortcuts on the outside with the middle projection, which halves the image width and height while doubling the channels.",
+  "sources": [
+    {
+      "title": "Deep Residual Learning for Image Recognition",
+      "authors": "He et al.",
+      "year": 2015,
+      "url": "https://arxiv.org/abs/1512.03385",
+      "figure": "Figures 2 and 5"
+    }
+  ],
+  "flow": "up",
+  "symbols": [
+    {
+      "name": "B",
+      "meaning": "batch size"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "basic",
+      "kind": "block",
+      "name": "Basic block",
+      "collapsed": true,
+      "formula": "y = ReLU(F(x) + x)",
+      "place": {
+        "rank": 1,
+        "lane": 0
+      }
+    },
+    {
+      "id": "basic-x",
+      "kind": "state",
+      "name": "x",
+      "parent": "basic"
+    },
+    {
+      "id": "basic-input",
+      "kind": "input",
+      "name": "Input",
+      "place": {
+        "rank": 0,
+        "lane": 0
+      }
+    },
+    {
+      "id": "basic-conv-1",
+      "kind": "conv",
+      "name": "3 × 3 convolution",
+      "parent": "basic",
+      "params": {
+        "channels": 64,
+        "kernel": "3 × 3",
+        "padding": 1,
+        "stride": 1
+      }
+    },
+    {
+      "id": "basic-bn-1",
+      "kind": "norm",
+      "name": "Batch norm",
+      "parent": "basic",
+      "params": {
+        "type": "batch"
+      }
+    },
+    {
+      "id": "basic-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "basic",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "basic-conv-2",
+      "kind": "conv",
+      "name": "3 × 3 convolution",
+      "parent": "basic",
+      "params": {
+        "channels": 64,
+        "kernel": "3 × 3",
+        "padding": 1,
+        "stride": 1
+      }
+    },
+    {
+      "id": "basic-bn-2",
+      "kind": "norm",
+      "name": "Batch norm",
+      "parent": "basic",
+      "params": {
+        "type": "batch"
+      }
+    },
+    {
+      "id": "basic-add",
+      "kind": "add",
+      "parent": "basic"
+    },
+    {
+      "id": "basic-relu",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "basic",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "basic-output",
+      "kind": "output",
+      "name": "Output",
+      "place": {
+        "rank": 2,
+        "lane": 0
+      }
+    },
+    {
+      "id": "downsample",
+      "kind": "block",
+      "name": "Downsampling",
+      "collapsed": true,
+      "formula": "y = ReLU(F(x) + Wₛ x)",
+      "place": {
+        "rank": 1,
+        "lane": 1
+      }
+    },
+    {
+      "id": "downsample-x",
+      "kind": "state",
+      "name": "x",
+      "parent": "downsample"
+    },
+    {
+      "id": "downsample-input",
+      "kind": "input",
+      "name": "Input",
+      "place": {
+        "rank": 0,
+        "lane": 1
+      }
+    },
+    {
+      "id": "downsample-conv-1",
+      "kind": "conv",
+      "name": "3 × 3 convolution",
+      "parent": "downsample",
+      "params": {
+        "channels": 128,
+        "kernel": "3 × 3",
+        "padding": 1,
+        "stride": 2
+      }
+    },
+    {
+      "id": "downsample-bn-1",
+      "kind": "norm",
+      "name": "Batch norm",
+      "parent": "downsample",
+      "params": {
+        "type": "batch"
+      }
+    },
+    {
+      "id": "downsample-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "downsample",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "downsample-conv-2",
+      "kind": "conv",
+      "name": "3 × 3 convolution",
+      "parent": "downsample",
+      "params": {
+        "channels": 128,
+        "kernel": "3 × 3",
+        "padding": 1,
+        "stride": 1
+      }
+    },
+    {
+      "id": "downsample-bn-2",
+      "kind": "norm",
+      "name": "Batch norm",
+      "parent": "downsample",
+      "params": {
+        "type": "batch"
+      }
+    },
+    {
+      "id": "downsample-add",
+      "kind": "add",
+      "parent": "downsample"
+    },
+    {
+      "id": "downsample-projection",
+      "kind": "conv",
+      "name": "Projection",
+      "parent": "downsample",
+      "params": {
+        "channels": 128,
+        "kernel": "1 × 1",
+        "padding": 0,
+        "stride": 2
+      },
+      "note": "Use a projection with stride 1 when only the number of channels changes."
+    },
+    {
+      "id": "downsample-projection-bn",
+      "kind": "norm",
+      "name": "Batch norm",
+      "parent": "downsample",
+      "params": {
+        "type": "batch"
+      }
+    },
+    {
+      "id": "downsample-relu",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "downsample",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "downsample-output",
+      "kind": "output",
+      "name": "Output",
+      "place": {
+        "rank": 2,
+        "lane": 1
+      }
+    },
+    {
+      "id": "bottleneck",
+      "kind": "block",
+      "name": "Bottleneck",
+      "collapsed": true,
+      "formula": "y = ReLU(F(x) + x)",
+      "place": {
+        "rank": 1,
+        "lane": 2
+      }
+    },
+    {
+      "id": "bottleneck-x",
+      "kind": "state",
+      "name": "x",
+      "parent": "bottleneck"
+    },
+    {
+      "id": "bottleneck-input",
+      "kind": "input",
+      "name": "Input",
+      "place": {
+        "rank": 0,
+        "lane": 2
+      }
+    },
+    {
+      "id": "bottleneck-conv-1",
+      "kind": "conv",
+      "name": "1 × 1 convolution",
+      "parent": "bottleneck",
+      "params": {
+        "channels": 64,
+        "kernel": "1 × 1",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "bottleneck-bn-1",
+      "kind": "norm",
+      "name": "Batch norm",
+      "parent": "bottleneck",
+      "params": {
+        "type": "batch"
+      }
+    },
+    {
+      "id": "bottleneck-relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "bottleneck",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "bottleneck-conv-2",
+      "kind": "conv",
+      "name": "3 × 3 convolution",
+      "parent": "bottleneck",
+      "params": {
+        "channels": 64,
+        "kernel": "3 × 3",
+        "padding": 1,
+        "stride": 1
+      }
+    },
+    {
+      "id": "bottleneck-bn-2",
+      "kind": "norm",
+      "name": "Batch norm",
+      "parent": "bottleneck",
+      "params": {
+        "type": "batch"
+      }
+    },
+    {
+      "id": "bottleneck-relu-2",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "bottleneck",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "bottleneck-conv-3",
+      "kind": "conv",
+      "name": "1 × 1 convolution",
+      "parent": "bottleneck",
+      "params": {
+        "channels": 256,
+        "kernel": "1 × 1",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "bottleneck-bn-3",
+      "kind": "norm",
+      "name": "Batch norm",
+      "parent": "bottleneck",
+      "params": {
+        "type": "batch"
+      }
+    },
+    {
+      "id": "bottleneck-add",
+      "kind": "add",
+      "parent": "bottleneck"
+    },
+    {
+      "id": "bottleneck-relu",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "bottleneck",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "bottleneck-output",
+      "kind": "output",
+      "name": "Output",
+      "place": {
+        "rank": 2,
+        "lane": 2
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "basic-input-to-basic-x",
+      "from": "basic-input",
+      "to": "basic-x",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "basic-x-to-basic-conv-1",
+      "from": "basic-x",
+      "to": "basic-conv-1",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "basic-conv-1-to-basic-bn-1",
+      "from": "basic-conv-1",
+      "to": "basic-bn-1",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "basic-bn-1-to-basic-relu-1",
+      "from": "basic-bn-1",
+      "to": "basic-relu-1",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "basic-relu-1-to-basic-conv-2",
+      "from": "basic-relu-1",
+      "to": "basic-conv-2",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "basic-conv-2-to-basic-bn-2",
+      "from": "basic-conv-2",
+      "to": "basic-bn-2",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "basic-bn-2-to-basic-add",
+      "from": "basic-bn-2",
+      "to": "basic-add",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "basic-x-to-basic-add",
+      "from": "basic-x",
+      "to": "basic-add",
+      "shape": "B × 64 × 56 × 56",
+      "role": "skip"
+    },
+    {
+      "id": "basic-add-to-basic-relu",
+      "from": "basic-add",
+      "to": "basic-relu",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "basic-relu-to-basic-output",
+      "from": "basic-relu",
+      "to": "basic-output",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "downsample-input-to-downsample-x",
+      "from": "downsample-input",
+      "to": "downsample-x",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "downsample-x-to-downsample-conv-1",
+      "from": "downsample-x",
+      "to": "downsample-conv-1",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "downsample-conv-1-to-downsample-bn-1",
+      "from": "downsample-conv-1",
+      "to": "downsample-bn-1",
+      "shape": "B × 128 × 28 × 28"
+    },
+    {
+      "id": "downsample-bn-1-to-downsample-relu-1",
+      "from": "downsample-bn-1",
+      "to": "downsample-relu-1",
+      "shape": "B × 128 × 28 × 28"
+    },
+    {
+      "id": "downsample-relu-1-to-downsample-conv-2",
+      "from": "downsample-relu-1",
+      "to": "downsample-conv-2",
+      "shape": "B × 128 × 28 × 28"
+    },
+    {
+      "id": "downsample-conv-2-to-downsample-bn-2",
+      "from": "downsample-conv-2",
+      "to": "downsample-bn-2",
+      "shape": "B × 128 × 28 × 28"
+    },
+    {
+      "id": "downsample-bn-2-to-downsample-add",
+      "from": "downsample-bn-2",
+      "to": "downsample-add",
+      "shape": "B × 128 × 28 × 28"
+    },
+    {
+      "id": "downsample-x-to-downsample-projection",
+      "from": "downsample-x",
+      "to": "downsample-projection",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "downsample-projection-to-downsample-projection-bn",
+      "from": "downsample-projection",
+      "to": "downsample-projection-bn",
+      "shape": "B × 128 × 28 × 28"
+    },
+    {
+      "id": "downsample-projection-bn-to-downsample-add",
+      "from": "downsample-projection-bn",
+      "to": "downsample-add",
+      "shape": "B × 128 × 28 × 28",
+      "role": "skip"
+    },
+    {
+      "id": "downsample-add-to-downsample-relu",
+      "from": "downsample-add",
+      "to": "downsample-relu",
+      "shape": "B × 128 × 28 × 28"
+    },
+    {
+      "id": "downsample-relu-to-downsample-output",
+      "from": "downsample-relu",
+      "to": "downsample-output",
+      "shape": "B × 128 × 28 × 28"
+    },
+    {
+      "id": "bottleneck-input-to-bottleneck-x",
+      "from": "bottleneck-input",
+      "to": "bottleneck-x",
+      "shape": "B × 256 × 56 × 56"
+    },
+    {
+      "id": "bottleneck-x-to-bottleneck-conv-1",
+      "from": "bottleneck-x",
+      "to": "bottleneck-conv-1",
+      "shape": "B × 256 × 56 × 56"
+    },
+    {
+      "id": "bottleneck-conv-1-to-bottleneck-bn-1",
+      "from": "bottleneck-conv-1",
+      "to": "bottleneck-bn-1",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "bottleneck-bn-1-to-bottleneck-relu-1",
+      "from": "bottleneck-bn-1",
+      "to": "bottleneck-relu-1",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "bottleneck-relu-1-to-bottleneck-conv-2",
+      "from": "bottleneck-relu-1",
+      "to": "bottleneck-conv-2",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "bottleneck-conv-2-to-bottleneck-bn-2",
+      "from": "bottleneck-conv-2",
+      "to": "bottleneck-bn-2",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "bottleneck-bn-2-to-bottleneck-relu-2",
+      "from": "bottleneck-bn-2",
+      "to": "bottleneck-relu-2",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "bottleneck-relu-2-to-bottleneck-conv-3",
+      "from": "bottleneck-relu-2",
+      "to": "bottleneck-conv-3",
+      "shape": "B × 64 × 56 × 56"
+    },
+    {
+      "id": "bottleneck-conv-3-to-bottleneck-bn-3",
+      "from": "bottleneck-conv-3",
+      "to": "bottleneck-bn-3",
+      "shape": "B × 256 × 56 × 56"
+    },
+    {
+      "id": "bottleneck-bn-3-to-bottleneck-add",
+      "from": "bottleneck-bn-3",
+      "to": "bottleneck-add",
+      "shape": "B × 256 × 56 × 56"
+    },
+    {
+      "id": "bottleneck-x-to-bottleneck-add",
+      "from": "bottleneck-x",
+      "to": "bottleneck-add",
+      "shape": "B × 256 × 56 × 56",
+      "role": "skip"
+    },
+    {
+      "id": "bottleneck-add-to-bottleneck-relu",
+      "from": "bottleneck-add",
+      "to": "bottleneck-relu",
+      "shape": "B × 256 × 56 × 56"
+    },
+    {
+      "id": "bottleneck-relu-to-bottleneck-output",
+      "from": "bottleneck-relu",
+      "to": "bottleneck-output",
+      "shape": "B × 256 × 56 × 56"
+    }
+  ]
+}

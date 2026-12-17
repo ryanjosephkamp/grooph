@@ -9,7 +9,7 @@ Usage: grooph <command> [options]      grooph help <command> for one command in 
 
 Start
   new          make an empty graph document
-  template     list, show and use ready-made graphs (try: template list)
+  template     list, show, and use patterns, plans, and net architectures
   sub          place a template inside a graph as one box, and keep it current
   apply        change a graph or net with a list of JSON ops
   pick         write one candidate of a proposal set out as a graph

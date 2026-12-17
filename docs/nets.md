@@ -215,11 +215,11 @@ In [Inputs to attention](../fixtures/nets/valid/projections-example.grooph-net.j
 - **N ×** beside a frame or **× N** on a stack means N copies. A fan of copies means they run in parallel.
 - Each arrow points to the block that receives the data. The label near the arrowhead names it, and the text beside the line gives its shape. A skip runs beside the blocks it passes. A dotted line carries a condition. Short dashes carry a gradient, and alternating dashes and dots carry an update. A fork marks a broadcast to every copy. A return runs in the margin. Two slashes across a line stop the gradient.
 - Tags name the paths that use a block. A link has a tag when it belongs to fewer paths than either end. Compare [all paths](../fixtures/nets/pictures/training-pipeline.light.svg), [training](../fixtures/nets/pictures/training-pipeline.train.svg), and [inference](../fixtures/nets/pictures/training-pipeline.infer.svg). With one path selected, the rest fades.
-- The key below the drawing covers the families, marks, lines, paths, and weight ties in use. The symbols and the first source's credit follow it.
+- The key below the drawing covers the families, marks, lines, path tags, and weight ties in use. The symbols and the first source's credit follow it.
 
 ### Drawing options
 
-The phone layout starts at 400 units across. It draws a `right` or `left` net down the page. A wider diagram gets more room without reducing the type size. Each block can still set its own direction inside its frame.
+The phone layout starts at 400 units across. It draws a `right` or `left` net down the page. When space is tight, the drawing removes the spaces around × in shapes and narrows boxes to fit their contents. A wider diagram gets more room without reducing the type size. Each block can still set its own direction inside its frame.
 
 | On `grooph image` | In `render` | Effect |
 |---|---|---|
@@ -261,3 +261,63 @@ grooph apply copy.grooph-net.json ops.json --write
 `validate` exits with code 1 on an error. See the [rule reference](rules.md#nets) for examples. `shape` counts the blocks, links, and paths. `canonicalize` prints the JSON by default. With `--write`, it rewrites the file. `apply` tries the [operations](#5-operations) without saving unless you give `--write`. An error leaves the file alone.
 
 `share` puts the net in the link itself. The web app cannot display net links yet. Send the JSON from `--out` to someone who wants to edit it, or send an SVG or PNG to read.
+
+## The built-in architectures
+
+`grooph template list` lists eight architectures after the plans. Each is a complete net with no slots. `grooph template show` prints the full outline, and `grooph template use` saves a version 1 copy. With `--name`, the new name supplies the id. Without it, the copy keeps the original name and id.
+
+```sh
+grooph template show transformer
+grooph template use transformer --name "Translation" --out translation.grooph-net.json
+grooph image translation.grooph-net.json --open dec-layer --open dec-cross-attn --out cross.svg
+```
+
+The pictures below show which boxes start folded. The [catalog](../architectures/README.md) links to the JSON, both forms of each picture, and the Mermaid flowcharts.
+
+### Transformer
+
+Every decoder layer takes keys and values from the encoder. Open `dec-layer`, `dec-mha`, and `dec-self-sdpa` to see how the mask keeps later tokens out of the first attention step. [Vaswani et al., 2017, Figure 1](https://arxiv.org/abs/1706.03762).
+
+[![Encoder and decoder with shared embeddings and a return for the next token](../architectures/pictures/transformer.svg)](../architectures/transformer.grooph-net.json)
+
+### GPT-2 small
+
+Both shortcuts start before layer normalization, and one more normalization follows the stack. Compare the [GPT-2 design](https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf) (Radford et al., 2019) with the [decoder-only design in GPT-1](https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf) (Radford et al., 2018).
+
+[![GPT-2 decoder with two residual connections and a tied output head](../architectures/pictures/gpt-decoder.svg)](../architectures/gpt-decoder.grooph-net.json)
+
+### ResNet blocks
+
+The outer blocks keep their input shape. In the middle block, a projection brings the shortcut to the same size as the main branch. [He et al., 2015, Figures 2 and 5](https://arxiv.org/abs/1512.03385).
+
+[![Basic, downsampling, and bottleneck blocks side by side](../architectures/pictures/resnet-block.svg)](../architectures/resnet-block.grooph-net.json)
+
+### U-Net
+
+Each unpadded 3 × 3 convolution removes a pixel from every edge. Open an upward level to see how much of the copied feature map gets cropped before concatenation. [Ronneberger et al., 2015, Figure 1](https://arxiv.org/abs/1505.04597).
+
+[![Four skips connect the two sides of U-Net above the 1024-channel bottom](../architectures/pictures/unet.svg)](../architectures/unet.grooph-net.json)
+
+### Image classifier
+
+The last pool leaves 16 maps of 4 × 4 pixels each, so the first linear layer takes 256 numbers. Training sends the logits directly to cross-entropy, which applies softmax itself. Adapted from [LeCun et al., 1998](https://doi.org/10.1109/5.726791).
+
+[![Two convolution stages and separate paths for loss and class probabilities](../architectures/pictures/cnn-classifier.svg)](../architectures/cnn-classifier.grooph-net.json)
+
+### Variational autoencoder
+
+The encoder's mean and log variance go to both the sample and the KL term. Generation starts with a draw from the prior and skips the encoder. [Kingma and Welling, 2013](https://arxiv.org/abs/1312.6114).
+
+[![Training and generation share a decoder](../architectures/pictures/vae.svg)](../architectures/vae.grooph-net.json)
+
+### Denoising diffusion
+
+Training compares the predicted noise with the noise that went into the image. Sampling runs the reverse step repeatedly and adds no new noise at the final step. [Ho et al., 2020, Algorithms 1 and 2](https://arxiv.org/abs/2006.11239).
+
+[![Noise prediction during training and a reverse loop during sampling](../architectures/pictures/diffusion-loop.svg)](../architectures/diffusion-loop.grooph-net.json)
+
+### Retrieval-augmented generation
+
+The question goes to both the retriever and the prompt, and one embedding function serves both documents and questions. [Lewis et al., 2020](https://arxiv.org/abs/2005.11401) used separate encoders, froze the document encoder, and marginalized the BART generator's predictions over passages.
+
+[![Indexing stores text beside vectors, and the query retrieves passages for the answer](../architectures/pictures/rag-pipeline.svg)](../architectures/rag-pipeline.grooph-net.json)
