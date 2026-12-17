@@ -17,7 +17,7 @@ const option = (page: Page, name: string) => page.getByRole("menuitemcheckbox", 
 const errors = new WeakMap<Page, string[]>();
 
 async function fittedPicture(page: Page, phone: boolean, whole = false) {
-  const bounds = await drawing(page).evaluate((el) => {
+  const measure = () => drawing(page).evaluate((el) => {
     const svg = el as SVGSVGElement;
     const box = svg.getBoundingClientRect();
     const column = svg.closest(".net-scroll")!;
@@ -34,6 +34,12 @@ async function fittedPicture(page: Page, phone: boolean, whole = false) {
       padding: Math.min(parseFloat(style.paddingLeft), parseFloat(style.paddingRight)),
     };
   });
+  if (!phone) await expect.poll(async () => {
+    const { left, right } = await measure();
+    // The two margins may both be negative. Center the overflow within the usable width.
+    return Math.abs(left - right);
+  }).toBeLessThan(1.1);
+  const bounds = await measure();
   if (phone) {
     expect(Math.min(bounds.left, bounds.right)).toBeGreaterThanOrEqual(-0.5);
     expect(bounds.padding).toBeGreaterThan(0);
@@ -75,17 +81,41 @@ function checks(touch: boolean) {
     const cards = page.getByRole("list", { name: "Architectures" });
     await expect(cards.locator("a[data-architecture]")).toHaveCount(8);
     await expect(cards.locator("img")).toHaveCount(8);
+    await expect.poll(() => cards.locator("img").evaluateAll((images) => images.every((el) =>
+      el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0 && el.loading !== "lazy" &&
+      !/data-key=|After Kingma/.test(decodeURIComponent(el.src))))).toBe(true);
+    await expect(cards.locator('[data-architecture="vae"]')).toContainText("turns a draw from it back into pixels.");
+    const search = page.getByLabel("Search templates");
+    await search.fill("variational autoencoder");
+    await expect(page.locator(".browse-shown")).toHaveText("0 of 20");
+    await expect(cards.getByRole("link")).toHaveCount(8);
+    await search.fill("");
+    await press(page.getByRole("button", { name: /^Filters/ }));
+    await press(button(page, "Fragment"));
+    await expect(cards.getByRole("link")).toHaveCount(8);
     await expect(cards.locator('[data-architecture="transformer"]')).toContainText("After Vaswani et al., 2017");
     await press(cards.locator('[data-architecture="vae"]'));
     await expect(page).toHaveURL(/#\/templates\/architecture\/vae$/);
     const svg = drawing(page);
     await expect(svg).toHaveAccessibleName(title);
     await expect(svg).toHaveAttribute("role", "img");
+    await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Net picture" })).toBeVisible();
+    await expect(svg.locator("text").filter({ hasText: title })).toHaveCount(0);
+    expect(await svg.evaluate((root) => Array.from(root.children).slice(0, 2).map((el) => el.localName))).toEqual(["title", "desc"]);
+    await expect(svg.locator(":scope > desc")).toContainText("Use the outline");
+    await expect(svg.locator("[data-net-shapes] > [data-link-targets]:first-child")).toHaveCount(1);
+    expect(await svg.locator("[data-link]").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-link"))))
+      .toEqual(await svg.locator('[data-edge]:not([data-edge=""])').evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-edge"))));
     await expect(page.locator(".net-source a").first()).toHaveAttribute("href", /^https:\/\//);
     await fittedPicture(page, touch);
     await expect(block(page, "enc-linear")).toHaveCount(0);
     await press(encoder(page));
     await expect(block(page, "enc-linear")).toHaveCount(1);
+    await expect(svg.locator("text").filter({ hasText: "Encoder MLP ▾" })).toHaveCount(1);
+    const ring = block(page, "encoder").locator(".net-shape");
+    await expect(ring).toHaveCSS("stroke-width", "3px");
+    expect((await ring.boundingBox())!.height).toBeGreaterThan((await encoder(page).boundingBox())!.height);
     await press(encoder(page));
     await expect(block(page, "enc-linear")).toHaveCount(0);
     await press(button(page, "Training"));
@@ -157,6 +187,48 @@ function checks(touch: boolean) {
     await expect(menu).toBeHidden();
     await expect(show).toBeFocused();
     await expect(show).toHaveAttribute("aria-expanded", "false");
+    await show.press("ArrowUp");
+    await expect(menu.getByRole("menuitem", { name: "Shut all" })).toBeFocused();
+    const popup = (await menu.boundingBox())!;
+    expect(popup.y + popup.height).toBeLessThanOrEqual((await page.locator(".net-paths").boundingBox())!.y);
+    await page.keyboard.press("Home");
+    await expect(option(page, "Concrete values")).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(menu.getByRole("menuitem", { name: "Shut all" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(menu).toBeHidden();
+    await expect(button(page, touch ? "Zoom in" : "Zoom out")).toBeFocused();
+  });
+
+  test("the outline opens parents, inspects their links, and restores focus", async ({ page }) => {
+    await page.goto(architecture);
+    const outline = page.locator(".net-outline");
+    if (touch) {
+      await page.getByRole("link", { name: "Outline and sources" }).press("Enter");
+      await expect(outline).toBeFocused();
+      await expect(outline).toBeInViewport();
+    }
+    await button(page, "Open Encoder MLP").press("Enter");
+    await expect(block(page, "enc-linear")).toHaveCount(1);
+    await button(page, "Shut Encoder MLP").press("Space");
+    await expect(block(page, "enc-linear")).toHaveCount(0);
+    const parent = button(page, "Encoder MLP (feed-forward)");
+    await parent.press("Enter");
+    await expect(sheet(page)).toHaveAccessibleName("Block");
+    await expect(button(page, "Close panel")).toBeFocused();
+    await sheet(page).getByRole("button", { name: /from Optimizer/ }).press("Enter");
+    await expect(sheet(page)).toHaveAccessibleName("Link");
+    await expect(sheet(page)).toContainText("optimizer-to-encoder");
+    await expect(drawing(page).locator('[data-edge="optimizer-to-encoder"]')).toHaveClass(/is-on/);
+    await page.keyboard.press("Escape");
+    await expect(parent).toBeFocused();
+    const input = button(page, "Image x (input)");
+    await input.press("Space");
+    await sheet(page).getByRole("button", { name: /to Linear:/ }).press("Enter");
+    await expect(sheet(page)).toContainText("x-to-enc-linear");
+    await expect(block(page, "enc-linear")).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(input).toBeFocused();
   });
 
   test("inspect a block, a link, and the checks on a fitted picture", async ({ page }) => {
@@ -174,7 +246,9 @@ function checks(touch: boolean) {
     await expect(sheet(page)).toContainText("to Linear: B × 784");
     await expect(sheet(page)).toContainText("to Reconstruction: B × 784");
     if (!touch) {
-      expect((await sheet(page).boundingBox())!.x).toBeGreaterThanOrEqual((await svg.boundingBox())!.width - 1);
+      const box = (await svg.boundingBox())!;
+      expect((await sheet(page).boundingBox())!.x).toBeGreaterThanOrEqual(box.x + box.width - 1);
+      await expect(page.locator(".net-outline")).toBeHidden();
     }
     await close(page);
     const link = svg.locator('[data-link="x-to-enc-linear"]');
@@ -182,10 +256,32 @@ function checks(touch: boolean) {
     await press(link.locator(".net-target").first());
     await expect(sheet(page)).toContainText("B × 784");
     await expect(sheet(page)).toContainText("Training");
+    const visible = svg.locator('[data-edge="x-to-enc-linear"]');
+    await expect(visible).toHaveClass(/is-on/);
+    await expect(visible.locator("path").first()).toHaveCSS("stroke-width", "3px");
+    await close(page);
+    const shaft = link.locator("path");
+    await shaft.scrollIntoViewIfNeeded();
+    // Just beyond the input, the shaft crosses its enlarged target. The shaft is the closer mark.
+    const point = await shaft.evaluate((el, distance) => {
+      const path = el as SVGPathElement;
+      const { x, y } = path.getPointAtLength(distance).matrixTransform(path.getScreenCTM()!);
+      return { x, y, overlap: document.elementsFromPoint(x, y).some((e) => e.closest("[data-block]")) };
+    }, touch ? 1.25 : 4);
+    expect(point.overlap).toBe(true);
+    if (touch) await page.touchscreen.tap(point.x, point.y);
+    else await page.mouse.click(point.x, point.y);
+    await expect(sheet(page)).toHaveAccessibleName("Link");
+    await expect(visible).toHaveClass(/is-on/);
+    await close(page);
+    await press(svg.locator('[data-link="mu-to-reparameterize"] .net-target').first());
+    await expect(sheet(page)).toHaveAccessibleName("2 links");
+    await expect(sheet(page)).toContainText("Log variance");
     await close(page);
     await press(status(page));
     await expect(sheet(page)).toContainText("No issues");
     await close(page);
+    await expect(status(page)).toBeFocused();
     expect(await page.locator(".net-view").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 
@@ -219,12 +315,25 @@ function checks(touch: boolean) {
     expect(png.subarray(1, 4).toString()).toBe("PNG");
     expect(png.readUInt32BE(16)).toBe(Math.round(2 * Number(width)));
     expect(png.readUInt32BE(20)).toBe(Math.round(2 * Number(height)));
-    expect(await downloadText(await save("Mermaid (.mmd)", "mmd"))).toMatch(/^flowchart /);
+    const mermaid = await downloadText(await save("Mermaid (.mmd)", "mmd"));
+    expect(mermaid).toMatch(/^flowchart TB\n%% grooph mermaid: Variational autoencoder/);
+    expect(mermaid).toContain('subgraph n_encoder["Encoder MLP"]');
+    expect(mermaid).toContain('n_x -->|"B × 784"| n_enc_linear');
     const json = await downloadText(await save("Document (.grooph-net.json)", "grooph-net.json"));
     expect(JSON.parse(json)).toEqual(JSON.parse(source));
     const md = await downloadText(await save("Outline (.md)", "md"));
     expect(md).toContain("# " + title);
     expect(md).toContain("Encoder MLP");
+    expect(md).toContain("B × 20");
+    const themes = sheet(page).locator("[data-pictures]");
+    await expect(themes).toHaveAttribute("aria-expanded", "false");
+    await press(themes);
+    await expect(themes).toHaveAttribute("aria-expanded", "true");
+    await press(page.getByRole("menuitemradio", { name: "Ink" }));
+    await expect(themes).toBeFocused();
+    await expect(drawing(page)).toHaveAttribute("data-look", "ink");
+    await close(page);
+    await expect(button(page, "Export")).toBeFocused();
   });
 
   test("use a named copy, reload, duplicate it, and confirm deletion", async ({ page }) => {
@@ -236,7 +345,12 @@ function checks(touch: boolean) {
     await expect(page).toHaveURL(/#\/n\/[^/]+$/);
     const url = page.url();
     await expect(page.locator(".title-name")).toHaveText("My encoder");
-    await expect(button(page, "Share")).toBeVisible();
+    const share = button(page, "Share");
+    await share.press("Enter");
+    await expect(sheet(page)).toHaveAccessibleName("Share");
+    await expect(button(page, "Close panel")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(share).toBeFocused();
     await press(button(page, "Export"));
     const [file] = await Promise.all([page.waitForEvent("download"), press(button(page, "Document (.grooph-net.json)"))]);
     expect(file.suggestedFilename()).toBe("my-encoder.grooph-net.json");
@@ -250,14 +364,33 @@ function checks(touch: boolean) {
     await expect(page).toHaveURL(url);
     await expect(drawing(page)).toHaveAccessibleName("My encoder");
     await back(page);
-    await press(button(page, "Actions for My encoder"));
-    await press(button(page, "Duplicate"));
+    const actions = button(page, "Actions for My encoder");
+    await press(actions);
+    await press(page.locator("#nets-title"));
+    await expect(button(page, "Duplicate")).toBeHidden();
+    await actions.press("Enter");
+    await expect(actions).toHaveAttribute("aria-controls", "net-actions");
+    expect(await nets(page).locator("button").evaluateAll((rows) => Math.min(...rows.map((b) => b.getBoundingClientRect().height)))).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press("Tab");
+    await expect(button(page, "Duplicate")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(actions).toBeFocused();
+    await expect(button(page, "Duplicate")).toBeHidden();
+    await actions.press("Enter");
+    await button(page, "Duplicate").press("Enter");
+    await expect(actions).toBeFocused();
     await expect(nets(page).locator("li")).toHaveCount(2);
     await press(button(page, "Actions for My encoder (copy)"));
     await press(button(page, "Delete"));
     await expect(nets(page).locator("li")).toHaveCount(2);
+    await expect(button(page, "Delete for good")).toHaveAttribute("aria-live", "polite");
     await press(button(page, "Delete for good"));
     await expect(nets(page).locator("li")).toHaveCount(1);
+    await expect(actions).toBeFocused();
+    await page.reload();
+    await expect(nets(page).locator("li")).toHaveCount(1);
+    await expect(nets(page)).toContainText("My encoder");
+    await expect(nets(page)).not.toContainText("(copy)");
   });
 
   test("open a file, paste the same JSON, and handle a missing local key", async ({ page }) => {
@@ -271,8 +404,28 @@ function checks(touch: boolean) {
     await expect(drawing(page)).toHaveAccessibleName(title);
     await back(page);
     await expect(nets(page).locator("li")).toHaveCount(2);
-    await page.goto("./#/n/no-such-key");
-    await expect(page.locator(".notfound")).toContainText("This net is not on this device.");
+    await page.goto("./#/n/architecture%2Fvae");
+    await expect(page.getByRole("alert")).toContainText("This net is not on this device.");
+    await page.goto(architecture);
+    await expect(drawing(page)).toHaveAccessibleName(title);
+    await page.goto("./#/templates/architecture/no-such-id");
+    await expect(page.getByRole("alert")).toContainText("This architecture could not be found.");
+  });
+
+  test("a synchronous error making a link is reported in the panel", async ({ page }) => {
+    await page.goto(architecture);
+    await press(button(page, "Export"));
+    await expect(button(page, "Copy link")).toBeVisible();
+    await page.evaluate(() => {
+      const encode = TextEncoder.prototype.encode;
+      TextEncoder.prototype.encode = function (text) {
+        if (text?.includes('"kind":"net"')) throw new Error("Could not encode the document");
+        return encode.call(this, text);
+      };
+    });
+    await press(button(page, "Copy link"));
+    await expect(sheet(page).getByRole("alert")).toContainText("Could not make a link");
+    await expect(page.getByLabel("The link", { exact: true })).toHaveCount(0);
   });
 
   test("a copied link opens read-only, and only Keep adds it to the library", async ({ page }) => {
@@ -299,6 +452,30 @@ function checks(touch: boolean) {
 
 test.describe("net on a phone", () => {
   checks(true);
+  test("upward flow starts at the bottom, one finger pans natively, and only two pinch", async ({ page }) => {
+    await page.goto(transformer);
+    const scroll = page.locator(".net-scroll");
+    const picture = page.locator(".net-picture");
+    await expect(picture).toBeVisible();
+    expect(await scroll.evaluate((el) => el.scrollTop > 0 && el.scrollHeight - el.scrollTop - el.clientHeight < 1)).toBe(true);
+    await expect(button(page, "Zoom out")).toBeDisabled();
+    const result = await picture.evaluate((el) => {
+      function send(type: string, ...xs: number[]) {
+        const touches = xs.map((clientX, identifier) => new Touch({ target: el, clientX, clientY: 180, identifier }));
+        return el.dispatchEvent(new TouchEvent(type, { cancelable: true, touches }));
+      }
+      const native = send("touchstart", 100) && send("touchmove", 120);
+      const start = el.clientWidth;
+      const pinch = !send("touchstart", 100, 180);
+      send("touchmove", 60, 220);
+      send("touchmove", 140, 140);
+      send("touchend");
+      return { native, pinch, ratio: el.clientWidth / start, action: getComputedStyle(el).touchAction };
+    });
+    expect(result).toEqual({ native: true, pinch: true, ratio: 2, action: "pan-x pan-y" });
+    await expect(button(page, "Zoom out")).toBeEnabled();
+  });
+
   test("Fit keeps the Transformer and its rotated label inside both padded edges", async ({ page }) => {
     await page.goto(transformer);
     await button(page, "Zoom in").tap();
@@ -344,6 +521,57 @@ test.describe("net on a computer", () => {
     await button(page, "Fit").click();
     expect(await page.locator(".net-scroll").evaluate((el) => el.scrollTop)).toBe(0);
     expect(await bottom()).toBeGreaterThan(0);
+  });
+
+  test("mouse drag scrolls and Ctrl+wheel stops at both limits", async ({ page }) => {
+    await page.goto(transformer);
+    const scroll = page.locator(".net-scroll");
+    const picture = page.locator(".net-picture");
+    await expect(picture).toBeVisible();
+    const top = () => scroll.evaluate((el) => el.scrollTop);
+    // A synthetic pointer has no capture to give. A hidden drawing has no scale.
+    await picture.evaluate((el) => {
+      const init = { pointerType: "mouse", pointerId: 321, isPrimary: true };
+      el.dispatchEvent(new PointerEvent("pointerdown", init));
+      el.dispatchEvent(new PointerEvent("pointercancel", init));
+      const host = el as HTMLElement;
+      host.hidden = true;
+      el.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: -1000, cancelable: true }));
+      host.hidden = false;
+    });
+    await expect(button(page, "Zoom in")).toBeEnabled();
+    await button(page, "Fit").click();
+    const before = await top();
+    expect(before).toBeGreaterThan(64);
+    const box = (await scroll.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + 64);
+    await page.mouse.up();
+    expect(await top()).toBeLessThan(before - 50);
+    await expect(picture).not.toHaveClass(/dragging/);
+    const wheel = (deltaY: number) => picture.dispatchEvent("wheel", { ctrlKey: true, deltaY, clientX: x, clientY: y });
+    await wheel(-1000);
+    await expect(button(page, "Zoom in")).toBeDisabled();
+    await wheel(1000);
+    await expect(button(page, "Zoom out")).toBeDisabled();
+    await button(page, "Fit").click();
+    await expect(button(page, "Zoom in")).toBeEnabled();
+    await expect(button(page, "Zoom out")).toBeEnabled();
+  });
+
+  test("opening a frame preserves a larger reading scale until Fit", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 1100 });
+    await page.goto(architecture);
+    const scale = () => drawing(page).evaluate((el) => el.getBoundingClientRect().width / (el as SVGSVGElement).viewBox.baseVal.width);
+    await expect.poll(scale).toBeCloseTo(1, 3);
+    await block(page, "encoder").locator(".net-target").first().click();
+    await expect(block(page, "enc-linear")).toHaveCount(1);
+    expect(await scale()).toBeCloseTo(1, 3);
+    await button(page, "Fit").click();
+    expect(await scale()).toBeLessThan(1);
+    await fittedPicture(page, false);
   });
 
   test("the U-Net controls keep their natural widths at the right", async ({ page }) => {

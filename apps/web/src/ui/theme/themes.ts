@@ -264,7 +264,7 @@ export function apply(): void {
   // While a stage or a map's frame holds a view in three dimensions it is not dressed: a theme's variables would
   // reach the view's own controls through it, and its slider, which is the browser's, takes its color from one of
   // them. The view's drawing is dressed instead (`spaceRules`).
-  for (const el of document.querySelectorAll<HTMLElement>("main.stage,.map-picture,.gx")) wear(el, el.querySelector('[data-picture="space"]') ? undefined : id);
+  for (const el of document.querySelectorAll<HTMLElement>("main.stage,.map-picture,.gx,.net-cards")) wear(el, el.querySelector('[data-picture="space"]') ? undefined : id);
   for (const el of document.querySelectorAll<HTMLElement>(".s3-frame,.s3-key,.space-scene")) wear(el, id);
   // A list left open where it is no longer shown (at the dot, when a graph is turned to three dimensions by the
   // keyboard) is closed: nobody could see it to close it.
@@ -343,7 +343,7 @@ export function open(at: Element): void {
     } else if (e.key === "Escape") {
       e.stopPropagation();
       close(true);
-    } else if (e.key === "Tab") close(false);
+    } else if (e.key === "Tab") close(true);
   });
   document.addEventListener("pointerdown", away);
   items[PICTURE_THEMES.indexOf(now)]!.focus();

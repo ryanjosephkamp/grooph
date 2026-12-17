@@ -4,10 +4,12 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "reac
 import { addBlock, connection, subtree } from "../../doc/netEdits.js";
 import { NetStore } from "../../doc/netStore.js";
 import { saveNet } from "../../store/nets.js";
+import { BlockLinks } from "./Details.js";
 import type { Hit } from "./hits.js";
 import { BlockInspector, LinkInspector, NetInspector, ObjectIssues } from "./Inspector.js";
 import { KindPicker } from "./KindPicker.js";
-import { NetView, useMedia, type Inspector, type ViewPanel } from "./NetView.js";
+import { useMedia } from "./look.js";
+import { NetView, type Inspector, type ViewPanel } from "./NetView.js";
 import { revealBlock, type Folds } from "./options.js";
 import "./edit.css";
 
@@ -67,7 +69,7 @@ export default function NetEditor({ initial, netKey }: { initial: Net; netKey: s
   const beside = useMedia("(min-width: 900px)");
   useSaving(store);
   useKeyboard(!beside);
-  const [mode, setMode] = useState<Mode | undefined>(beside ? "inspect" : undefined);
+  const [mode, setMode] = useState<Mode>();
   const [selected, setSelected] = useState<Hit>();
   const [folds, setFolds] = useState<Folds>(new Map());
   const [focusName, setFocusName] = useState(false);
@@ -98,7 +100,8 @@ export default function NetEditor({ initial, netKey }: { initial: Net; netKey: s
   function pick(hit?: Hit, twice = false) {
     if (mode === "connect" && block && hit) {
       if (hit.kind !== "block") return;
-      const target = net.blocks.find((b) => b.id === hit.id)!;
+      const target = net.blocks.find((b) => b.id === hit.id);
+      if (!target) return;
       const link = connection(net, block, target);
       if (store.apply([{ op: "connect", link }])) select({ kind: "link", id: link.id });
       return;
@@ -158,7 +161,7 @@ export default function NetEditor({ initial, netKey }: { initial: Net; netKey: s
     if (block?.parent) setFolds((current) => revealBlock(net, current, block.id));
   }, [block?.id, block?.parent]);
 
-  function inspect(): Inspector | undefined {
+  function inspect(concrete: boolean): Inspector | undefined {
     if (mode === "add" || mode === "kind") return {
       title: mode === "add" ? "Add block" : "Change kind",
       body: <KindPicker current={mode === "kind" ? block?.kind : undefined} choose={choose} />,
@@ -188,8 +191,11 @@ export default function NetEditor({ initial, netKey }: { initial: Net; netKey: s
         <div className="inspector" role="group" aria-label={id} aria-describedby="net-object-issues">
           <div id="net-object-issues"><ObjectIssues issues={issues} id={id} /></div>
           {block ? (
-            <BlockInspector {...fields} block={block} focus={focusName} choose={() => show("kind")}
-              opened={parent ? isOpen(block) : undefined} fold={() => toggle(block)} />
+            <>
+              <BlockInspector {...fields} block={block} focus={focusName} choose={() => show("kind")}
+                opened={parent ? isOpen(block) : undefined} fold={() => toggle(block)} />
+              <BlockLinks net={net} id={id} concrete={concrete} select={(id) => select({ kind: "link", id })} />
+            </>
           ) : link ? (
             <LinkInspector {...fields} link={link} select={(id) => select({ kind: "block", id })} />
           ) : <NetInspector {...fields} issues={issues} />}
@@ -217,15 +223,15 @@ export default function NetEditor({ initial, netKey }: { initial: Net; netKey: s
 
   return (
     <NetView net={net} origin="device" issues={issues} edit={{
-      selected, pick, folds, notice, inspector: inspect(),
+      selected, pick, folds, notice, inspector: inspect,
       setFolds: (next) => {
         setFolds(next);
         setSelected(undefined);
-        show(beside ? "inspect" : undefined);
+        show();
       },
       status: saving === "saving" ? "saving…" : saving === "failed" ? "not saved" : "saved",
       panel: mode === "export" || mode === "share" || mode === "issues" ? mode : undefined,
-      open: (panel) => show(panel ?? (mode === "inspect" ? undefined : selected || beside ? "inspect" : undefined)),
+      open: (panel) => show(panel),
       issue: ({ at }) => {
         const id = at[0];
         if (net.blocks.some((b) => b.id === id)) select({ kind: "block", id });
@@ -235,15 +241,15 @@ export default function NetEditor({ initial, netKey }: { initial: Net; netKey: s
           if (id) requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-path-id="${CSS.escape(id)}"] input`)?.focus());
         }
       },
-      toolbar: (validation) => (
+      toolbar: (validation, more) => (
         <div role="toolbar" aria-label="Edit net" className="net-bar">
           <button type="button" className="btn btn-primary" onClick={() => show("add")}>Add</button>
           <button type="button" className="btn" disabled={!block} aria-pressed={mode === "connect"}
-            onClick={() => show(mode === "connect" ? "inspect" : "connect")}>Connect</button>
-          <button type="button" className="btn btn-danger-text" disabled={!selected || mode === "delete"} onClick={remove}>Delete</button>
-          <button type="button" className="btn" disabled={!canUndo} aria-keyshortcuts="Control+Z Meta+Z" onClick={() => history(false)}>Undo</button>
-          <button type="button" className="btn" disabled={!canRedo} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" onClick={() => history(true)}>Redo</button>
-          {validation}
+            onClick={() => show(mode === "connect" ? "inspect" : "connect")} aria-label="Connect"><span className="narrow-action" data-icon="⇢">Connect</span></button>
+          <button type="button" className="btn btn-danger-text" disabled={!selected || mode === "delete"} onClick={remove} aria-label="Delete"><span className="narrow-action" data-icon="×">Delete</span></button>
+          <button type="button" className="btn" disabled={!canUndo} aria-keyshortcuts="Control+Z Meta+Z" onClick={() => history(false)} aria-label="Undo"><span className="short-action" data-icon="↶">Undo</span></button>
+          <button type="button" className="btn" disabled={!canRedo} aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" onClick={() => history(true)} aria-label="Redo"><span className="short-action" data-icon="↷">Redo</span></button>
+          {validation}{more}
         </div>
       ),
     }} />

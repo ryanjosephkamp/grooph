@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import "./library.css";
 import { createNet, deleteNet, duplicateNet, listNets, netHref, type NetRecord } from "../../store/nets.js";
 
 export function NewNet({ cancel }: { cancel: () => void }) {
@@ -34,19 +35,81 @@ export default function NetLibrary({ when }: { when: (ms: number) => string }) {
   const [confirm, setConfirm] = useState(false);
   const [problem, setProblem] = useState("");
 
+  const [busy, setBusy] = useState<string>();
+  const generation = useRef(0);
+  const actions = useRef(new Map<string, HTMLButtonElement>());
+  const restore = useRef<string | null>(null);
+
+  function refresh() {
+    const version = ++generation.current;
+    listNets().then((rows) => {
+      if (generation.current !== version) return;
+      setRecords(rows);
+      setProblem("");
+    }, () => {
+      if (generation.current === version) setProblem("Could not read the nets on this device.");
+    });
+  }
   useEffect(() => {
-    listNets().then(setRecords, () => setProblem("Could not read the nets on this device."));
+    const visible = () => { if (document.visibilityState === "visible") refresh(); };
+    refresh();
+    document.addEventListener("visibilitychange", visible);
+    window.addEventListener("focus", refresh);
+    return () => {
+      generation.current++;
+      document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
 
-  async function change(key: string, remove: boolean) {
-    try {
-      if (remove) await deleteNet(key);
-      else await duplicateNet(key);
+  useLayoutEffect(() => {
+    if (restore.current === null) return;
+    (actions.current.get(restore.current) ?? actions.current.values().next().value ??
+      document.querySelector<HTMLButtonElement>(".new-net"))?.focus();
+    restore.current = null;
+  });
+
+  useEffect(() => {
+    if (!menu) return;
+    const away = (event: Event) => {
+      if (!actions.current.get(menu)?.parentElement?.contains(event.target as Node)) setMenu(undefined);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      restore.current = menu;
       setMenu(undefined);
-      setRecords(await listNets());
-      setProblem("");
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("focusin", away);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("focusin", away);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [menu]);
+
+  async function change(key: string, remove: boolean) {
+    if (busy) return;
+    setBusy(key);
+    try {
+      if (remove) {
+        await deleteNet(key);
+        const i = records.findIndex((r) => r.key === key);
+        restore.current = (records[i + 1] ?? records[i - 1])?.key ?? "";
+        setRecords((rows) => rows.filter((row) => row.key !== key));
+      } else {
+        const copy = await duplicateNet(key);
+        if (copy) setRecords((rows) => [copy, ...rows.filter((row) => row.key !== copy.key)]);
+        restore.current = key;
+      }
+      setMenu(undefined);
+      refresh();
     } catch {
       setProblem(remove ? "Could not delete this net." : "Could not duplicate this net.");
+      restore.current = key;
+    } finally {
+      setBusy(undefined);
     }
   }
 
@@ -64,20 +127,21 @@ export default function NetLibrary({ when }: { when: (ms: number) => string }) {
                 <span className="graph-meta">{net.blocks.length} block{net.blocks.length === 1 ? "" : "s"} · {when(updatedAt)}</span>
               </span>
             </a>
-            <button type="button" className="icon-btn" aria-label={`Actions for ${net.name}`} aria-expanded={menu === key}
+            <button type="button" className="icon-btn" disabled={!!busy}
+              ref={(el) => { if (el) actions.current.set(key, el); else actions.current.delete(key); }}
+              aria-controls={menu === key ? "net-actions" : undefined} aria-label={`Actions for ${net.name}`} aria-expanded={menu === key}
               onClick={() => { setMenu(menu === key ? undefined : key); setConfirm(false); }}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" />
               </svg>
             </button>
             {menu === key && (
-              <div className="row-actions">
-                <button type="button" className="btn" onClick={() => void change(key, false)}>Duplicate</button>
-                {confirm ? (
-                  <button type="button" className="btn btn-danger" onClick={() => void change(key, true)}>Delete for good</button>
-                ) : (
-                  <button type="button" className="btn btn-danger-text" onClick={() => setConfirm(true)}>Delete</button>
-                )}
+              <div className="row-actions" id="net-actions">
+                <button type="button" disabled={!!busy} className="btn" onClick={() => void change(key, false)}>Duplicate</button>
+                <button type="button" disabled={!!busy} className={confirm ? "btn btn-danger" : "btn btn-danger-text"}
+                  aria-live="polite" onClick={() => confirm ? void change(key, true) : setConfirm(true)}>
+                  {confirm ? "Delete for good" : "Delete"}
+                </button>
               </div>
             )}
           </li>

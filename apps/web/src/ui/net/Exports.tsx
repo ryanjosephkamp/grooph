@@ -7,18 +7,25 @@ import { svgToPng } from "../../doc/keep.js";
 import { mermaidFile, netFile, netLink } from "../../doc/nets.js";
 import { AS_THE_SCREEN } from "../landing/Chrome.js";
 
-export function Exports({ net, svg, shareOnly }: { net: Net; svg: string; shareOnly: boolean }) {
+export function Exports({ net, picture, concrete, shareOnly }: { net: Net; picture: () => string; concrete: boolean; shareOnly: boolean }) {
   const [problem, setProblem] = useState("");
   const [link, setLink] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
-  const url = () => netLink(net, location.origin + location.pathname);
+  function url() {
+    setProblem("");
+    try {
+      return netLink(net, location.origin + location.pathname);
+    } catch {
+      setProblem("Could not make a link for this net. Check its issues or export the document.");
+    }
+  }
 
   async function png() {
     setBusy(true);
     setProblem("");
     try {
-      download(netFile(net, "png"), await svgToPng(svg, 2), "image/png");
+      download(netFile(net, "png"), await svgToPng(picture(), 2), "image/png");
     } catch {
       setProblem("Could not make the PNG. The SVG has the same drawing.");
     } finally {
@@ -28,6 +35,7 @@ export function Exports({ net, svg, shareOnly }: { net: Net; svg: string; shareO
 
   async function copy() {
     const value = url();
+    if (!value) return;
     setLink(value);
     setCopied(await copyText(value).catch(() => false));
   }
@@ -37,13 +45,13 @@ export function Exports({ net, svg, shareOnly }: { net: Net; svg: string; shareO
       {!shareOnly && (
         <div className="export-actions">
           <div className="site-theme" style={AS_THE_SCREEN}>
-            <button type="button" className="btn" data-pictures="" aria-haspopup="menu">Picture theme</button>
+            <button type="button" className="btn" data-pictures="" aria-haspopup="menu" aria-expanded={false}>Picture theme</button>
           </div>
-          <button type="button" className="btn" onClick={() => download(netFile(net, "svg"), svg, "image/svg+xml")}>Picture (SVG)</button>
+          <button type="button" className="btn" onClick={() => download(netFile(net, "svg"), picture(), "image/svg+xml")}>Picture (SVG)</button>
           <button type="button" className="btn" disabled={busy} onClick={() => void png()}>Picture (PNG)</button>
           <button type="button" className="btn" onClick={() => download(netFile(net, "mmd"), mermaidFile(net), "text/plain")}>Mermaid (.mmd)</button>
           <button type="button" className="btn" onClick={() => download(netFile(net, "grooph-net.json"), canonicalizeNet(net), "application/json")}>Document (.grooph-net.json)</button>
-          <button type="button" className="btn" onClick={() => download(netFile(net, "md"), netOutlineMarkdown(net), "text/markdown")}>Outline (.md)</button>
+          <button type="button" className="btn" onClick={() => download(netFile(net, "md"), netOutlineMarkdown(net, { concrete }), "text/markdown")}>Outline (.md)</button>
         </div>
       )}
       {problem && <p className="refusal" role="alert">{problem}</p>}
@@ -51,7 +59,10 @@ export function Exports({ net, svg, shareOnly }: { net: Net; svg: string; shareO
       <div className="export-actions">
         <button type="button" className="btn btn-primary" onClick={() => void copy()}>Copy link</button>
         {typeof navigator.share === "function" && (
-          <button type="button" className="btn" onClick={() => void navigator.share({ title: net.name, url: url() }).catch(() => undefined)}>Share…</button>
+          <button type="button" className="btn" onClick={() => {
+            const value = url();
+            if (value) void navigator.share({ title: net.name, url: value }).catch(() => undefined);
+          }}>Share…</button>
         )}
       </div>
       {link && (

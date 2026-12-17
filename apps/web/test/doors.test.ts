@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 
 import { describe, expect, it } from "vitest";
 
@@ -146,6 +147,20 @@ describe("which address asks for which piece", () => {
     expect(sources(routes.netEdit)).toContainEqual(expect.stringMatching(/net\/ops\.ts$/));
     expect(sources(routes.netView).some((s) => /net\/ops\.ts$/.test(s))).toBe(false);
     const page = read("index.html");
+    const script = /<script id="grooph-routes">([^]*?)<\/script>/.exec(page)![1]!;
+    for (const [hash, extra] of [["#/n/key", routes.netEdit], ["#/templates/architecture/vae", routes.architectures]] as const) {
+      const files: string[] = [];
+      runInNewContext(script, {
+        location: { hash },
+        document: {
+          createElement: () => ({ relList: { supports: () => true } }),
+          head: { appendChild: ({ href }: { href: string }) => files.push(href.replace("/grooph/", "")) },
+        },
+      });
+      for (const file of [...routes.netView, ...extra].filter((name) => name.endsWith(".js"))) expect(files).toContain(file);
+      expect(files.some((name) => /\/screens-.*\.js$/.test(name))).toBe(false);
+      expect(sources(files).some((name) => name.includes("@xyflow"))).toBe(false);
+    }
     for (const file of [...routes.netLibrary, ...routes.netReader, ...routes.netView, ...routes.netEdit, ...routes.architectures]) {
       expect(routes.later).toContain(file);
       expect(routes.app.css).not.toContain(file);

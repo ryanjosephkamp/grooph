@@ -321,6 +321,11 @@ test("the header folds its links under Menu on a phone, and the theme switch cha
   const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bright").trim());
   const green = await accent();
   const theme = header.getByRole("button", { name: "Theme: Grooph" });
+  await theme.press("ArrowUp");
+  await expect(header.getByRole("menuitemradio", { name: "Graphite" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(header.getByRole("menu", { name: "Theme" })).toBeHidden();
+  expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
   await theme.tap();
   const choices = header.getByRole("menuitemradio");
   await expect(choices).toHaveText(["Grooph", "Meteor", "Harbor", "Plum", "Ember", "Graphite"]);

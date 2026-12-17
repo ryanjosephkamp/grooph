@@ -21,19 +21,22 @@ export { inflateRaw };
 
 export const deflateRaw: DeflateRaw = (bytes) => deflateSync(bytes, { level: 9 });
 
-function decode(payload: string) {
-  const result = decodeSharePayloadWith(payload, inflateRaw, () => piece("netReader", () => import("./netReader.js")));
-  if (!(result instanceof Promise)) return result;
-  return result.catch((): OpenedShare => {
-    return { ok: false, message: "The net could not be opened. Check the connection and reload the page.", details: [] };
-  });
-}
-let last: { payload: string; opened: ReturnType<typeof decode> } | undefined;
+let last: { payload: string; opened: OpenedShare } | undefined;
 
-/** Open a link's payload. The last result is kept, so moving between the compare view and a full graph does not unpack twice. */
+/** Keep a successful decode when moving between the comparison and a full graph. */
 export function openPayload(payload: string) {
-  if (last?.payload !== payload) last = { payload, opened: decode(payload) };
-  return last.opened;
+  if (last?.payload === payload) return last.opened;
+  const remember = (opened: OpenedShare) => {
+    if (opened.ok) last = { payload, opened };
+    return opened;
+  };
+  const offline = new Error("The net reader could not be fetched. Check the connection and try again.");
+  const result = decodeSharePayloadWith(payload, inflateRaw, () =>
+    piece("netReader", () => import("./netReader.js")).catch(() => { throw offline; }));
+  if (!(result instanceof Promise)) return remember(result);
+  return result.then(remember, (error): OpenedShare => ({
+    ok: false, message: error === offline ? offline.message : "The net could not be read.", details: [],
+  }));
 }
 
 /** The in-app route for a document: what `grooph share` would link to, without leaving the device. */

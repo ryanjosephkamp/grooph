@@ -307,9 +307,22 @@ function hierarchy(net: Net, options: NetLayoutOptions) {
 export function readingOrder(net: Net): NetBox[] {
   const result: NetBox[] = [];
   function visit(level: Level): void {
-    for (const item of level.rows.flat()) {
+    // A pinned row describes the drawing. Follow dependencies even when a skip
+    // or an output shares a row with its input. Break ties in document order.
+    const items = level.rows.flat();
+    const waiting = new Map(items.map((item) => [item, item.before.length]));
+    const ready = items.filter((item) => !item.before.length);
+    const input = (item: Item) => Number(item.box.block.kind === "input");
+    while (ready.length) {
+      ready.sort((a, b) => input(a) - input(b) || b.order - a.order);
+      const item = ready.pop()!;
       result.push(item.box);
       if (item.inner) visit(item.inner);
+      for (const next of item.after) {
+        const count = waiting.get(next)! - 1;
+        if (count === 0) ready.push(next);
+        waiting.set(next, count);
+      }
     }
   }
   visit(hierarchy(net, { open: "all" }).root);
@@ -870,6 +883,8 @@ function route(levels: Level[], boxes: Map<string, NetBox>, obstacles: Bounds[],
     const stub = (p: Port) => {
       // The middle branch of a circular fan must turn farther out than either neighbor.
       if (p === start && isJoin(p.box) && !p.lone && !p.offset && p.upright === along && safe(p, 32)) return end(p, 14);
+      // Turn a return halfway across a narrow gutter, clear of the neighboring block.
+      if (p === start && link.role === "update" && !p.upright && safe(p, 6) && !safe(p, 12)) return end(p, 6);
       for (const n of [8, 6, 4, 3]) if (safe(p, n) && !obstacles.some((o) => touches(segment(end(p, n), end(p, n)), o, 2))) return end(p, n);
       return end(p, 8);
     };

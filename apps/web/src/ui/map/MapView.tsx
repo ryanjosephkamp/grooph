@@ -21,6 +21,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 
 import { download } from "../../doc/exportPackage.js";
 import { piece } from "../../piece.js";
+import "./map.css";
 import { IssueList } from "../open/Details.js";
 import { Sheet } from "../Sheet.js";
 

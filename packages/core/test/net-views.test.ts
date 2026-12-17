@@ -8,10 +8,10 @@ import { netColors } from "../src/net/colors.js";
 import { THEME_VALUES } from "../src/picture/themes.js";
 import * as base from "../src/base.js";
 import {
-  PICTURE_THEMES, layoutNet, netMermaid, netOutline, netOutlineMarkdown, netPicture, parseNetText, readMermaidSyntax, themed,
+  PICTURE_THEMES, NET_LIMITS, layoutNet, netMermaid, netOutline, netOutlineMarkdown, netPicture, parseNetText, readMermaidSyntax, themed,
   type Block, type Link, type Net, type NetLayout, type NetPictureOptions,
 } from "../src/index.js";
-import { fixturesDir, read } from "./helpers.js";
+import { fixturesDir, read, repoRoot } from "./helpers.js";
 
 const root = join(fixturesDir, "nets");
 const fixture = (id: string) => parseNetText(read(join(root, "valid", `${id}.grooph-net.json`))).net!;
@@ -832,4 +832,40 @@ test("a horizontal fan leaves space for the label and shape on every input", () 
     checkBounds(l);
     checkCaptionDistances(l);
   }
+});
+
+test("the outline follows the data through pinned rows and starts with the primary input", () => {
+  const architecture = (id: string) => parseNetText(read(join(repoRoot, "architectures", id + ".grooph-net.json"))).net!;
+  const unet = netOutline(architecture("unet")).split("\n");
+  assert.match(unet[0]!, /^Input image /);
+  assert.match(unet.at(-1)!, /^Segmentation /);
+  const transformer = architecture("transformer");
+  assert.match(netOutline(transformer), /^Inputs \(input\)/);
+  assert.match(netOutlineMarkdown(architecture("vae"), { concrete: true }), /B × 20/);
+  const layout = layoutNet(transformer, { layout: "phone" });
+  const scores = layout.boxes.find((b) => b.id === "probabilities")!;
+  const update = layout.links.find((l) => l.role === "update" && l.points[1]!.x > l.points[0]!.x)!;
+  assert.ok(scores.x - update.points[1]!.x >= 6);
+});
+
+test("a screen can omit the printed heading and use a short description without affecting exports", () => {
+  const doc = net([block("a")], []);
+  const options = { title: false, legend: false, summary: "Use <Outline>" };
+  const svg = themed(netPicture(doc, options), "blueprint", "dark");
+  assert.match(svg, /<title>Example<\/title><desc>Use &lt;Outline&gt;<\/desc>/);
+  assert.doesNotMatch(svg, /<text [^>]*>Example<|data-key=/);
+  assert.match(netPicture(doc), /<text [^>]*>Example</);
+});
+
+test("draw and export a folded net at both list limits", () => {
+  const blocks = [block("left", { collapsed: true }), block("right", { collapsed: true })];
+  const half = (NET_LIMITS.blocks - 2) / 2;
+  for (let i = 0; i < half; i++) blocks.push(block("a" + i, { parent: "left" }), block("b" + i, { parent: "right" }));
+  const links = Array.from({ length: NET_LIMITS.links }, (_, i) =>
+    link("a" + (i % half), "b" + ((i + Math.floor(i / half)) % half), { id: "l" + i }));
+  const doc = net(blocks, links);
+  assert.equal(layoutNet(doc).links[0]!.ids.length, NET_LIMITS.links);
+  const svg = netPicture(doc);
+  assert.match(svg, /data-link="l0"/);
+  assert.equal(netOutlineMarkdown(doc).trim().split("\n").length, NET_LIMITS.blocks + 2);
 });

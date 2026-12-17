@@ -4,19 +4,19 @@ import { piece } from "../src/piece.js";
 
 /**
  * `src/piece.ts`: an import that fails is tried again once its file has been fetched, and the first failure is the
- * one reported. The file's address comes from the first script in the page's head and from nowhere else.
+ * one reported. The file's address comes from the routes script in the page's head and from nowhere else.
  */
-const LISTS = 'if(!embed){for(const h of ["/grooph/assets/styles-1.css"]){}}void ["/grooph/assets/compile-Ab_1-x.js","/grooph/assets/screens-Zz9.js","/grooph/assets/screens-Zz9.css","/grooph/assets/EmbedApp-Q.js"]';
+const LISTS = 'if(!embed){for(const h of ["/grooph/assets/styles-1.css"]){}}void ["/grooph/assets/compile-Ab_1-x9Z.js","/grooph/assets/screens-Zz9_xx10.js","/grooph/assets/screens-Zz9_xx10.css","/grooph/assets/EmbedApp-Q.js"]';
 /**
- * A page: the text of the first script in its head, what the app has drawn in its body, and its title, which the
+ * A page: the text of the routes script in its head, what the app has drawn in its body, and its title, which the
  * app may set and which stands in the head before that script. Only `head.querySelector` answers as a browser's
  * would; the rest is there to be read by a loader that looks where it should not.
  */
 function page(firstScript: string | undefined, rest = "", title = "grooph"): void {
-  const head = `<title>${title}</title><script>${firstScript ?? ""}</script>`;
+  const head = `<title>${title}</title><script>void 0</script><script id="grooph-routes">${firstScript ?? ""}</script>`;
   const all = `<head>${head}</head><body>${rest}</body>`;
   vi.stubGlobal("document", {
-    head: { querySelector: (query: string) => (query === "script:not([src])" && firstScript !== undefined ? { textContent: firstScript } : null), innerHTML: head, textContent: `${title}${firstScript ?? ""}` },
+    head: { querySelector: (query: string) => (query === "script#grooph-routes" && firstScript !== undefined ? { textContent: firstScript } : null), innerHTML: head, textContent: `${title}${firstScript ?? ""}` },
     body: { innerHTML: rest, textContent: rest },
     documentElement: { innerHTML: all, outerHTML: `<html>${all}</html>`, textContent: `${firstScript ?? ""}${rest}` },
   });
@@ -45,7 +45,7 @@ describe("a piece of the app, fetched when it is needed", () => {
     const load = vi.fn().mockRejectedValueOnce(FAILED).mockResolvedValueOnce("the screens");
     expect(await piece("screens", load)).toBe("the screens");
     // The script, not the style sheet of the same name; and by the address the page gave.
-    expect(fetch.mock.calls).toEqual([["/grooph/assets/screens-Zz9.js"]]);
+    expect(fetch.mock.calls).toEqual([["/grooph/assets/screens-Zz9_xx10.js"]]);
     expect(load).toHaveBeenCalledTimes(2);
   });
 
@@ -55,7 +55,7 @@ describe("a piece of the app, fetched when it is needed", () => {
       vi.stubGlobal("fetch", fetch);
       const load = vi.fn().mockRejectedValue(FAILED);
       await expect(piece("compile", load)).rejects.toBe(FAILED);
-      expect(fetch.mock.calls).toEqual([["/grooph/assets/compile-Ab_1-x.js"]]);
+      expect(fetch.mock.calls).toEqual([["/grooph/assets/compile-Ab_1-x9Z.js"]]);
       expect(load).toHaveBeenCalledTimes(1);
     }
     // What could not be had is forgotten: the next call asks afresh, and what comes then is kept.
@@ -73,8 +73,8 @@ describe("where the file's address is read", () => {
   // host, in a graph's name or a brief. The app draws that in its body, before and after anything else it draws.
   const elsewhere = (name: string): string => `<h1>"https://elsewhere.example/grooph/assets/${name}-Xx1.js"</h1><p>"//elsewhere.example/assets/${name}-Xx2.js" "/grooph/assets/${name}-Xx3.js"</p>`;
 
-  it("takes it from the head's first script, whatever look-alike the page holds before and after it", async () => {
-    const lists = LISTS.replace("void [", 'void ["/grooph/assets/views-Real.js",');
+  it("takes it from the head's routes script, whatever look-alike the page holds before and after it", async () => {
+    const lists = LISTS.replace("void [", 'void ["/grooph/assets/views-extra-01234567.js","/grooph/assets/views-Real_X-3.js",');
     // Before it: the page's title, which stands first in the head. After it: the body, twice over.
     page(lists, `${elsewhere("views")}<main>drawn by the app</main>${elsewhere("views")}`, '"https://elsewhere.example/grooph/assets/views-Xx0.js"');
     const fetch = vi.fn(async () => answer(true));
@@ -85,10 +85,10 @@ describe("where the file's address is read", () => {
       () => "(it imported)",
       (error: Error) => String(error.message),
     );
-    expect(fetch.mock.calls).toEqual([["/grooph/assets/views-Real.js"]]);
+    expect(fetch.mock.calls).toEqual([["/grooph/assets/views-Real_X-3.js"]]);
     expect(load).toHaveBeenCalledTimes(2);
     // There is no such file here, so that import fails, and says what it was asked for: the real address, and no other.
-    expect(imported).toContain("/grooph/assets/views-Real.js#");
+    expect(imported).toContain("/grooph/assets/views-Real_X-3.js#");
     expect(imported).not.toContain("elsewhere.example");
     expect(imported).not.toMatch(/Xx\d/);
   });
@@ -106,10 +106,10 @@ describe("where the file's address is read", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("does not take an address on another host even from the head's first script", async () => {
+  it("does not take an address on another host even from the head's routes script", async () => {
     const fetch = vi.fn(async () => answer(true));
     vi.stubGlobal("fetch", fetch);
-    for (const address of ["//elsewhere.example/assets/far-1.js", "https://elsewhere.example/grooph/assets/far-1.js"]) {
+    for (const address of ["//elsewhere.example/assets/far-12345678.js", "https://elsewhere.example/grooph/assets/far-12345678.js"]) {
       page(`void ["${address}"]`);
       const load = vi.fn().mockRejectedValue(FAILED);
       await expect(piece("far", load)).rejects.toBe(FAILED);

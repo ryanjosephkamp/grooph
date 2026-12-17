@@ -46,16 +46,6 @@ export function targetBounds(box: Bounds, scale: number): Bounds {
   return { x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height };
 }
 
-/** Open frames are painted before links and shut boxes after them. Keep the ink in place
- * and put each link's transparent targets behind both kinds of block. */
-export function linkTargets(line: SVGGElement) {
-  const layer = line.ownerDocument.createElementNS(NS, "g");
-  layer.dataset.link = line.dataset.link;
-  delete line.dataset.link;
-  line.parentElement!.prepend(layer);
-  return layer;
-}
-
 /** Text is painted above the shapes. Include ends drawn as text alone. */
 export function prepareTargets(svg: SVGSVGElement, layout: NetLayout) {
   const boxes = new Map([...layout.frames, ...layout.boxes].map((b) => [b.id, b]));
@@ -68,20 +58,38 @@ export function prepareTargets(svg: SVGSVGElement, layout: NetLayout) {
     group.append(area);
     targets.set(area, bounds);
   }
+  // Preserve paint order within the link layer and keep every block above it.
+  const shapes = svg.querySelector("[data-net-shapes]");
+  const layers = document.createElementNS(NS, "g");
+  layers.dataset.linkTargets = "";
+  shapes?.prepend(layers);
+  // Frame labels follow the shape layer in frame order. A repeat count precedes the name.
+  let label = shapes?.nextElementSibling;
+  for (const box of layout.frames) {
+    const names = label?.querySelectorAll(":scope > text");
+    names?.[box.repeat ? 1 : 0]?.append(" ▾");
+    label = label?.nextElementSibling;
+  }
   for (const group of svg.querySelectorAll<SVGGElement>("[data-block], [data-link]")) {
-    const hit = hitFrom(group)!;
+    const hit = hitFrom(group);
+    if (!hit) continue;
     if (hit.kind === "link") {
-      const line = group.querySelector("path")!;
-      const layer = linkTargets(group);
+      const path = group.querySelector("path")?.getAttribute("d");
+      const route = links.get(hit.id);
+      if (!path || !route) continue;
+      const layer = document.createElementNS(NS, "g");
+      layer.dataset.link = hit.id;
+      delete group.dataset.link;
+      layers.append(layer);
       const stroke = document.createElementNS(NS, "path");
-      stroke.setAttribute("d", line.getAttribute("d")!);
+      stroke.setAttribute("d", path);
       stroke.setAttribute("stroke-width", "44");
       stroke.setAttribute("stroke", "transparent");
       stroke.setAttribute("stroke-linecap", "round");
       stroke.setAttribute("stroke-linejoin", "round");
       stroke.setAttribute("vector-effect", "non-scaling-stroke");
       stroke.setAttribute("fill", "none");
-      const { points, captions } = links.get(hit.id)!;
+      const { points, captions } = route;
       const segments = points.slice(1).map((b, i) => {
         const a = points[i]!;
         return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) };
@@ -95,7 +103,20 @@ export function prepareTargets(svg: SVGSVGElement, layout: NetLayout) {
         rect(layer, { x: run.x + run.width / 2, y: run.y + run.height / 2, width: 0, height: 0 });
       }
     } else {
-      const box = boxes.get(hit.id)!;
+      const box = boxes.get(hit.id);
+      if (!box) continue;
+      const shape = group.querySelector(":scope > g[fill-opacity]:last-of-type > rect, :scope > [data-symbol] circle");
+      if (shape) shape.classList.add("net-shape");
+      else {
+        // Inputs and outputs drawn as text have no outline of their own.
+        const ring = document.createElementNS(NS, "rect");
+        ring.setAttribute("width", String(box.width));
+        ring.setAttribute("height", String(box.height));
+        ring.setAttribute("rx", "6");
+        ring.setAttribute("fill", "none");
+        ring.classList.add("net-shape");
+        group.append(ring);
+      }
       rect(group, { x: 0, y: 0, width: box.width, height: box.open ? box.header : box.height });
       const aside = blockAnnotation(box);
       if (aside) rect(group, { ...aside, x: aside.x - box.x, y: aside.y - box.y });
@@ -103,14 +124,18 @@ export function prepareTargets(svg: SVGSVGElement, layout: NetLayout) {
   }
   const resize = () => {
     const scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
-    if (!scale) return;
+    if (!(scale > 0) || !Number.isFinite(scale)) return;
     for (const [area, bounds] of targets) {
       const target = targetBounds(bounds, scale);
       for (const [key, value] of Object.entries(target)) area.setAttribute(key, String(value));
     }
   };
   resize();
-  const observer = new ResizeObserver(resize);
+  let timer: ReturnType<typeof setTimeout>;
+  const observer = new ResizeObserver(() => {
+    clearTimeout(timer);
+    timer = setTimeout(resize, 100);
+  });
   observer.observe(svg);
-  return () => observer.disconnect();
+  return () => { clearTimeout(timer); observer.disconnect(); };
 }

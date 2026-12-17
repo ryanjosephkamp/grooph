@@ -49,7 +49,7 @@ function Entry({ label, value, change, suggestions, focus, placeholder, normaliz
               const error = change(text);
               setDraft(error ? { text, value, error } : { text, value: normalize?.(text) ?? text });
             }} />
-          {!!suggestions?.length && <datalist id={list}>{suggestions.map((s) => <option key={s} value={s} />)}</datalist>}
+          {!!suggestions?.length && <datalist id={list}>{suggestions.map((s, i) => <option key={i} value={s} />)}</datalist>}
           {current?.error && <div id={id + "-error"} className="field-hint" role="alert">{current.error}</div>}
         </>
       )}
@@ -73,10 +73,10 @@ function Paths({ net, value, change }: { net: Net; value?: string[]; change: (pa
     <Section title="Paths">
       <div className="chips" role="group" aria-label="Membership">
         <button type="button" className={value ? "chip" : "chip chip-on"} aria-pressed={!value} onClick={() => change()}>All paths</button>
-        {net.paths?.map(({ id, name }) => {
+        {net.paths?.map(({ id, name }, i) => {
           const on = !!value?.includes(id);
           return (
-            <button type="button" className={on ? "chip chip-on" : "chip"} key={id} aria-pressed={on}
+            <button type="button" className={on ? "chip chip-on" : "chip"} key={i} aria-pressed={on}
               onClick={() => change(on ? value!.filter((p) => p !== id) : [...(value ?? []), id])}>{name}</button>
           );
         })}

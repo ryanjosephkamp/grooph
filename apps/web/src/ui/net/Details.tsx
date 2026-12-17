@@ -2,7 +2,7 @@ import { blockName, blockParams, netPathNames, netSubstitution, type Net, type N
 import { useMemo, type ReactNode } from "react";
 
 import type { Hit } from "./hits.js";
-import { outlineTree, type Branch } from "./options.js";
+import { outlineTree, type Branch, type Folds } from "./options.js";
 
 function Rows({ rows }: { rows: [string, ReactNode][] }) {
   return (
@@ -14,13 +14,33 @@ function Rows({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
-export function details(net: Net, hit: Hit, layout: NetLayout, concrete: boolean) {
+export function BlockLinks({ net, id, concrete, select }: {
+  net: Net; id: string; concrete: boolean; select: (id: string) => void;
+}) {
+  const names = new Map(net.blocks.map((b) => [b.id, blockName(b)]));
+  const show = netSubstitution(net, concrete);
+  function shapes(end: "from" | "to") {
+    const other = end === "from" ? "to" : "from";
+    const links = net.links.filter((link) => link[end] === id);
+    if (!links.length) return;
+    return links.map((link, i) => (
+      <button type="button" className="btn net-link" key={i} onClick={() => select(link.id)}>
+        {other} {names.get(link[other]) ?? link[other]}: {link.shape ? show(link.shape) : "No shape given"}
+        {" · "}{link.label || link.id}
+      </button>
+    ));
+  }
+  return <Rows rows={[["Shapes in", shapes("to")], ["Shapes out", shapes("from")]]} />;
+}
+
+export function details(net: Net, hit: Hit, layout: NetLayout, concrete: boolean, select: (id: string) => void) {
   const show = netSubstitution(net, concrete);
   const paths = (ids?: string[]) => net.paths?.length ? netPathNames(net, ids) || "All paths" : undefined;
   const names = new Map(net.blocks.map((b) => [b.id, blockName(b)]));
   if (hit.kind === "link") {
     const ids = layout.links.find((l) => l.id === hit.id)?.ids ?? [hit.id];
     const links = net.links.filter((l) => ids.includes(l.id));
+    if (!links.length) return;
     return {
       title: links.length === 1 ? "Link" : `${links.length} links`,
       subtitle: ids.join(", "),
@@ -42,20 +62,8 @@ export function details(net: Net, hit: Hit, layout: NetLayout, concrete: boolean
       ),
     };
   }
-  const block = net.blocks.find((b) => b.id === hit.id)!;
-  function shapes(end: "from" | "to") {
-    const other = end === "from" ? "to" : "from";
-    const links = net.links.filter((link) => link[end] === block.id);
-    if (!links.length) return;
-    return (
-      <ul className="plain-list">
-        {links.slice(0, 6).map((link) => (
-          <li key={link.id}>{other} {names.get(link[other]) ?? link[other]}: {link.shape ? show(link.shape) : "No shape given"}</li>
-        ))}
-        {links.length > 6 && <li>{links.length - 6} more</li>}
-      </ul>
-    );
-  }
+  const block = net.blocks.find((b) => b.id === hit.id);
+  if (!block) return;
   return {
     title: "Block",
     subtitle: hit.id,
@@ -69,49 +77,78 @@ export function details(net: Net, hit: Hit, layout: NetLayout, concrete: boolean
           ["Note", block.note],
           ["Repeat", block.repeat && show(String(block.repeat)) + (block.parallel ? " in parallel" : "")],
           ["Weights", [block.weights, block.frozen && "Frozen"].filter(Boolean).join(" · ")],
-          ["Shapes in", shapes("to")],
-          ["Shapes out", shapes("from")],
           ["Paths", paths(block.paths)],
         ]} />
+        <BlockLinks net={net} id={block.id} concrete={concrete} select={select} />
       </div>
     ),
   };
 }
 
-export function Outline({ net, concrete, selected, onSelect, onLink }: {
+function sourceUrl(value?: string) {
+  if (!value || !/^https?:\/\/[^/]/i.test(value) || /[\s\\]/.test(value)) return;
+  try {
+    const url = new URL(value);
+    if (!url.username && !url.password) return url;
+  } catch {
+    return;
+  }
+}
+
+export function Outline({ net, concrete, selected, folds, toggle, onSelect, onLink }: {
   net: Net;
   concrete: boolean;
   selected?: string;
+  folds: Folds;
+  toggle: (id: string, open: boolean) => void;
   onSelect: (id: string) => void;
   onLink?: (id: string) => void;
 }) {
   const tree = useMemo(() => outlineTree(net, concrete), [net, concrete]);
   const names = new Map(net.blocks.map((b) => [b.id, blockName(b)]));
-  function list(nodes: Branch[], depth = 0): ReactNode {
+  function list(nodes: Branch[]): ReactNode {
     if (!nodes.length) return null;
     return (
       <ul>
-        {nodes.map(({ block, line, children }) => (
-          <li key={block.id}>
-            <button type="button" aria-current={selected === block.id || undefined} onClick={() => onSelect(block.id)}
-              style={{ paddingLeft: 12 + Math.min(7, depth) * 12 }}>
-              <strong>{blockName(block)}</strong>{line.slice(blockName(block).replace(/[\r\n]+/g, " ").length)}
-            </button>
-            {list(children, depth + 1)}
-          </li>
-        ))}
+        {nodes.map(({ block, line, children }, i) => {
+          const name = blockName(block);
+          const kind = typeof block.kind === "string" ? block.kind : block.kind.custom;
+          const summary = line.slice((name + " (" + kind + ") · ").replace(/[\r\n]+/g, " ").length);
+          const open = folds.get(block.id) ?? !block.collapsed;
+          return (
+            <li key={i}>
+              <div className="outline-row">
+                <button type="button" aria-label={name + " (" + kind + ")"} aria-current={selected === block.id || undefined}
+                  onClick={() => onSelect(block.id)}>
+                  <strong>{name}</strong> ({kind})
+                  {summary && <span className="muted">{summary}</span>}
+                </button>
+                {!!children.length && (
+                  <button type="button" aria-expanded={open} aria-label={(open ? "Shut " : "Open ") + name}
+                    onClick={() => toggle(block.id, !open)}>{open ? "Shut" : "Open"}</button>
+                )}
+              </div>
+              {list(children)}
+            </li>
+          );
+        })}
       </ul>
     );
   }
   return (
-    <aside className="net-outline" aria-label="About and outline">
+    <aside id="net-outline" className="net-outline" tabIndex={-1} aria-label="About and outline">
       {net.description && <p>{net.description}</p>}
-      {net.sources?.map((s, i) => (
-        <div className="net-source" key={i}>
-          {s.url && /^https?:\/\//i.test(s.url) ? <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : s.title}
-          <span className="muted">{[s.authors, s.year, s.figure].filter(Boolean).join(", ")}</span>
-        </div>
-      ))}
+      {net.sources?.map((s, i) => {
+        const url = sourceUrl(s.url);
+        return (
+          <div className="net-source" key={i}>
+            {url ? <a href={url.href} target="_blank" rel="noopener noreferrer">
+              <bdi>{s.title}</bdi> <span>{url.hostname} <span className="sr-only">(opens in a new tab)</span>↗</span>
+            </a> : s.title}
+            <span className="muted">{[s.authors, s.year, s.figure].filter(Boolean).join(", ")}</span>
+          </div>
+        );
+      })}
       <section aria-labelledby="net-outline-title">
         <h2 className="list-title" id="net-outline-title">Outline</h2>
         {list(tree) ?? <p>No blocks.</p>}
@@ -120,8 +157,8 @@ export function Outline({ net, concrete, selected, onSelect, onLink }: {
         <section aria-label="Links">
           <h2 className="list-title">Links</h2>
           <ul>
-            {net.links.map((l) => (
-              <li key={l.id}>
+            {net.links.map((l, i) => (
+              <li key={i}>
                 <button type="button" aria-current={l.id === selected || undefined} onClick={() => onLink(l.id)}>
                   <strong>{names.get(l.from)} → {names.get(l.to)}</strong> · {l.label || l.id}
                 </button>

@@ -118,14 +118,62 @@
   .net-editor .input.mono {
     font-size: 16px;
   }
+  .net-editor .net-controls {
+    padding-inline: 4px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+  .net-editor .net-controls .net-paths {
+    flex-basis: 100%;
+  }
+  .net-editor .net-controls .net-bar {
+    flex: 1;
+    flex-wrap: nowrap;
+    padding: 0;
+    border: none;
+    gap: 2px;
+  }
+  .net-editor .net-controls .net-bar :is(.btn, .status) {
+    padding: 0 3px;
+    font-size: 13px;
+  }
   .net-editor .net-controls .site-theme-list {
-    max-height: calc(100dvh - 200px - env(safe-area-inset-bottom));
+    left: auto;
+    right: 6px;
+  }
+  .net-editor.has-sheet .net-controls .site-theme-list {
+    position: fixed;
+    inset: 62px 6px auto auto;
+    max-height: calc(var(--net-height, 100dvh) - 72px);
+    z-index: calc(var(--z-chrome) + 1);
+  }
+  .net-editor.has-sheet .net-jump,
+  .net-editor.sheet-expanded .net-paths,
+  .net-editor[data-short] .net-paths {
+    display: none;
   }
 }
-@media (max-width: 360px) {
-  .net-editor .net-bar :is(.btn, .status) {
-    font-size: 13px;
-    padding: 0 3px;
+@media (max-width: 415px) {
+  .net-bar .short-action {
+    font-size: 0;
+  }
+  .net-bar .short-action::before {
+    content: attr(data-icon);
+    font-size: 20px;
+  }
+  .net-bar .status span {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .net-editor .net-controls .net-bar {
+    gap: 0;
+  }
+  .net-bar .narrow-action {
+    font-size: 0;
+  }
+  .net-bar .narrow-action::before {
+    content: attr(data-icon);
+    font-size: 19px;
   }
 }
 @media (min-width: 900px) {
@@ -143,8 +191,5 @@
   }
   .net-banner {
     order: -1;
-  }
-  .editor.net-editor > .sheet {
-    max-height: 65dvh;
   }
 }

@@ -143,14 +143,15 @@ export function useMenu(id: string, at = 0) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const items = () => [...root.current!.querySelectorAll<HTMLButtonElement>('[role="menu"] button')];
+  const first = useRef(at);
+  const items = () => [...root.current!.querySelectorAll<HTMLButtonElement>('[role="menu"] button:not(:disabled)')];
 
   useEffect(() => {
     if (!open) return;
-    items()[at]?.focus();
+    items().at(first.current)?.focus();
     // A press, not a click: a phone's browser sends no click for a tap on text.
     const away = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      if (!root.current?.contains(e.target as Node)) close();
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
@@ -171,17 +172,21 @@ export function useMenu(id: string, at = 0) {
     } else if (e.key === "Escape") {
       e.stopPropagation();
       close();
-    } else if (e.key === "Tab") setOpen(false);
+    } else if (e.key === "Tab") {
+      // Resume the native tab sequence from the trigger before the focused item disappears.
+      close();
+    }
   };
   const trigger = {
     ref: toggle,
     "aria-haspopup": "menu" as const,
     "aria-expanded": open,
     "aria-controls": open ? id : undefined,
-    onClick: () => setOpen(!open),
+    onClick: () => { first.current = at; setOpen(!open); },
     onKeyDown(e: KeyboardEvent) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
+        first.current = e.key === "ArrowUp" ? -1 : 0;
         setOpen(true);
       }
     },

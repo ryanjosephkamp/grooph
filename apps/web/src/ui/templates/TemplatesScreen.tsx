@@ -96,7 +96,7 @@ export function TemplatesScreen() {
         </a>
         <div>
           <h1>Templates</h1>
-          <p className="muted">Start a graph from one, or insert one into a graph you have open.</p>
+          <p className="muted">Start a graph or net, or insert a template into a graph you have open.</p>
         </div>
         <div style={{ marginLeft: "auto" }}>
           <SiteLooks />

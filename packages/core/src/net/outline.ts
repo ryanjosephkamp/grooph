@@ -31,7 +31,7 @@ export function netOutline(net: Net, options: { concrete?: boolean } = {}): stri
   return netOutlineItems(net, options).map(({ depth, line }) => "  ".repeat(depth) + line).join("\n");
 }
 
-export function netOutlineMarkdown(net: Net): string {
-  const lines = netOutlineItems(net).map(({ depth, line }) => "  ".repeat(depth) + "- " + escapeMarkdown(line));
+export function netOutlineMarkdown(net: Net, options: { concrete?: boolean } = {}): string {
+  const lines = netOutlineItems(net, options).map(({ depth, line }) => "  ".repeat(depth) + "- " + escapeMarkdown(line));
   return `# ${escapeMarkdown(net.name || net.id).replace(/[\r\n]+/g, " ")}\n\n${lines.join("\n")}\n`;
 }

@@ -73,7 +73,7 @@ async function importRead(text: string, file: { name: string }, host: ImportHost
   const json = jsonOf(text);
   if (json && typeof json === "object" && "groophNet" in json) {
     const nets = await piece("netReader", () => import("../doc/netReader.js")).catch(() => undefined);
-    if (nets) return nets.importNet(json, file.name, host);
+    if (nets) return nets.importNet(json, file.name, host, text);
     host.problem({ name: file.name, issues: [], what: "The net reader could not be fetched. Try again when connected." });
     return false;
   }

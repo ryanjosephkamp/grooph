@@ -8,7 +8,7 @@ const field = (page: Page, label: string) => sheet(page).getByLabel(label, { exa
 const picture = (page: Page) => page.locator(".net-picture svg");
 const block = (page: Page, id: string) => picture(page).locator(`[data-block="${id}"]`);
 const target = (page: Page, id: string) => block(page, id).locator(".net-target").first();
-const label = (page: Page, text: string) => picture(page).locator("text").filter({ hasText: text });
+const label = (page: Page, text: string) => picture(page).getByText(text, { exact: true }).and(picture(page).locator("text"));
 const saved = (page: Page) => expect(page.locator(".title-sub")).toHaveText("Net · saved");
 
 test.beforeEach(({ page }) => {
@@ -49,6 +49,7 @@ function checks(touch: boolean) {
     await expect(page).toHaveURL(/#\/n\//);
     await expect(picture(page).locator("[data-block]")).toHaveCount(2);
     await expect(picture(page).locator("[data-link]")).toHaveCount(0);
+    await expect(page.locator(".net-paths")).toHaveCount(0);
     await press(target(page, "input"));
     await add(page, "Linear");
     await field(page, "Name").fill("Project");
@@ -58,6 +59,49 @@ function checks(touch: boolean) {
     await expect(sheet(page)).toHaveAccessibleName("Link");
     await expect(status(page)).toHaveText("0 issues");
   };
+
+  test("the inspector has a full column and the phone tools stay in one row", async ({ page }) => {
+    await use(page);
+    const outline = page.locator(".net-outline");
+    await expect(outline).toBeVisible();
+    if (touch) {
+      const tools = page.getByRole("toolbar", { name: "Edit net" });
+      await expect(tools.getByRole("button")).toHaveCount(7);
+      const rows = await page.locator(".net-controls button").evaluateAll((buttons) =>
+        new Set(buttons.map((b) => Math.round(b.getBoundingClientRect().top))).size);
+      expect(rows).toBe(2);
+      const width = (await picture(page).boundingBox())!.width;
+      await tool(page, "More");
+      const menu = page.getByRole("menu", { name: "Show" });
+      await expect(menu.getByRole("menuitemcheckbox")).toHaveCount(4);
+      await expect(menu.getByRole("menuitem", { name: "Zoom out" })).toBeDisabled();
+      await press(menu.getByRole("menuitem", { name: "Zoom in" }));
+      expect((await picture(page).boundingBox())!.width).toBeGreaterThan(width);
+      await press(menu.getByRole("menuitem", { name: "Fit" }));
+      await press(menu.getByRole("menuitem", { name: "Open all" }));
+      await expect(block(page, "enc-linear")).toHaveCount(1);
+      await tool(page, "More");
+      await press(menu.getByRole("menuitem", { name: "Shut all" }));
+    } else {
+      await expect(button(page, "Show")).toBeVisible();
+      await expect(button(page, "More")).toHaveCount(0);
+    }
+    const parent = button(page, "Encoder MLP (feed-forward)");
+    await parent.press("Enter");
+    await expect(sheet(page)).toHaveAccessibleName("Block");
+    if (!touch) {
+      await expect(outline).toBeHidden();
+      const panel = (await sheet(page).boundingBox())!;
+      const stage = (await page.locator(".net-stage").boundingBox())!;
+      expect(panel.height).toBeCloseTo(stage.height, 0);
+      expect(panel.x + panel.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    }
+    await sheet(page).getByRole("button", { name: /from Optimizer/ }).press("Enter");
+    await expect(sheet(page)).toHaveAccessibleName("Link");
+    await press(button(page, "Close panel"));
+    await expect(outline).toBeVisible();
+    await expect(parent).toBeFocused();
+  });
 
   test("a name changes on the drawing, in history, in the document, and in a read-only link", async ({ page }) => {
     await use(page);
@@ -115,7 +159,7 @@ function checks(touch: boolean) {
     await expect(picture(page).locator("text").filter({ hasText: /B\s*×\s*37/ })).toBeVisible();
     await press(button(sheet(page), "From Norm"));
     await expect(field(page, "Value")).toHaveValue("rms");
-    await press(page.locator(".net-outline button").filter({ hasText: "norm-to-enc-act" }));
+    await press(sheet(page).getByRole("button", { name: /norm-to-enc-act/ }));
     await expect(field(page, "Shape")).toHaveValue("B × 37");
   });
 
@@ -155,6 +199,7 @@ function checks(touch: boolean) {
       await tap();
     } else await encoder.dblclick();
     await expect(block(page, "enc-linear")).toHaveCount(1);
+    await press(button(page, "Close panel"));
     await press(page.locator(".net-outline button").filter({ hasText: "x-to-enc-linear" }));
     await expect(field(page, "Shape")).toHaveValue("B × 784");
     await tool(page, "Delete");

@@ -225,7 +225,7 @@ export function decodeSharePayloadWith(payload: string, inflate: InflateRaw, net
     return refuse(DAMAGED);
   }
   if (typeof net === "function") {
-    if (json && typeof json === "object" && "kind" in json && json.kind === "net") {
+    if (json && typeof json === "object" && !Array.isArray(json) && "v" in json && json.v === SHARE_VERSION && "kind" in json && json.kind === "net") {
       return net().then((checks) => parseShareEnvelope(json, checks));
     }
     return parseShareEnvelope(json, undefined);

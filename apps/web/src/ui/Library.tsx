@@ -144,7 +144,7 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
         >
           New graph
         </button>
-        <button type="button" className="btn btn-large" aria-expanded={newNet} onClick={() => setNewNet(!newNet)}>
+        <button type="button" className="btn btn-large new-net" aria-expanded={newNet} onClick={() => setNewNet(!newNet)}>
           New net
         </button>
         <a className="btn btn-large" href="#/templates">

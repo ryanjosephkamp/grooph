@@ -1,5 +1,5 @@
 import type { IssueLike, Net } from "@grooph/core";
-import { useEffect, useState } from "react";
+import { Component, useEffect, useState, type ReactNode } from "react";
 
 import { copyNet, getNet, netHref } from "../../store/nets.js";
 import { TextInput } from "../fields.js";
@@ -8,7 +8,24 @@ import { NetView } from "./NetView.js";
 
 type Source = { netKey: string } | { id: string; use: boolean } | { net: Net; issues: readonly IssueLike[] };
 
+class Boundary extends Component<{ children: ReactNode }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  override render() {
+    return this.state.failed ? (
+      <main className="notfound" role="alert">
+        <h1>This net could not be drawn.</h1>
+        <a className="btn" href="#/build">Back to the library</a>
+      </main>
+    ) : this.props.children;
+  }
+}
+
 export default function NetScreen(source: Source) {
+  return <Boundary><Content {...source} /></Boundary>;
+}
+
+function Content(source: Source) {
   if ("net" in source) return <NetView net={source.net} issues={source.issues} origin="link" />;
   return <StoredOrBuiltIn source={source} />;
 }
@@ -16,9 +33,12 @@ export default function NetScreen(source: Source) {
 function StoredOrBuiltIn({ source }: { source: Exclude<Source, { net: Net }> }) {
   const [net, setNet] = useState<Net>();
   const [problem, setProblem] = useState("");
+  const [attempt, retry] = useState(0);
   const builtIn = "id" in source;
   const id = builtIn ? source.id : source.netKey;
   useEffect(() => {
+    setNet(undefined);
+    setProblem("");
     let live = true;
     const request = builtIn ? architectures().then((m) => m.architecture(id)) : getNet(id).then((r) => r?.net);
     request.then(
@@ -30,14 +50,15 @@ function StoredOrBuiltIn({ source }: { source: Exclude<Source, { net: Net }> }) 
       () => live && setProblem(builtIn ? "Could not fetch the architectures. Try again when connected." : "Could not read the nets on this device."),
     );
     return () => { live = false; };
-  }, [builtIn, id]);
+  }, [builtIn, id, attempt]);
   if (problem) return (
-    <div className="notfound">
-      <p>{problem}</p>
+    <main className="notfound" role="alert">
+      <h1>{problem}</h1>
+      <button type="button" className="btn" onClick={() => retry(attempt + 1)}>Retry</button>
       <a className="btn btn-primary" href={builtIn ? "#/templates" : "#/build"}>{builtIn ? "Back to templates" : "Back to the library"}</a>
-    </div>
+    </main>
   );
-  if (!net) return <div className="loading">Opening…</div>;
+  if (!net) return <main className="loading" role="status">Opening…</main>;
   if (builtIn) return source.use ? <Use net={net} /> : <NetView net={net} origin="architecture" />;
   return <NetEditor initial={net} netKey={id} />;
 }

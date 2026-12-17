@@ -33,8 +33,10 @@ export function loadScreens(): Promise<Screens> {
 
 /** Whether an address opens on a screen that draws on the canvas. */
 function needsScreens(hash: string): boolean {
-  return !LIGHT.has(parse(hash).name);
+  const route = parse(hash);
+  return !netRoute(route) && !LIGHT.has(route.name);
 }
+const netRoute = (r: Route) => r.name === "net" || r.name === "template" && r.source === "architecture";
 const LIGHT = new Set<Route["name"]>(["library", "about", "templates", "embed"]);
 
 /**
@@ -80,7 +82,8 @@ type Route =
   | { name: "run"; key: string }
   | { name: "templates" }
   | { name: "embed" }
-  | { name: "template"; source: TemplateSource | "architecture"; id: string; use: boolean };
+  | { name: "template"; source: TemplateSource; id: string; use: boolean }
+  | { name: "template"; source: "architecture"; id: string; use: boolean };
 
 /**
  * Hash routes, so GitHub Pages needs no rewrite rules: `#/` (the front page, the same on every device; `#/about`
@@ -132,7 +135,7 @@ function parse(hash: string): Route {
  * A piece of the app the first screen may not need: asked for once that screen is up. What could not be fetched is
  * asked for again when the next screen is opened: the connection may be back.
  */
-function useLater(here: () => boolean, load: () => Promise<unknown>, route: Route): "yes" | "no" | "failed" {
+function useLater(here: () => boolean, load: () => Promise<unknown>, route: Route, hold = false): "yes" | "no" | "failed" {
   const [got, setGot] = useState<"yes" | "no" | "failed">(() => (here() ? "yes" : "no"));
   // The screen a failure was said on: the one that was open when the piece could not be had. On the next one it is
   // not said again while the piece is asked for afresh.
@@ -140,7 +143,7 @@ function useLater(here: () => boolean, load: () => Promise<unknown>, route: Rout
   const open = useRef(route);
   open.current = route;
   useEffect(() => {
-    if (got !== "no") return;
+    if (hold || got !== "no") return;
     let gone = false;
     load().then(
       () => !gone && setGot("yes"),
@@ -153,7 +156,7 @@ function useLater(here: () => boolean, load: () => Promise<unknown>, route: Rout
     return () => {
       gone = true;
     };
-  }, [got]);
+  }, [got, hold]);
   useEffect(() => {
     if (got === "failed" && failedAt !== route) setGot("no");
   }, [route]);
@@ -170,9 +173,8 @@ export function App() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  // Once the first screen is up, fetch the canvas screens and the built-in templates, so the next one opens at
-  // once; and the front page's picture, for a visit that began somewhere else.
-  const fetched = useLater(() => screens !== undefined, loadScreens, route);
+  // Warm the other screens after the first paint. Net addresses can wait to fetch the canvas until navigation.
+  const fetched = useLater(() => screens !== undefined, loadScreens, route, netRoute(route));
   const templates = useLater(() => builtIns() !== undefined, loadBuiltIns, route);
   useEffect(() => void loadFront().catch(() => undefined), []);
 
@@ -209,15 +211,17 @@ export function App() {
       </Suspense>
     );
   }
+  if (route.name === "net") return <NetScreen key={"net:" + route.key} netKey={route.key} />;
+  if (route.name === "template" && route.source === "architecture") {
+    return <NetScreen key={"template:" + route.id} id={route.id} use={route.use} />;
+  }
   if (!screens) return waiting(fetched);
   const { EditorScreen, LiveRun, LiveSessions, OpenScreen, StoredRun, TemplateView, UseTemplate } = screens;
   if (route.name === "graph") return <EditorScreen key={route.key} graphKey={route.key} fresh={route.fresh} sketch={route.sketch} />;
-  if (route.name === "net") return <NetScreen key={route.key} netKey={route.key} />;
-  if (route.name === "open") return <Suspense fallback={waiting("no")}><OpenScreen key={route.payload} payload={route.payload} candidate={route.candidate} /></Suspense>;
+  if (route.name === "open") return <OpenScreen key={route.payload} payload={route.payload} candidate={route.candidate} />;
   if (route.name === "live-run") return <LiveRun />;
   if (route.name === "live") return <LiveSessions />;
   if (route.name === "run") return <StoredRun key={route.key} runKey={route.key} />;
   const key = `${route.source}/${route.id}`;
-  if (route.source === "architecture") return <NetScreen key={key} id={route.id} use={route.use} />;
   return route.use ? <UseTemplate key={key} source={route.source} id={route.id} /> : <TemplateView key={key} source={route.source} id={route.id} />;
 }

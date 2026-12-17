@@ -132,11 +132,9 @@ function routes(): Plugin {
           }
           const imports = closure(piece);
           // A static import can't follow piece() to a retry URL after the browser remembers a failed module.
-          if (path === "ui/map/MapView.tsx") {
-            for (const file of imports) {
-              const other = byFile.get(file)!;
-              if (other !== piece && other.isDynamicEntry) throw new Error(`MapView statically imports ${file}`);
-            }
+          for (const file of imports) {
+            const other = byFile.get(file)!;
+            if (other !== piece && other.isDynamicEntry) throw new Error(`${path} statically imports ${file}`);
           }
           const loaded = canvas ? closure(screens) : new Set<string>();
           const files = new Set([...imports].filter((f) => !inEntry.has(f) && !inApp.has(f) && !loaded.has(f)));
@@ -146,10 +144,10 @@ function routes(): Plugin {
           mapView: screenFiles("ui/map/MapView.tsx", true),
           netLibrary: screenFiles("ui/net/NetLibrary.tsx"),
           architectures: screenFiles("ui/net/Architectures.tsx"),
-          netView: screenFiles("ui/net/NetScreen.tsx", true),
+          netView: screenFiles("ui/net/NetScreen.tsx"),
           netReader: screenFiles("doc/netReader.ts"),
         };
-        const netEdit = screenFiles("ui/net/NetEditor.tsx", true).filter((f) => !pieces.netView.includes(f));
+        const netEdit = screenFiles("ui/net/NetEditor.tsx").filter((f) => !pieces.netView.includes(f));
         const screenAssets = Object.values(pieces).flat().concat(netEdit);
         // The app's shared styles. Their order decides which of two equal rules
         // wins, so it is fixed here and not left to the order the bundle lists them in: React Flow's base, then the
@@ -243,7 +241,8 @@ function routes(): Plugin {
         // again, one after another. The scripts go in as `modulepreload`, or, in a browser that does not know it
         // (Safari before 17, Firefox before 115), as a preload of a script fetched as a module is: such a browser
         // would otherwise ask for a piece only when the app imported it, a round after the app.
-        const hint = `<script>if(!/^#\\/embed(\\?|$)/.test(location.hash)){for(const h of ${list(found.app.css)}){const l=document.createElement("link");l.rel="stylesheet";l.href=h;document.head.appendChild(l)}const r=document.createElement("link").relList,m=r&&r.supports&&r.supports("modulepreload");for(const h of ${list(found.app.js)}.concat(/^#\\/(g\\/|n\\/|open\\?|run|live|templates\\/)/.test(location.hash)?${list(found.canvas.js)}:[],/${BUILT_INS}/.test(location.hash)?${list(found.templates)}:[],/${FRONT}/.test(location.hash)?${list(found.front)}:[])){const l=document.createElement("link");if(m)l.rel="modulepreload";else{l.rel="preload";l.as="script";l.crossOrigin=""}l.href=h;document.head.appendChild(l)}}void ${list(found.later)}</script>`;
+        const netScripts = (files: string[]) => list([...new Set([...pieces.netView, ...files])].filter((f) => f.endsWith(".js")));
+        const hint = `<script id="grooph-routes">if(!/^#\\/embed(\\?|$)/.test(location.hash)){for(const h of ${list(found.app.css)}){const l=document.createElement("link");l.rel="stylesheet";l.href=h;document.head.appendChild(l)}const r=document.createElement("link").relList,m=r&&r.supports&&r.supports("modulepreload");for(const h of ${list(found.app.js)}.concat(/^#\\/n\\/[^/?]+$/.test(location.hash)?${netScripts(found.netEdit)}:/^#\\/templates\\/architecture\\//.test(location.hash)?${netScripts(found.architectures)}:/^#\\/(g\\/|open\\?|run|live|templates\\/)/.test(location.hash)?${list(found.canvas.js)}:[],/${BUILT_INS}/.test(location.hash)?${list(found.templates)}:[],/${FRONT}/.test(location.hash)?${list(found.front)}:[])){const l=document.createElement("link");if(m)l.rel="modulepreload";else{l.rel="preload";l.as="script";l.crossOrigin=""}l.href=h;document.head.appendChild(l)}}void ${list(found.later)}</script>`;
         // With a function: a replacement given as text is read for `$&` and its kind, and the rules are full of `$`.
         return html.replace("</title>", () => `</title>\n    ${hint}`);
       },
@@ -295,7 +294,7 @@ export default defineConfig({
         // even when a screen needs only part of the store.
         codeSplitting: { groups: [
           { name: "share", test: /core\/src\/(share-viewer|picture\/(map-kit|map-picture|graph-picture)|replay|layout)\.ts|node_modules\/fflate\/|web\/src\/doc\/inflate\.ts/ },
-          { name: "library", test: /web\/src\/(store\/(db|library|persist|runs)|doc\/(templates|exportPackage|findings|run))\.ts/, includeDependenciesRecursively: false },
+          { name: "library", test: /web\/src\/(store\/(db|library|persist|runs)\.ts|doc\/(templates|exportPackage|findings|run|share)\.ts|ui\/(net\/doors|landing\/Chrome)\.tsx|ui\/landing\/chrome\.css)$/, includeDependenciesRecursively: false },
         ] },
       },
     },

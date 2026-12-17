@@ -341,7 +341,7 @@ export function themedWith(svg: string, name: string | undefined, form: PictureT
   if (!parts) return svg;
   // The frame as core writes it: the root, a title, the palette, the background. A document's words are escaped,
   // so none of them can stand where these are looked for.
-  const frame = /^(<svg [^>]* data-picture="[a-z]+")([^>]*>)(<title>[^<]*<\/title>)<style>[^<]*<\/style>(<rect [^>]*\/>)/;
+  const frame = /^(<svg [^>]* data-picture="[a-z]+")([^>]*>)(<title>[^<]*<\/title>(?:<desc>[^<]*<\/desc>)?)<style>[^<]*<\/style>(<rect [^>]*\/>)/;
   if (!frame.test(svg) || /^<svg [^>]* data-look=/.test(svg)) throw new Error("themed() takes a picture as core draws it to follow the viewer: picture(doc), with no theme of its own");
   if (style?.finish) svg = style.finish(svg, parts.name);
   const out = svg.replace(frame, (_, root: string, rest: string, title: string, background: string) => `${root} data-look="${parts.name}"${rest}${title}<style>${parts.css}</style>${parts.defs ? `<defs>${parts.defs}</defs>` : ""}${background}${parts.ground}`);

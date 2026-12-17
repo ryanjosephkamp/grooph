@@ -1,17 +1,18 @@
 import { readFileSync } from "node:fs";
 
-import { sharePayloadFrom } from "@grooph/core";
-import { layoutNet, netOutline, netPicture, parseNetText, validateNet } from "@grooph/core/net";
+import { SHARE_JSON_MAX, sharePayloadFrom, type Net } from "@grooph/core";
+import { blockAnnotation, layoutNet, NET_LIMITS, netOutlineMarkdown, netOutline, netPicture, parseNetText, validateNet } from "@grooph/core/net";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { mermaidFile, netFile, netLink } from "../src/doc/nets.js";
 import { openPayload } from "../src/doc/share.js";
-import { readPasted } from "../src/ui/Import.js";
-import { details } from "../src/ui/net/Details.js";
-import { distanceTo, hitFrom, linkTargets, targetBounds } from "../src/ui/net/hits.js";
+import { importText, openPasted, readPasted, type ImportHost } from "../src/ui/Import.js";
+import { details, Outline } from "../src/ui/net/Details.js";
+import { distanceTo, hitFrom, targetBounds } from "../src/ui/net/hits.js";
 import { defaults, outlineTree, pictureOptions, revealBlock, wideAt, type Branch } from "../src/ui/net/options.js";
-import { zoomOffset } from "../src/ui/net/Viewport.js";
+import { gestures, zoomOffset } from "../src/ui/net/Viewport.js";
 
 const read = (id: string) => readFileSync(new URL(`../../../architectures/${id}.grooph-net.json`, import.meta.url), "utf8");
 const net = parseNetText(read("vae")).net!;
@@ -48,21 +49,21 @@ it("keeps the layout through intermediate column widths and while hidden", () =>
 });
 
 it("names both targets of the image even though the two shapes match", () => {
-  const html = renderToStaticMarkup(details(net, { kind: "block", id: "x" }, layoutNet(net), false).body);
+  const html = renderToStaticMarkup(details(net, { kind: "block", id: "x" }, layoutNet(net), false, () => {})!.body);
   expect(html).toContain("to Linear: B × 784");
   expect(html).toContain("to Reconstruction: B × 784");
 });
 
-it("lists six links in each direction, substitutes concrete shapes, and counts the rest", () => {
+it("lists every link in each direction and substitutes concrete shapes", () => {
   const links = Array.from({ length: 8 }, (_, i) => [
     { id: "in-" + i, from: "enc-linear", to: "x", shape: "B × d_z" },
     { id: "out-" + i, from: "x", to: "recon-loss", shape: i ? "B × d_z" : undefined },
   ]).flat();
-  const html = renderToStaticMarkup(details({ ...net, links }, { kind: "block", id: "x" }, layoutNet(net), true).body);
-  expect(html.match(/from Linear: B × 20/g)).toHaveLength(6);
+  const html = renderToStaticMarkup(details({ ...net, links }, { kind: "block", id: "x" }, layoutNet(net), true, () => {})!.body);
+  expect(html.match(/from Linear: B × 20/g)).toHaveLength(8);
   expect(html).toContain("to Reconstruction: No shape given");
-  expect(html.match(/to Reconstruction: B × 20/g)).toHaveLength(5);
-  expect(html.match(/2 more/g)).toHaveLength(2);
+  expect(html.match(/to Reconstruction: B × 20/g)).toHaveLength(7);
+  expect(html.match(/<button /g)).toHaveLength(16);
 });
 
 it("matches core's reading order and opens only the ancestors of a selected block", () => {
@@ -86,23 +87,28 @@ it("identifies the groups and leaves the picture's background alone", () => {
   expect(hitFrom({ dataset: { edge: "edge" } })).toBeUndefined();
 });
 
-it("puts link targets behind the encoder both shut and open, without moving the visible links", () => {
-  for (const open of [[], ["encoder"]]) {
-    const svg = netPicture(net, { open });
-    const shapes = [...svg.matchAll(/<g data-(block|link)="([^"]+)"/g)].map(([, kind, id]) => ({ dataset: { [kind!]: id } }));
-    const layers = [...shapes];
-    const parentElement = { prepend: (layer: typeof shapes[number]) => layers.unshift(layer) };
-    const ownerDocument = { createElementNS: () => ({ dataset: {} }) };
-    for (const shape of shapes) {
-      if (shape.dataset.link) linkTargets(Object.assign(shape, { parentElement, ownerDocument }) as unknown as SVGGElement);
-    }
-    expect(layers.slice(-shapes.length)).toEqual(shapes);
-    const firstBlock = layers.findIndex((g) => g.dataset.block);
-    expect(firstBlock).toBeGreaterThan(0);
-    expect(layers.slice(0, firstBlock).map((g) => g.dataset.link)).toContain("x-to-enc-linear");
-    expect(layers.slice(firstBlock).some((g) => g.dataset.link)).toBe(false);
-    expect(layers.some((g) => g.dataset.block === "encoder")).toBe(true);
-  }
+it("dispatches one tap on click so the same touch cannot activate the new sheet", ({ onTestFinished }) => {
+  vi.stubGlobal("document", { elementsFromPoint: () => [] });
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const picture = Object.assign(new EventTarget(), {
+    closest: () => ({ dataset: { block: "enc-act" } }),
+    classList: { remove() {} },
+  }) as unknown as HTMLElement;
+  const tap = vi.fn();
+  const controls = gestures(picture, picture, false, "down", tap, () => {});
+  onTestFinished(controls.stop);
+  const pointer = (type: string) => picture.dispatchEvent(Object.assign(new Event(type), {
+    pointerType: "touch", pointerId: 2, isPrimary: true, button: 0, clientX: 80, clientY: 220,
+  }));
+  pointer("pointerdown");
+  pointer("pointerup");
+  pointer("lostpointercapture");
+  picture.dispatchEvent(Object.assign(new Event("touchend"), { touches: [] }));
+  expect(tap).not.toHaveBeenCalled();
+  picture.dispatchEvent(new Event("click"));
+  picture.dispatchEvent(new Event("click"));
+  expect(tap.mock.calls).toEqual([[{ kind: "block", id: "enc-act" }, false]]);
 });
 
 it("distinguishes a thin link from a nearby block even when their enlarged targets overlap", () => {
@@ -114,15 +120,21 @@ it("distinguishes a thin link from a nearby block even when their enlarged targe
   expect(distanceTo(link, 13, 74)).toBe(5);
 });
 
-it("keeps every fitted block target centered and at least 44 CSS pixels at phone width", () => {
+it("keeps block, annotation, and caption targets centered and at least 44 pixels on phones and computers", () => {
   for (const id of ["transformer", "cnn-classifier", "gpt-decoder", "resnet-block", "unet", "vae", "diffusion-loop", "rag-pipeline"]) {
     const doc = parseNetText(read(id)).net!;
     expect(validateNet(doc).filter((i) => i.severity === "error")).toEqual([]);
-    for (const open of [undefined, "all"] as const) {
-      const layout = layoutNet(doc, { open, layout: "phone" });
-      const scale = (400 - 16) / layout.width;
+    for (const open of [undefined, "all"] as const) for (const mode of ["phone", "wide"] as const) {
+      const layout = layoutNet(doc, { open, layout: mode, notes: true, formulas: true });
+      const scale = mode === "phone" ? (400 - 16) / layout.width : 0.75;
+      const targets = layout.links.flatMap((l) => l.captions.map(({ x, y, width, height }) => ({ x, y, width, height })));
       for (const box of [...layout.boxes, ...layout.frames]) {
-        const height = box.open ? box.header : box.height;
+        targets.push({ ...box, height: box.open ? box.header : box.height });
+        const aside = blockAnnotation(box);
+        if (aside) targets.push(aside);
+      }
+      for (const box of targets) {
+        const { height } = box;
         const area = targetBounds({ ...box, height }, scale);
         expect(area.width * scale).toBeGreaterThanOrEqual(43.999);
         expect(area.height * scale).toBeGreaterThanOrEqual(43.999);
@@ -136,4 +148,52 @@ it("keeps the same point under moving fingers and accounts for the centered marg
   expect(zoomOffset(-90, -90, 20, 35, 2)).toBe(95);
   expect(zoomOffset(-90, -90, 20, 35, 1)).toBe(-15);
   expect(zoomOffset(200, 100, 300, 300, 2)).toBe(0);
+});
+
+it("refuses oversized lists before schema errors on both import paths and checks UTF-8 bytes", async () => {
+  const problems: string[] = [];
+  const host = { problem: (p: { what: string }) => problems.push(p.what) } as unknown as ImportHost;
+  for (const key of ["blocks", "links"] as const) {
+    const text = JSON.stringify({ ...net, [key]: Array(NET_LIMITS[key] + 1).fill(null) });
+    expect(await importText(text, { name: "net.json" }, host)).toBe(false);
+    expect(await openPasted(text, host)).toBe(false);
+    const message = problems.pop();
+    expect(message).toContain("too large to draw");
+    expect(message).toContain(key);
+    expect(problems.pop()).toEqual(message);
+  }
+  const large = { ...net, description: "é".repeat(SHARE_JSON_MAX / 2) };
+  expect(await importText(JSON.stringify(large), { name: "net.json" }, host)).toBe(false);
+  expect(problems.pop()).toContain("over 4 MB");
+  expect(await openPasted('{"groophNet":0}', host)).toBe(false);
+  expect(problems.pop()).toContain("cannot read");
+});
+
+it("reads single and folded links and omits missing selections", () => {
+  const read = (id: string) => details(net, { kind: "link", id }, layoutNet(net), false, () => {});
+  expect(read("x-to-enc-linear")?.title).toBe("Link");
+  const folded = read("mu-to-reparameterize")!;
+  expect(folded.title).toBe("2 links");
+  expect(renderToStaticMarkup(folded.body)).toContain("Log variance");
+  expect(read("missing")).toBeUndefined();
+  expect(details(net, { kind: "block", id: "missing" }, layoutNet(net), false, () => {})).toBeUndefined();
+  const doc: Net = { ...net, blocks: [{ id: "test", kind: { custom: "Layer" }, repeat: 4,
+    parallel: true, frozen: true, weights: "Shared", formula: "x + y" }], links: [] };
+  const body = renderToStaticMarkup(details(doc, { kind: "block", id: "test" }, layoutNet(doc), false, () => {})!.body);
+  for (const text of ["Layer", "4 in parallel", "Frozen", "Shared", "x + y"]) expect(body).toContain(text);
+  expect(netOutlineMarkdown(net, { concrete: true })).toContain("B × 20");
+});
+
+it("gives parents separate actions and only links parsed web sources without credentials", () => {
+  const sources = ["https://paper.example/a", "http://good.org", "https://", "https://ok@evil.example",
+    "javascript:alert(1)", "data:,x", "http://a b", "http://example.org/a b"].map((url) => ({ title: "Paper", url }));
+  const html = renderToStaticMarkup(createElement(Outline, {
+    net: { ...net, sources }, concrete: false, folds: new Map(), toggle: () => {}, onSelect: () => {},
+  }));
+  expect(html.match(/<a /g)).toHaveLength(2);
+  expect(html).toContain("paper.example ");
+  expect(html).toContain("noopener noreferrer");
+  expect(html).toContain("opens in a new tab");
+  expect(html).toContain('aria-label="Open Encoder MLP"');
+  expect(html).toContain('aria-label="Encoder MLP (feed-forward)"');
 });

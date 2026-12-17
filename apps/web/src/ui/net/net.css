@@ -3,13 +3,34 @@
   flex-direction: column;
   min-width: 0;
 }
+.net-title {
+  margin: 0;
+  min-width: 0;
+  flex: 1;
+  font: inherit;
+}
+.net-title .title-btn {
+  width: 100%;
+}
+.net-stack {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+.net-jump {
+  align-self: center;
+  padding: 8px;
+  font-size: 14px;
+}
 .net-scroll {
   container-type: size;
+  height: 100%;
   flex: 1;
   min-height: 0;
   padding: 8px;
   overflow: auto;
-  overscroll-behavior: contain;
   overflow-anchor: none;
 }
 .net-frame {
@@ -20,7 +41,7 @@
   flex: none;
   margin: auto;
   width: calc(var(--fit) * var(--zoom, 1));
-  touch-action: none;
+  touch-action: pan-x pan-y;
   user-select: none;
   cursor: grab;
 }
@@ -51,17 +72,17 @@
 .net-picture .is-on {
   opacity: 1;
 }
-.net-picture [data-block].is-on > .net-target {
-  stroke: var(--focus);
-  stroke-width: 3;
+.net-picture [data-block].is-on .net-shape {
+  stroke: var(--focus) !important;
+  stroke-width: 3px !important;
   vector-effect: non-scaling-stroke;
-  rx: 6;
 }
 .net-picture [data-edge].is-on > path:first-of-type {
   stroke: var(--focus) !important;
   stroke-width: 3px;
 }
 .net-controls {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 6px 12px;
@@ -105,8 +126,7 @@
   display: none;
 }
 .net-outline {
-  position: sticky;
-  left: 0;
+  min-width: 0;
   padding: 16px;
   background: var(--surface);
   overflow-wrap: anywhere;
@@ -119,11 +139,12 @@
 .net-source {
   display: grid;
   font-size: 14px;
-  gap: 2px;
+  gap: 4px;
+  margin: 16px 0;
 }
 .net-source a {
-  display: flex;
-  align-items: center;
+  display: grid;
+  align-content: center;
   min-height: 44px;
 }
 .net-outline ul {
@@ -156,7 +177,14 @@
   border-top: 1px solid var(--line);
 }
 @media (max-width: 899px) {
-  .net-view.has-sheet .net-controls {
+  .net-controls .site-theme {
+    position: static;
+  }
+  .net-controls .site-theme-list {
+    left: 8px;
+    max-height: calc(100dvh - 192px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .net-view.has-sheet:not(.net-editor) .net-controls {
     display: none;
   }
 }
@@ -178,7 +206,7 @@
   }
   .editor.net-view {
     grid-template-columns: minmax(0, 1fr) clamp(340px, 31vw, 460px);
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .editor.net-view > .stage {
     grid-column: 1;
@@ -187,12 +215,47 @@
   .editor.net-view > .sheet {
     grid-column: 2;
     grid-row: 2;
-    max-height: 48dvh;
+    min-width: 0;
+    max-height: none;
+    /* A sideways entrance extends the page for the duration of the animation. */
+    --sheet-from: none;
+  }
+  .net-view.has-sheet > .net-outline {
+    display: none;
   }
   .net-outline {
     grid-column: 2;
-    grid-row: 3;
+    grid-row: 2;
     overflow: auto;
     border-left: 1px solid var(--line);
   }
+}
+
+.net-outline ul ul {
+  margin-left: 15px;
+  border-left: 1px solid var(--line);
+}
+.outline-row {
+  display: flex;
+  align-items: start;
+}
+.outline-row button:first-child {
+  min-width: 0;
+}
+.outline-row button[aria-expanded] {
+  width: auto;
+  min-width: 48px;
+  text-align: center;
+  color: var(--accent);
+}
+.outline-row .muted {
+  display: block;
+  margin-top: 3px;
+  font-size: 13px;
+}
+.net-view .net-link {
+  white-space: normal;
+  text-align: left;
+  max-width: 100%;
+  margin: 2px 0;
 }

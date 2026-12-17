@@ -249,10 +249,11 @@ export function pill(x: number, y: number, content: string, o: { size: number; f
 }
 
 /** The frame every picture has: the root element, the palette, a title for screen readers and the background. */
-export function frame(width: number, height: number, title: string, theme: PictureTheme, ink: Ink, body: string, kind: string): string {
+export function frame(width: number, height: number, title: string, theme: PictureTheme, ink: Ink, body: string, kind: string, description?: string): string {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" class="grooph-picture" data-picture="${kind}" viewBox="0 0 ${fmt(width)} ${fmt(height)}" width="${fmt(width)}" height="${fmt(height)}" role="img" font-family="${FONT}">` +
     `<title>${esc(title)}</title>` +
+    (description === undefined ? "" : `<desc>${esc(description)}</desc>`) +
     paletteStyle(theme) +
     rect(0, 0, width, height, { fill: ink("bg") }) +
     body +

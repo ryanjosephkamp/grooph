@@ -12,29 +12,51 @@ const net: Net = {
 // A request gets a result before its transaction commits. Keep the snapshots separate, as IndexedDB does.
 function fakeDatabase() {
   let rows = new Map<string, NetRecord>();
+  let created = false;
+  let closed = false;
   const db = {
-    createObjectStore: vi.fn(),
-    close: vi.fn(),
+    objectStoreNames: { contains: (name: string) => created && name === "nets" },
+    createObjectStore: vi.fn(() => {
+      if (created) throw new DOMException("Already exists", "ConstraintError");
+      created = true;
+    }),
+    close() { closed = true; },
+    onclose: () => {},
     onversionchange: () => {},
+    fail: "",
     abort: false,
+    error: new Error("Storage full") as Error | null,
     transaction(store: string, mode: IDBTransactionMode) {
       expect(store).toBe("nets");
-      const snapshot = structuredClone(rows);
+      if (closed || db.fail === "closed") throw new DOMException("Closed", "InvalidStateError");
+      let snapshot: typeof rows;
+      const work: (() => void)[] = [];
+      function request<T>(read: () => T) {
+        const req = { result: undefined as T, error: null, onsuccess: () => {} };
+        work.push(() => { req.result = read(); req.onsuccess(); });
+        return req;
+      }
       const tx = {
-        error: new Error("Storage full"),
+        error: db.error,
         onabort: () => {},
         oncomplete: () => {},
         objectStore(name: string) {
           expect(name).toBe(store);
           return {
-            get: (key: string) => ({ result: snapshot.get(key) }),
-            getAll: () => ({ result: [...snapshot.values()] }),
-            put: (record: NetRecord) => ({ result: snapshot.set(record.key, structuredClone(record)) }),
-            delete: (key: string) => ({ result: snapshot.delete(key) }),
+            get: (key: string) => request(() => snapshot.get(key)),
+            getAll: () => request(() => [...snapshot.values()]),
+            put: (record: NetRecord) => request(() => snapshot.set(record.key, structuredClone(record))),
+            add: (record: NetRecord) => request(() => {
+              expect(snapshot.has(record.key)).toBe(false);
+              snapshot.set(record.key, structuredClone(record));
+            }),
+            delete: (key: string) => request(() => snapshot.delete(key)),
           };
         },
       };
       queueMicrotask(() => {
+        snapshot = structuredClone(rows);
+        for (const run of work) run();
         if (db.abort) return tx.onabort();
         if (mode === "readwrite") rows = snapshot;
         tx.oncomplete();
@@ -43,8 +65,17 @@ function fakeDatabase() {
     },
   };
   const open = vi.fn(() => {
-    const request = { result: db, onupgradeneeded: () => {}, onsuccess: () => {} };
-    queueMicrotask(() => { request.onupgradeneeded(); request.onsuccess(); });
+    const request = {
+      result: db, error: new Error("Open failed"), onerror: () => {}, onblocked: () => {},
+      onupgradeneeded: () => {}, onsuccess: () => {},
+    };
+    queueMicrotask(() => {
+      if (db.fail === "error") return request.onerror();
+      if (db.fail === "blocked") return request.onblocked();
+      closed = false;
+      request.onupgradeneeded();
+      request.onsuccess();
+    });
     return request;
   });
   vi.stubGlobal("indexedDB", { open });
@@ -117,4 +148,44 @@ it("flushes edits and undo to the same library record", async () => {
   store.undo();
   await store.flush();
   expect((await listNets()).map((r) => r.net)).toEqual([record.net]);
+});
+
+it("drops failed and blocked opens, closes on upgrade, and reconnects after eviction", async () => {
+  fake.db.fail = "error";
+  await expect(listNets()).rejects.toThrow("Open failed");
+  fake.db.fail = "blocked";
+  await expect(listNets()).rejects.toThrow("blocked");
+  fake.db.fail = "";
+  await listNets();
+  fake.db.onversionchange();
+  await listNets();
+  fake.db.close();
+  fake.db.onclose();
+  await listNets();
+  expect(fake.open).toHaveBeenCalledTimes(5);
+  expect(fake.db.createObjectStore).toHaveBeenCalledTimes(1);
+});
+
+it("retries a closed connection once and always gives an abort a reason", async () => {
+  await listNets();
+  fake.db.close();
+  expect(await listNets()).toEqual([]);
+  expect(fake.open).toHaveBeenCalledTimes(2);
+  fake.db.fail = "closed";
+  await expect(listNets()).rejects.toMatchObject({ name: "InvalidStateError" });
+  expect(fake.open).toHaveBeenCalledTimes(3);
+  fake.db.fail = "";
+  fake.db.abort = true;
+  fake.db.error = null;
+  await expect(createNet("Draft")).rejects.toThrow("Transaction aborted");
+  fake.db.abort = false;
+  expect(await listNets()).toEqual([]);
+});
+
+it("serializes concurrent copies, including the source lookup and id choice", async () => {
+  const saved = await saveNet(net);
+  const tx = vi.spyOn(fake.db, "transaction");
+  await Promise.all([duplicateNet(saved.key), duplicateNet(saved.key), copyNet(net, "A"), copyNet(net, "A")]);
+  expect(tx.mock.calls).toEqual(Array(4).fill(["nets", "readwrite"]));
+  expect((await listNets()).map((r) => r.net.id).sort()).toEqual(["a", "a-2", "encoder", "encoder-copy", "encoder-copy-2"]);
 });

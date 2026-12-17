@@ -6,7 +6,7 @@ import {
 } from "./layout.js";
 import { netOutline } from "./outline.js";
 
-export type NetPictureOptions = NetLayoutOptions & { theme?: PictureTheme; legend?: boolean };
+export type NetPictureOptions = NetLayoutOptions & { theme?: PictureTheme; legend?: boolean; title?: boolean; summary?: string };
 
 function pill(x: number, y: number, value: string, options: { size: number; ink: string; fill: string }) {
   const { size, ink, fill } = options;
@@ -194,11 +194,11 @@ export function netPicture(net: Net, options: NetPictureOptions = {}, layout = l
   const { boxes, frames, links, width } = layout;
   const blocks = [...frames, ...boxes];
   const title = net.name || net.id;
-  const body = [`<desc>${esc(netOutline(net, options))}</desc>`];
+  const body: string[] = [];
   const margin = 17;
   const room = width - margin * 2;
   let y = 12;
-  for (const line of wrap(title, room, 17, 3, "bold")) {
+  if (options.title !== false) for (const line of wrap(title, room, 17, 3, "bold")) {
     body.push(text(margin, y += 21, fitText(line, room, 17, "bold"), { size: 17, weight: "bold", fill: ink("ink") }));
   }
   const path = net.paths?.find((p) => p.id === options.path);
@@ -316,5 +316,5 @@ export function netPicture(net: Net, options: NetPictureOptions = {}, layout = l
     const credit = [source.authors || source.title, source.year, source.figure].filter(Boolean).join(", ");
     paragraph(`After ${credit.replace(/\.$/, "")}.`);
   }
-  return frame(width, y + margin, title, theme, ink, body.join(""), "net");
+  return frame(width, y + margin, title, theme, ink, body.join(""), "net", options.summary ?? netOutline(net, options));
 }
