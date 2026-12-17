@@ -268,4 +268,4 @@ The picture follows the page's light and dark, and a page restyles it with its o
 
 The app at https://ryanjosephkamp.github.io/grooph/ can be installed from the browser's menu. Once it has been opened with a network it opens without one: a service worker keeps the app's own files, the diagrams are already kept in the browser, and the built-in templates are part of the app. A share link opened with no network still works, because the document rides in the link. Only grooph's own files are cached, and nothing is sent anywhere.
 
-The app loads in pieces, so an address fetches only what it shows. What each kind of address may weigh is in `scripts/perf-budget.json`, and CI checks it to the byte: 164 KB compressed for the first load, and 262 KB for an address that draws on the canvas.
+The app loads in pieces, so an address fetches only what it shows. What each kind of address may weigh is in `scripts/perf-budget.json`, and CI checks it to the byte: 164 KB compressed for the first load, and 263 KB for an address that draws on the canvas.
