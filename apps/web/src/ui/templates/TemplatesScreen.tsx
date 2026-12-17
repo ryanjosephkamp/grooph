@@ -6,6 +6,7 @@ import { PLAN_NOTE, PROFILE_LEVEL, PROFILE_OPTIONS, PROFILE_TEXT, builtIns, load
 import { listUserTemplates } from "../../store/templates.js";
 import { Glyph, hasLongGlyph } from "../Glyph.js";
 import { SiteLooks } from "../landing/Chrome.js";
+import { Architectures } from "../net/doors.js";
 
 export const templateHref = (source: TemplateSource, id: string, use = false): string =>
   `#/templates/${source}/${encodeURIComponent(id)}${use ? "/use" : ""}`;
@@ -227,6 +228,8 @@ export function TemplatesScreen() {
         </p>
         {plans && plans !== "asking" ? <TemplateList source="plan" docs={plans} /> : null}
       </section>
+
+      <Architectures />
 
       {yours && yours.length === 0 ? (
         <p className="muted templates-hint">

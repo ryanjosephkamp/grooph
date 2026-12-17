@@ -238,6 +238,8 @@ const SET = "data-of-look";
 
 /** A picture the app drew, in Paper as it always is, put into a theme or back out of one. */
 function dress(svg: SVGSVGElement, id: LookId | undefined): void {
+  // A net follows the stage's look and draws its own key and marks for that theme.
+  if (svg.dataset["picture"] === "net") return;
   if (svg.dataset["look"] === id) return;
   svg.querySelector(`:scope > [${SET}]`)?.remove();
   if (!id) return void delete svg.dataset["look"];

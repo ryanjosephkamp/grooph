@@ -187,10 +187,10 @@ function captions(link: NetRoute, ink: Ink, path?: string): string {
   ).join("") + "</g>";
 }
 
-export function netPicture(net: Net, options: NetPictureOptions = {}): string {
+/** An interactive view can reuse the layout it needs for hit targets and folded links. */
+export function netPicture(net: Net, options: NetPictureOptions = {}, layout = layoutNet(net, options)): string {
   const theme = options.theme ?? "auto";
   const ink = inkFor(theme);
-  const layout = layoutNet(net, options);
   const { boxes, frames, links, width } = layout;
   const blocks = [...frames, ...boxes];
   const title = net.name || net.id;

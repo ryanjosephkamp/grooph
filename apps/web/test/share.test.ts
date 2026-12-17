@@ -53,11 +53,26 @@ describe("share links: the CLI and the app read each other's links", () => {
     expect(opened.ok && opened.envelope.kind).toBe("proposals");
   });
 
-  it("the viewer refuses net links before reading their documents", () => {
+  it("a net link loads its checks, including warnings, and a graph still opens synchronously", async () => {
+    const doc = { groophNet: 0, id: "example", name: "Example", version: 1, blocks: [{ id: "one", kind: "input" }], links: [] };
+    const payload = toBase64Url(cliDeflate(new TextEncoder().encode(JSON.stringify({ v: 1, kind: "net", doc }))));
+    const result = await openPayload(payload);
+    expect(result.ok && result.envelope).toEqual({ v: 1, kind: "net", doc });
+    expect(result.ok && result.issues.map((i) => i.code)).toEqual(["W_ISOLATED_BLOCK"]);
+    expect(openPayload(sharePayloadFrom(openRouteFor(reviewLoop()))!)).toMatchObject({ ok: true, envelope: { kind: "graph" } });
+  });
+
+  it("a net that fails the schema gives details instead of opening", async () => {
     const payload = toBase64Url(cliDeflate(new TextEncoder().encode(JSON.stringify({ v: 1, kind: "net", doc: {} }))));
-    const result = openPayload(payload);
+    const result = await openPayload(payload);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.message).toMatch(/cannot display nets/);
+    if (!result.ok) expect(result.details.join("\n")).toContain("E_SCHEMA");
+  });
+
+  it("checks a net's list sizes before reading individual entries", async () => {
+    const doc = { blocks: Array(1001).fill(null) };
+    const payload = toBase64Url(cliDeflate(new TextEncoder().encode(JSON.stringify({ v: 1, kind: "net", doc }))));
+    expect(await openPayload(payload)).toMatchObject({ ok: false, message: expect.stringContaining("a net too large to draw") });
   });
 
   it("a damaged link fails the same way on both sides, with a message a person can act on", () => {

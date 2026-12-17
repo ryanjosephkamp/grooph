@@ -66,6 +66,9 @@ test("share carries the canonical net in the link and in the file", async (t) =>
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const file = join(folder, "copy.json");
   const result = await cli(["share", pipeline, "--out", file]);
+  assert.match(result.out, /\n  12 blocks · 13 links · 2 paths\n/);
+  assert.doesNotMatch(result.out, /cannot display/);
+  assert.match((await cli(["embed", pipeline], 1)).err, /cannot use a net/);
   const decoded = decodeSharePayload(sharePayloadFrom(result.out.split("\n").at(-1)!)!, inflateRaw);
   assert.ok(decoded.ok);
   assert.equal(decoded.envelope.kind, "net");

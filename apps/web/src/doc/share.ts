@@ -1,7 +1,7 @@
 /**
  * Share links in the app (docs/executive.md §2): raw DEFLATE through fflate,
- * the library the app already ships for zips. Core owns the envelope and
- * every message; this file only supplies the codec.
+ * the library the app already ships for zips. Core owns the envelope.
+ * A net link asks for its reader only once the envelope names the kind.
  */
 import {
   buildShareEnvelope,
@@ -9,26 +9,25 @@ import {
   encodeSharePayload,
   type DeflateRaw,
   type Graph,
-  type InflateRaw,
   type OperationMap,
+  type OpenedShare,
   type ProposalSet,
 } from "@grooph/core";
-import { deflateSync, inflateSync } from "fflate";
+import { deflateSync } from "fflate";
+import { piece } from "../piece.js";
+import { inflateRaw } from "./inflate.js";
+
+export { inflateRaw };
 
 export const deflateRaw: DeflateRaw = (bytes) => deflateSync(bytes, { level: 9 });
 
-/**
- * fflate truncates to the `out` buffer it is given, so a buffer one byte past
- * the cap tells "too large" apart from "fits exactly" without unpacking more.
- */
-export const inflateRaw: InflateRaw = (bytes, maxOutput) => {
-  const out = inflateSync(bytes, { out: new Uint8Array(maxOutput + 1) });
-  if (out.length > maxOutput) throw new RangeError(`unpacks to more than ${maxOutput} bytes`);
-  return out;
-};
-
-// The app has no net view. Core refuses that kind without loading its validator on every page.
-const decode = (payload: string) => decodeSharePayloadWith(payload, inflateRaw, undefined);
+function decode(payload: string) {
+  const result = decodeSharePayloadWith(payload, inflateRaw, () => piece("netReader", () => import("./netReader.js")));
+  if (!(result instanceof Promise)) return result;
+  return result.catch((): OpenedShare => {
+    return { ok: false, message: "The net could not be opened. Check the connection and reload the page.", details: [] };
+  });
+}
 let last: { payload: string; opened: ReturnType<typeof decode> } | undefined;
 
 /** Open a link's payload. The last result is kept, so moving between the compare view and a full graph does not unpack twice. */

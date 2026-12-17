@@ -12,7 +12,7 @@
 export * from "./types.js";
 export * from "./issues.js";
 export { parseGraph, parseGraphText, type ParseResult } from "./parse.js";
-export { GRAPH_LIMITS, MAP_LIMITS, NET_LIMITS, overLimit } from "./limits.js";
+export { GRAPH_LIMITS, MAP_LIMITS, overLimit } from "./limits.js";
 export { canonicalize, canonicalizeWithoutLayout } from "./canonicalize.js";
 export { validate, DOC_SIZE_LIMIT, LOOP_RULES, type ValidateOptions } from "./validate.js";
 export type { CompileOptions, CompileResult, CompileTarget } from "./compile/index.js";

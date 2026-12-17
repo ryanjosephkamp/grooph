@@ -17,7 +17,7 @@ const front = new RegExp(FRONT);
 const builtIns = new RegExp(BUILT_INS);
 
 /** The screen each address opens on, as `parse` in App.tsx decides it, written out here by hand. */
-const ADDRESSES: [string, "library" | "about" | "templates" | "built-in" | "yours" | "plan" | "graph" | "open" | "run" | "live-run" | "live" | "embed"][] = [
+const ADDRESSES: [string, "library" | "about" | "templates" | "built-in" | "yours" | "plan" | "architecture" | "net" | "graph" | "open" | "run" | "live-run" | "live" | "embed"][] = [
   ["", "about"],
   ["#", "about"],
   ["#/", "about"],
@@ -32,6 +32,10 @@ const ADDRESSES: [string, "library" | "about" | "templates" | "built-in" | "your
   // A plan's own address is a template's view: the canvas's, with no front page and none of the twenty.
   ["#/templates/plan/solo-project", "plan"],
   ["#/templates/plan/solo-project/use", "plan"],
+  ["#/templates/architecture/transformer", "architecture"],
+  ["#/templates/architecture/transformer/use", "architecture"],
+  ["#/n/key", "net"],
+  ["#/n/", "about"],
   ["#/g/abc", "graph"],
   ["#/g/abc?new", "graph"],
   ["#/g/abc?sketch", "graph"],
@@ -89,13 +93,14 @@ describe("which address asks for which piece", () => {
       'if (hash === "#/about") return { name: "about" };',
       'if (hash === "#/templates") return { name: "templates" };',
       'if (hash === "#/embed" || hash.startsWith("#/embed?")) return { name: "embed" };',
-      "const template = /^#\\/templates\\/(built-in|yours|plan)\\/([^/?]+)(\\/use)?$/.exec(hash);",
+      "const template = /^#\\/templates\\/(built-in|yours|plan|architecture)\\/([^/?]+)(\\/use)?$/.exec(hash);",
+      "const net = /^#\\/n\\/([^/?]+)$/.exec(hash);",
       "const graph = /^#\\/g\\/([^/?]+)(\\?new|\\?sketch)?$/.exec(hash);",
       'if (hash.startsWith("#/open?")) {',
       'return { name: "about" };',
     ]) expect(routes, `App.tsx no longer has the rule: ${rule}`).toContain(rule);
-    // Ten ways out of `parse` that are not the front page, and no eleventh: a new screen means a new line in doors.ts.
-    expect(routes.match(/return \{ name: "/g)).toHaveLength(11);
+    // Each new screen needs a line in doors.ts.
+    expect(routes.match(/return \{ name: "/g)).toHaveLength(12);
   });
 
   it("the page and the app read the same rules, and nothing else decides", () => {
@@ -113,6 +118,36 @@ describe("which address asks for which piece", () => {
     expect(config).toContain('return html.replace("</title>", () => `</title>\\n    ${hint}`);');
     expect(config).not.toMatch(/html\.replace\("<\/title>", `/);
     for (const rule of [FRONT, BUILT_INS]) expect("<title>x</title>".replace("</title>", () => `</title>/${rule}/`)).toBe(`<title>x</title>/${rule}/`);
+  });
+
+  it.skipIf(!existsSync(join(repoRoot, "apps/web/dist/routes.json")))("net code and documents load at their own addresses and the worker can keep them", () => {
+    const dist = join(repoRoot, "apps/web/dist");
+    const read = (file: string) => readFileSync(join(dist, file), "utf8");
+    const routes = JSON.parse(read("routes.json")) as {
+      entry: string[];
+      app: { js: string[]; css: string[] };
+      canvas: { js: string[] };
+      embed: { js: string[] };
+      later: string[];
+      netLibrary: string[];
+      netView: string[];
+      architectures: string[];
+      netReader: string[];
+    };
+    const sources = (files: string[]): string[] => files.filter((f) => f.endsWith(".js")).flatMap((f) =>
+      (JSON.parse(read(f + ".map")) as { sources: string[] }).sources);
+    const first = [...routes.entry, ...routes.app.js, ...routes.canvas.js, ...routes.embed.js];
+    expect(sources(first).filter((s) => /core\/src\/net\/|architectures\/|src\/store\/nets\.ts/.test(s))).toEqual([]);
+    expect(sources(routes.netReader)).toContainEqual(expect.stringMatching(/net\/validate\.ts$/));
+    expect(sources(routes.netReader).some((s) => /net\/picture\.ts$/.test(s))).toBe(false);
+    expect(sources(routes.architectures).filter((s) => s.endsWith(".grooph-net.json"))).toHaveLength(8);
+    expect(sources(routes.netView)).toContainEqual(expect.stringMatching(/net\/picture\.ts$/));
+    const page = read("index.html");
+    for (const file of [...routes.netLibrary, ...routes.netReader, ...routes.netView, ...routes.architectures]) {
+      expect(routes.later).toContain(file);
+      expect(routes.app.css).not.toContain(file);
+      expect(page).toContain("/grooph/" + file);
+    }
   });
 
   it.skipIf(!existsSync(join(repoRoot, "apps/web/dist/index.html")))("the built page holds the rules as they are written, character for character", () => {

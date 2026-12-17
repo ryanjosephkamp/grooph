@@ -40,7 +40,7 @@ export type ShareFlags = { base?: string; open?: boolean; out?: string };
 
 export const SHARE_HELP = `grooph share <graph | proposal set | run bundle | operation map | net> [--base <url>] [--open] [--out <file>]
 
-Turn a graph, a set of one to four candidate graphs, a recorded run or an operation map into a link
+Turn a graph, a set of one to four candidate graphs, a recorded run, an operation map, or a net into a link
 that opens it in the grooph app on any device. The document travels in the link's #fragment, which browsers
 do not send to any server; nothing is uploaded.
 
@@ -52,8 +52,8 @@ An operation map (*.grooph-map.json, docs/operation-map.md) opens as its picture
 handoffs listed. A map is never compiled, so one with rule errors still shares: the view
 shows them.
 
-A net (*.grooph-net.json) travels in a net link. The web app cannot display it yet.
-Use --out to keep the JSON, or grooph image to share the drawing.
+A net (*.grooph-net.json) opens read-only. Follow a path, open a block, or choose Keep
+to save the net on this device.
 
 Validates first and refuses a graph, or a candidate, with errors. Inlines { "file" }
 candidates, computes each candidate's shape, prints the comparison and the link with its
@@ -124,9 +124,9 @@ export async function shareCommand(io: Output, file: string, flags: ShareFlags, 
   }
 
   if (envelope.kind === "net") {
-    io.out(`${envelope.doc.id} · ${envelope.doc.name} · ${netCounts(envelope.doc).line}`);
+    io.out(`${envelope.doc.id} · ${envelope.doc.name}`);
+    io.out(`  ${netCounts(envelope.doc).line}`);
     for (const issue of validateNet(envelope.doc)) io.out(`  ${formatIssue(issue)}`);
-    io.out("The web app cannot display a shared net yet. Use grooph image for a drawing.");
   } else if (envelope.kind === "proposals") printSet(io, envelope.doc);
   else if (envelope.kind === "map") printMap(io, envelope.doc);
   else if (envelope.kind === "run") printRun(io, envelope.doc);
@@ -151,7 +151,7 @@ export async function shareCommand(io: Output, file: string, flags: ShareFlags, 
               ? canonicalizeNet(envelope.doc)
               : canonicalize(envelope.doc),
     );
-    io.out(`wrote ${shown(resolve(flags.out))} ${envelope.kind === "net" ? "(self-contained net)" : "(self-contained; import it in the app, or share that file)"}`);
+    io.out(`wrote ${shown(resolve(flags.out))} (self-contained, ready to import or share)`);
   }
 
   io.out("");

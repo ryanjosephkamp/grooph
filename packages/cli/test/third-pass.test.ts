@@ -143,7 +143,8 @@ test("third pass 5: a JSON file that is not a grooph document is named, and noth
     for (const tool of ["grooph_share", "grooph_validate", "grooph_shape", "grooph_explain", "grooph_picture", "grooph_export"]) {
       const r = await call(ctx, tool, { path: "app.json" });
       assert.equal(r.isError, true, tool);
-      assert.match(textOf(r), /^refused: The file "app\.json" is JSON, but not a grooph document: it carries none of grooph's marks \("grooph", "groophProposals", "groophMap", "groophRun"\)\. Nothing of it was read back\.\nnext: pass a \.grooph\.json file, or the document itself as "graph"$/, tool);
+      const netMark = tool === "grooph_share" ? ', "groophNet"' : "";
+      assert.equal(textOf(r), `refused: The file "app.json" is JSON, but not a grooph document: it carries none of grooph's marks ("grooph", "groophProposals", "groophMap", "groophRun"${netMark}). Nothing of it was read back.\nnext: pass a .grooph.json file, or the document itself as "graph"`, tool);
       nothingOfIt(r, tool);
     }
     nothingOfIt(await call(ctx, "grooph_apply", { path: "app.json", ops: [{ op: "setTarget", harness: "claude-code" }] }), "grooph_apply");

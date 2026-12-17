@@ -1,0 +1,180 @@
+.net-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.net-scroll {
+  container-type: size;
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+.net-frame {
+  display: flex;
+  min-height: 100%;
+}
+.net-picture {
+  flex: none;
+  margin: auto;
+  width: calc(var(--fit) * var(--zoom, 1));
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.net-picture svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: hidden;
+}
+.net-picture svg * {
+  pointer-events: none;
+}
+.net-picture [data-link] path {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.net-picture .net-target {
+  fill: transparent;
+  pointer-events: all;
+  cursor: pointer;
+}
+.net-picture.dragging * {
+  cursor: grabbing;
+}
+.net-picture .is-on {
+  opacity: 1;
+}
+.net-picture [data-block].is-on > .net-target {
+  stroke: var(--focus);
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+  rx: 6;
+}
+.net-picture [data-edge].is-on > path:first-of-type {
+  stroke: var(--focus) !important;
+  stroke-width: 3px;
+}
+.net-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.net-controls .chips {
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-width: 0;
+  flex: auto;
+}
+.net-paths {
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.net-controls .site-theme-list {
+  inset: auto auto calc(100% + 8px) 0;
+  max-height: calc(100dvh - 80px - env(safe-area-inset-bottom));
+  overflow-y: auto;
+}
+.net-controls [role="separator"] {
+  border-top: 1px solid var(--line);
+}
+.net-view :is(.btn, .icon-btn, .chip, .status) {
+  min-height: 44px;
+  min-width: 44px;
+}
+.net-view .net-controls :is(.btn, .chip, .status) {
+  flex: auto;
+  justify-content: center;
+  font-size: 14px;
+  padding: 0 8px;
+  overflow-wrap: anywhere;
+}
+.net-controls .net-paths .chip {
+  flex-shrink: 0;
+}
+.net-controls .status::before {
+  display: none;
+}
+.net-outline {
+  position: sticky;
+  left: 0;
+  padding: 16px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+}
+.net-outline p {
+  margin: 0;
+  line-height: 1.5;
+}
+.net-source {
+  display: grid;
+  font-size: 14px;
+  gap: 2px;
+}
+.net-source a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.net-outline ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.net-outline button {
+  display: block;
+  font-size: 14px;
+  text-align: left;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 6px;
+  background: transparent;
+  color: var(--ink-2);
+  border: 0;
+  border-top: 1px solid var(--line);
+  line-height: 1.45;
+  cursor: pointer;
+}
+.net-outline strong {
+  color: var(--ink);
+}
+.net-outline button:is(:hover, [aria-current]) {
+  background: var(--accent-soft);
+}
+.net-view .readonly + .readonly {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 899px) {
+  .net-view.has-sheet .net-controls {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  .editor.net-view {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 31vw, 460px);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .editor.net-view > .stage {
+    grid-column: 1;
+    grid-row: 2 / -1;
+  }
+  .editor.net-view > .sheet {
+    grid-column: 2;
+    grid-row: 2;
+    max-height: 48dvh;
+  }
+  .net-outline {
+    grid-column: 2;
+    grid-row: 3;
+    overflow: auto;
+    border-left: 1px solid var(--line);
+  }
+}

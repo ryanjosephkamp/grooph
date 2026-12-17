@@ -7,6 +7,7 @@ import { piece } from "./piece.js";
 import "./store/persist.js";
 import { loadFront } from "./ui/landing/Landing.js";
 import { Library } from "./ui/Library.js";
+import { NetScreen } from "./ui/net/doors.js";
 import { TemplatesScreen } from "./ui/templates/TemplatesScreen.js";
 
 /** The embed, fetched only when a route asks for it. */
@@ -72,19 +73,20 @@ type Route =
   | { name: "library" }
   | { name: "about" }
   | { name: "graph"; key: string; fresh: boolean; sketch: boolean }
+  | { name: "net"; key: string }
   | { name: "open"; payload: string; candidate?: string }
   | { name: "live-run" }
   | { name: "live" }
   | { name: "run"; key: string }
   | { name: "templates" }
   | { name: "embed" }
-  | { name: "template"; source: TemplateSource; id: string; use: boolean };
+  | { name: "template"; source: TemplateSource | "architecture"; id: string; use: boolean };
 
 /**
  * Hash routes, so GitHub Pages needs no rewrite rules: `#/` (the front page, the same on every device; `#/about`
  * is the same page), `#/build` (the graphs on this device and the ways to start one), `#/g/<key>`,
- * `#/open?d=<payload>[&c=<candidate>]`, `#/templates`,
- * `#/templates/<built-in|yours|plan>/<id>[/use]`, `#/run?live` (the run `grooph
+ * `#/n/<key>`, `#/open?d=<payload>[&c=<candidate>]`, `#/templates`,
+ * `#/templates/<built-in|yours|plan|architecture>/<id>[/use]`, `#/run?live` (the run `grooph
  * watch` serves), `#/live` (the sessions it serves) and `#/run/<key>` (a run
  * kept on this device). A run from a
  * link opens at `#/open?d=…` like any share.
@@ -112,8 +114,10 @@ function parse(hash: string): Route {
   if (hash === "#/about") return { name: "about" };
   if (hash === "#/templates") return { name: "templates" };
   if (hash === "#/embed" || hash.startsWith("#/embed?")) return { name: "embed" };
-  const template = /^#\/templates\/(built-in|yours|plan)\/([^/?]+)(\/use)?$/.exec(hash);
-  if (template) return { name: "template", source: template[1] as TemplateSource, id: decodeKey(template[2]!), use: template[3] !== undefined };
+  const net = /^#\/n\/([^/?]+)$/.exec(hash);
+  if (net) return { name: "net", key: decodeKey(net[1]!) };
+  const template = /^#\/templates\/(built-in|yours|plan|architecture)\/([^/?]+)(\/use)?$/.exec(hash);
+  if (template) return { name: "template", source: template[1] as TemplateSource | "architecture", id: decodeKey(template[2]!), use: template[3] !== undefined };
   // `?new`: a graph just made, with its panel open to name it; `?sketch`: the graph opened in its drawing.
   const graph = /^#\/g\/([^/?]+)(\?new|\?sketch)?$/.exec(hash);
   if (graph) return { name: "graph", key: decodeKey(graph[1]!), fresh: graph[2] === "?new", sketch: graph[2] === "?sketch" };
@@ -208,10 +212,12 @@ export function App() {
   if (!screens) return waiting(fetched);
   const { EditorScreen, LiveRun, LiveSessions, OpenScreen, StoredRun, TemplateView, UseTemplate } = screens;
   if (route.name === "graph") return <EditorScreen key={route.key} graphKey={route.key} fresh={route.fresh} sketch={route.sketch} />;
-  if (route.name === "open") return <OpenScreen payload={route.payload} candidate={route.candidate} />;
+  if (route.name === "net") return <NetScreen key={route.key} netKey={route.key} />;
+  if (route.name === "open") return <Suspense fallback={waiting("no")}><OpenScreen key={route.payload} payload={route.payload} candidate={route.candidate} /></Suspense>;
   if (route.name === "live-run") return <LiveRun />;
   if (route.name === "live") return <LiveSessions />;
   if (route.name === "run") return <StoredRun key={route.key} runKey={route.key} />;
   const key = `${route.source}/${route.id}`;
+  if (route.source === "architecture") return <NetScreen key={key} id={route.id} use={route.use} />;
   return route.use ? <UseTemplate key={key} source={route.source} id={route.id} /> : <TemplateView key={key} source={route.source} id={route.id} />;
 }

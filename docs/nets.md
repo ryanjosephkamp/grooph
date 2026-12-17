@@ -274,7 +274,17 @@ grooph apply copy.grooph-net.json ops.json --write
 
 `validate` exits with code 1 on an error. See the [rule reference](rules.md#nets) for examples. `shape` counts the blocks, links, and paths. `canonicalize` prints the JSON by default. With `--write`, it rewrites the file. `apply` tries the [operations](#5-operations) without saving unless you give `--write`. An error leaves the file alone.
 
-`share` puts the net in the link itself. The web app cannot display net links yet. Send the JSON from `--out` to someone who wants to edit it, or send an SVG or PNG to read.
+`share` puts the whole net in the link. For a long link, send the JSON from `--out` instead. Nets can open in the app, but `grooph embed` does not take them.
+
+## In the app
+
+In [Templates](https://ryanjosephkamp.github.io/grooph/#/templates), pick an architecture below the plans. **Use** asks for a name and makes a copy with a new id. In the [library](https://ryanjosephkamp.github.io/grooph/#/build), import a `.grooph-net.json` file or paste its JSON. The **Nets** list shows the copies in this browser on this device. Open the menu beside a net to duplicate or delete it.
+
+A link opens read-only. **Keep** saves a copy on this device. Anyone with the link can read the whole net, including the insides of shut blocks.
+
+Tap a block to open or shut it. A block with no insides or a link shows its details. Choose a path to fade the rest of the picture. Under **Show**, switch concrete values, formulas, notes, or the key on or off, or open or shut all blocks. **Fit** centers the whole picture in a wide column. In a narrow column, it fits the picture to the width so you can scroll down to read it. Choose a block in the outline to reveal it in the picture. The issue count opens the checks.
+
+**Export** saves the current picture as SVG or PNG (twice the width and height). The Mermaid flowchart, Markdown outline, JSON document, and **Copy link** carry the whole net. Changing the view leaves the saved document alone.
 
 ## The built-in architectures
 

@@ -1,0 +1,210 @@
+import type { IssueLike, Net } from "@grooph/core";
+import { layoutNet, netPicture, validateNet } from "@grooph/core/net";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+
+import { themes } from "../../doc/look.js";
+import { netHref, saveNet } from "../../store/nets.js";
+import { Sheet } from "../Sheet.js";
+import { AS_THE_SCREEN, Check, useMenu } from "../landing/Chrome.js";
+import { IssueList } from "../open/Details.js";
+import { details, Outline } from "./Details.js";
+import { Exports } from "./Exports.js";
+import type { Hit } from "./hits.js";
+import { defaults, pictureOptions, revealBlock, toggles, wideAt, type Folds, type Toggles } from "./options.js";
+import { Viewport, type ViewportHandle } from "./Viewport.js";
+import "./net.css";
+
+type Panel = "issues" | "export" | "share" | Hit;
+type Look = ReturnType<typeof import("../theme/themes.js").look>;
+type Props = {
+  net: Net;
+  origin: "architecture" | "link" | "device";
+  issues?: readonly IssueLike[];
+  toolbar?: ReactNode;
+  inspector?: ReactNode;
+};
+
+function useMedia(query: string) {
+  const [on, setOn] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const media = matchMedia(query);
+    const change = () => setOn(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, [query]);
+  return on;
+}
+
+/** Follow the stage, including a theme named in a link. Paper needs no theme download. */
+function useLook(stage: RefObject<HTMLElement | null>) {
+  const [look, setLook] = useState<Look>();
+  useLayoutEffect(() => {
+    const el = stage.current!;
+    const update = () => {
+      if (el.dataset.look) void themes().then((m) => { if (el.isConnected) setLook(m.look()); });
+      else setLook(undefined);
+    };
+    const observer = new MutationObserver(update);
+    observer.observe(el, { attributes: true, attributeFilter: ["data-look"] });
+    update();
+    return () => observer.disconnect();
+  }, [stage]);
+  return look;
+}
+
+function ShowMenu({ show, onChange, foldAll }: {
+  show: Toggles;
+  onChange: (next: Toggles) => void;
+  foldAll?: (open: boolean) => void;
+}) {
+  const { root, trigger, open, close, onListKey } = useMenu("net-show");
+  return (
+    <div className="site-theme" ref={root} style={AS_THE_SCREEN}>
+      <button type="button" className="btn" {...trigger}>Show</button>
+      {open && (
+        <div id="net-show" className="site-theme-list" role="menu" aria-label="Show" onKeyDown={onListKey}>
+          {(Object.keys(toggles) as (keyof Toggles)[]).map((key) => (
+            <button key={key} type="button" role="menuitemcheckbox" tabIndex={-1} aria-checked={show[key]}
+              onClick={() => onChange({ ...show, [key]: !show[key] })}>{toggles[key]}<Check /></button>
+          ))}
+          {foldAll && <>
+            <div role="separator" />
+            <button type="button" role="menuitem" tabIndex={-1} onClick={() => { close(); foldAll(true); }}>Open all</button>
+            <button type="button" role="menuitem" tabIndex={-1} onClick={() => { close(); foldAll(false); }}>Shut all</button>
+          </>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function NetView({ net, origin, issues: checked, toolbar, inspector }: Props) {
+  const beside = useMedia("(min-width: 900px)");
+  const form = useMedia("(prefers-color-scheme: dark)") ? "dark" : "light";
+  const stage = useRef<HTMLElement>(null);
+  const [wide, setWide] = useState(() => wideAt(innerWidth, true));
+  useLayoutEffect(() => {
+    const column = stage.current!;
+    const measure = () => setWide((current) => wideAt(column.clientWidth, current));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, []);
+  const view = useRef<ViewportHandle>(null);
+  const look = useLook(stage);
+  const [folds, setFolds] = useState<Folds>(new Map());
+  const [path, setPath] = useState<string>();
+  const [show, setShow] = useState(defaults);
+  const [selected, setSelected] = useState<Hit>();
+  const [panel, setPanel] = useState<Panel>();
+  const [expanded, setExpanded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+  const issues = useMemo(() => checked ?? validateNet(net), [net, checked]);
+  const options = useMemo(() => pictureOptions(show, folds, wide, path), [show, folds, wide, path]);
+  const layout = useMemo(() => layoutNet(net, options), [net, options]);
+  const svg = useMemo(() => {
+    const raw = netPicture(net, { ...options, theme: look ? "auto" : form }, layout);
+    return look ? look.picture(raw, form) : raw;
+  }, [net, options, layout, form, look]);
+  const parents = useMemo(() => new Set(net.blocks.flatMap((b) => b.parent ? [b.parent] : [])), [net]);
+  const builtIn = origin === "architecture";
+  const status = issues.some((i) => i.severity === "error") ? "error" : issues.length ? "warning" : "ok";
+  const count = `${issues.length} issue${issues.length === 1 ? "" : "s"}`;
+
+  function open(next?: Panel) {
+    setPanel(next);
+    setExpanded(false);
+  }
+  function pick(hit: Hit) {
+    setSelected(hit);
+    if (hit.kind === "block" && parents.has(hit.id)) {
+      const shut = layout.frames.some((frame) => frame.id === hit.id);
+      setFolds(new Map(folds).set(hit.id, !shut));
+      open();
+    } else open(hit);
+  }
+  function foldAll(visible: boolean) {
+    open();
+    setSelected(undefined);
+    setFolds(new Map([...parents].map((id) => [id, visible])));
+    view.current?.fit();
+  }
+  async function keep() {
+    setSaving(true);
+    try {
+      const record = await saveNet(net);
+      location.hash = netHref(record.key);
+    } catch {
+      setSaving(false);
+      setProblem("Could not save the net on this device.");
+    }
+  }
+  const outline = (
+    <Outline net={net} concrete={show.concrete} selected={selected?.kind === "block" ? selected.id : undefined}
+      onSelect={(id) => {
+        setFolds(revealBlock(net, folds, id));
+        setSelected({ kind: "block", id });
+        open();
+      }} />
+  );
+  const sheet = !panel ? undefined : typeof panel === "object" ? details(net, panel, layout, show.concrete) :
+    panel === "issues" ? {
+      title: "Validation", subtitle: count,
+      body: issues.length ? <IssueList issues={issues} /> : <p className="inspector all-clear">No issues. The net validates.</p>,
+    } : {
+      title: panel === "export" ? "Export" : "Share", subtitle: net.id,
+      body: <Exports net={net} svg={svg} shareOnly={panel === "share"} />,
+    };
+
+  return (
+    <div className={`editor viewer net-view${sheet ? " has-sheet" : ""}${expanded ? " sheet-expanded" : ""}`}>
+      <header className="topbar">
+        <a className="icon-btn" href={builtIn ? "#/templates" : "#/build"} aria-label={builtIn ? "All templates" : "Back to the library"}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" /></svg>
+        </a>
+        <div className="title-btn">
+          <span className="title-name">{net.name}</span>
+          <span className="title-sub">{builtIn ? "Architecture · read-only" : origin === "link" ? "Net · read-only" : "Net · on this device"}</span>
+        </div>
+        <button type="button" className="btn" onClick={() => open("export")}>Export</button>
+        {builtIn ? <a className="btn btn-primary" href={`#/templates/architecture/${net.id}/use`}>Use</a> :
+          origin === "link" ? <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void keep()}>Keep</button> :
+          <button type="button" className="btn btn-primary" onClick={() => open("share")}>Share</button>}
+      </header>
+      <main className="stage net-stage" ref={stage}>
+        {problem && <p className="refusal" role="alert">{problem}</p>}
+        <Viewport ref={view} svg={svg} layout={layout} wide={wide} name={net.name} onTap={pick} selected={selected}>
+          {!beside && outline}
+        </Viewport>
+        <div className="net-controls">
+          {toolbar}
+          {!!net.paths?.length && (
+            <div className="chips net-paths" role="group" aria-label="Paths">
+              {[{ id: undefined, name: "All paths" }, ...net.paths].map((p, i) => (
+                <button key={i} type="button" className={path === p.id ? "chip chip-on" : "chip"} aria-pressed={path === p.id}
+                  onClick={() => setPath(p.id)}>{p.name}</button>
+              ))}
+            </div>
+          )}
+          <div className="chips" role="group" aria-label="View">
+            <ShowMenu show={show} onChange={setShow} foldAll={parents.size ? foldAll : undefined} />
+            <button type="button" className="btn" aria-label="Zoom out" onClick={() => view.current?.zoom(0.8)}>−</button>
+            <button type="button" className="btn" aria-label="Zoom in" onClick={() => view.current?.zoom(1.25)}>+</button>
+            <button type="button" className="btn" onClick={() => view.current?.fit()}>Fit</button>
+            <button type="button" className={`status status-${status}`} aria-label={`Validation: ${count}`} onClick={() => open("issues")}>{count}</button>
+          </div>
+        </div>
+      </main>
+      {inspector}
+      {sheet && (
+        <Sheet key={sheet.title + sheet.subtitle} title={sheet.title} subtitle={sheet.subtitle} expanded={expanded}
+          onToggle={() => setExpanded(!expanded)} onClose={() => open()}>
+          {sheet.body}
+        </Sheet>
+      )}
+      {beside && outline}
+    </div>
+  );
+}

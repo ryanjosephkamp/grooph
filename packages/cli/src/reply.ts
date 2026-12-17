@@ -41,7 +41,7 @@ export const LABELS = [
   "template ", "templates:", "Summary:", "When to use:", "Not for:", "Profile:", "Shape:", "Inspired by:", "Slots:", "slot ", "slots unfilled:",
   "when:", "not for:", "shape:", "slots:",
   "graph ", "loop ", "loops:", "stop:", "gates:", "gate ", "worst case:", "applied ", "tiers:", "tiers in this package:",
-  "proposal set ", "candidate ", "map ", "run ", "by hand:", "document:", "link ", "embed:",
+  "proposal set ", "candidate ", "map ", "net ", "run ", "by hand:", "document:", "link ", "embed:",
   "picture of ", "PNG:", "no PNG:",
   "package for ", "file ", "replaced ", "changed the model of ", "model of ", "loosens ", "brakes:", "tightens a brake", "not judged:", "change ", "kickoff:",
   "plan of ", "to fix:",

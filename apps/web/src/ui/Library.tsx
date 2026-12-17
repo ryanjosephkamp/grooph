@@ -27,6 +27,7 @@ import { Glyph, hasLongGlyph } from "./Glyph.js";
 import { SiteLooks } from "./landing/Chrome.js";
 import { Landing } from "./landing/Landing.js";
 import { PersistNotice } from "./Notices.js";
+import { NetLibrary } from "./net/doors.js";
 import { piece } from "../piece.js";
 import { templateHref } from "./templates/TemplatesScreen.js";
 
@@ -263,7 +264,7 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
       {importProblem ? (
         <div className="refusal" role="alert" ref={inView}>
           <p>
-            <strong>Could not import {importProblem.name}.</strong> {importProblem.what ?? "It is not a graph document grooph can open."}
+            <strong>Could not import {importProblem.name}.</strong> {importProblem.what ?? "Choose a graph, a net, an operation map, a proposal set, a run, or Mermaid text."}
           </p>
           <pre className="issue-lines">{importProblem.issues.map(formatIssue).join("\n")}</pre>
           <button type="button" className="btn btn-small" onClick={() => setImportProblem(null)}>
@@ -293,7 +294,7 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
               )}
               <p className="muted">
                 Start one here, or import a <span className="mono">.grooph.json</span> graph, a <span className="mono">.grooph-proposals.json</span> set, a{" "}
-                <span className="mono">.grooph-run.json</span> run, a <span className="mono">.grooph-map.json</span> operation map, or Mermaid text.
+                <span className="mono">.grooph-run.json</span> run, a <span className="mono">.grooph-map.json</span> operation map, a <span className="mono">.grooph-net.json</span> net, or Mermaid text.
               </p>
             </div>
             {controls}
@@ -326,7 +327,7 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
           <p>No graphs on this device yet.</p>
           <p className="muted">
             Start a new one, or import a <span className="mono">.grooph.json</span> graph, a <span className="mono">.grooph-proposals.json</span> set, a{" "}
-            <span className="mono">.grooph-run.json</span> run, a <span className="mono">.grooph-map.json</span> operation map, or Mermaid text.
+            <span className="mono">.grooph-run.json</span> run, a <span className="mono">.grooph-map.json</span> operation map, a <span className="mono">.grooph-net.json</span> net, or Mermaid text.
           </p>
         </div>
       ) : (
@@ -431,8 +432,9 @@ export function Library({ open, front = false }: { open: (key: string, fresh?: b
         </section>
       ) : null}
 
+      <NetLibrary when={when} />
       <footer className="library-foot muted">
-        Graphs live in this browser on this device. Nothing is sent anywhere.{" "}
+        Graphs and nets live in this browser on this device. Nothing is sent anywhere.{" "}
         <a href="https://github.com/ryanjosephkamp/grooph" rel="noopener">
           Source
         </a>

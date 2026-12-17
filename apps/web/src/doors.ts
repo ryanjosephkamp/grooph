@@ -13,7 +13,7 @@
  * The front page's own picture and tiles (`ui/landing/front.ts`): at every address that is the front page's, which
  * is every address that is not another screen's (`parse` in `App.tsx`), so this says what the other screens' are.
  */
-export const FRONT = String.raw`^(?!#\/(?:build$|run\?live$|live$|run\/[^?]+$|templates$|embed(?:\?|$)|templates\/(?:built-in|yours|plan)\/[^/?]+(?:\/use)?$|g\/[^/?]+(?:\?new|\?sketch)?$|open\?))`;
+export const FRONT = String.raw`^(?!#\/(?:build$|run\?live$|live$|run\/[^?]+$|templates$|embed(?:\?|$)|templates\/(?:built-in|yours|plan|architecture)\/[^/?]+(?:\/use)?$|n\/[^/?]+$|g\/[^/?]+(?:\?new|\?sketch)?$|open\?))`;
 
 /** The built-in templates (`doc/builtins.ts`): the list, and a built-in template's view and its Use form. */
 export const BUILT_INS = String.raw`^#\/templates(?:$|\/built-in\/[^/?]+(?:\/use)?$)`;
