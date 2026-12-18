@@ -1,6 +1,6 @@
 # Nets: machine-learning architectures and pipelines in grooph
 
-grooph draws two kinds of document today. A **graph** (`.grooph.json`, [graph-ir.md](docs/graph-ir.md)) is one session: agents, people's steps, checks, gates, loops, and the stops on those loops. An **operation map** (`.grooph-map.json`, [operation-map.md](docs/operation-map.md)) is one level up: sessions in lanes and the handoffs between them.
+Before nets, grooph drew two kinds of document. A **graph** (`.grooph.json`, [graph-ir.md](docs/graph-ir.md)) is one session: agents, people's steps, checks, gates, loops, and the stops on those loops. An **operation map** (`.grooph-map.json`, [operation-map.md](docs/operation-map.md)) is one level up: sessions in lanes and the handoffs between them.
 
 Neither fits a neural network. A Transformer layer has no agents, no gates, and no stops; what it has is blocks of known kinds (attention, normalization, a feed-forward network), tensors of known shapes flowing between them, residual connections that jump over a block, a stack repeated N times, and blocks that are themselves small networks. A training pipeline adds a dataset, a loss, and an optimizer whose update goes back into the model. The figures in papers such as "Attention Is All You Need" are graphs of exactly this kind.
 
@@ -254,7 +254,7 @@ All of a net's code sits in files of its own: `packages/core/src/net/` (types, s
 - `packages/cli/browser/index.ts` recognizes the `groophNet` key. `net-drawer.ts` supplies the net checks, options, and picture.
 - The web app's router adds `#/n/<key>`, the open screen sends a net envelope to the net view, the library lists nets, and the templates screen adds its section.
 
-Sketching work developed on another branch can merge with few conflicts and has two places to plug in:
+Sketching has two places to plug in:
 
 - **Strokes to a net.** The sketch view already turns a drawing into Mermaid text. A net's Mermaid carries each block's family as a class, so a reader that maps those classes back to kinds (`readNetMermaid`, not built yet) turns a sketch into a net, and recognizing a sketched shape as a kind (a circle with a plus as an `add`) can be added there without touching the rest.
 - **Edits.** Anything that changes a net, a canvas with drag and drop included, goes through `net/ops.ts`, so a sketch-driven editor and the inspector editor share one vocabulary and one set of checks.
