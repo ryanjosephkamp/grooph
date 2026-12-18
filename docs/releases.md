@@ -2,9 +2,7 @@
 
 Each version of grooph, newest first: its date and what changed for a person using it. A version is a [tag on the repository](https://github.com/ryanjosephkamp/grooph/tags). To install or update, follow the [quickstart](quickstart.md).
 
-## Unreleased
-
-The site has these now. The `grooph` command and the npm package get them in the next version; until then, the commands below run from a clone of the repository.
+## 0.6.0 · December 19, 2026
 
 - **Nets**, a third kind of document beside graphs and operation maps, for machine-learning architectures and pipelines ([nets](nets.md)). Blocks are the parts, links say what passes between them and in what shape, and paths such as training and inference pick out a route. Blocks nest, repeat in series or in parallel, and share or freeze weights. The checks follow each tensor's shape through the net.
 - **Eight architectures** to start from: the Transformer, GPT-2 small, ResNet blocks, U-Net, an image classifier, a variational autoencoder, denoising diffusion, and retrieval-augmented generation, each with its paths and sources ([the built-in architectures](nets.md#the-built-in-architectures)). `grooph template list` shows them after the plans, and `grooph template use transformer` saves a copy.
