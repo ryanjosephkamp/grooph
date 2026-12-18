@@ -1,0 +1,168 @@
+{
+  "groophNet": 0,
+  "id": "projections-example",
+  "name": "Inputs to attention",
+  "version": 1,
+  "sources": [
+    {
+      "title": "Attention Is All You Need",
+      "authors": "Vaswani et al.",
+      "year": 2017,
+      "figure": "Figure 1"
+    }
+  ],
+  "symbols": [
+    {
+      "name": "d_k",
+      "value": "64",
+      "meaning": "Width of each key"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "tokens",
+      "kind": "input",
+      "name": "Tokens"
+    },
+    {
+      "id": "embed",
+      "kind": "embedding",
+      "name": "Token embedding"
+    },
+    {
+      "id": "scale",
+      "kind": "input",
+      "name": "Scale"
+    },
+    {
+      "id": "scaled",
+      "kind": "multiply"
+    },
+    {
+      "id": "position",
+      "kind": "positional-encoding",
+      "name": "Position"
+    },
+    {
+      "id": "sum",
+      "kind": "add"
+    },
+    {
+      "id": "projections",
+      "kind": "block",
+      "name": "Projections",
+      "collapsed": true,
+      "note": "One projection for each input to attention."
+    },
+    {
+      "id": "query",
+      "kind": "linear",
+      "name": "Query",
+      "parent": "projections",
+      "params": {
+        "width": "d_k"
+      }
+    },
+    {
+      "id": "key",
+      "kind": "linear",
+      "name": "Key",
+      "parent": "projections",
+      "params": {
+        "width": "d_k"
+      }
+    },
+    {
+      "id": "value",
+      "kind": "linear",
+      "name": "Value",
+      "parent": "projections",
+      "params": {
+        "width": "d_k"
+      }
+    },
+    {
+      "id": "attention",
+      "kind": "attention",
+      "params": {
+        "masked": true
+      }
+    },
+    {
+      "id": "result",
+      "kind": "output",
+      "name": "Result"
+    }
+  ],
+  "links": [
+    {
+      "id": "tokens-to-embed",
+      "from": "tokens",
+      "to": "embed"
+    },
+    {
+      "id": "embed-to-scaled",
+      "from": "embed",
+      "to": "scaled"
+    },
+    {
+      "id": "scale-to-scaled",
+      "from": "scale",
+      "to": "scaled"
+    },
+    {
+      "id": "scaled-to-sum",
+      "from": "scaled",
+      "to": "sum"
+    },
+    {
+      "id": "position-to-sum",
+      "from": "position",
+      "to": "sum"
+    },
+    {
+      "id": "sum-to-query",
+      "from": "sum",
+      "to": "query",
+      "label": "Q"
+    },
+    {
+      "id": "sum-to-key",
+      "from": "sum",
+      "to": "key",
+      "label": "K"
+    },
+    {
+      "id": "sum-to-value",
+      "from": "sum",
+      "to": "value",
+      "label": "V"
+    },
+    {
+      "id": "query-to-attention",
+      "from": "query",
+      "to": "attention",
+      "shape": "B × n × d_k",
+      "label": "Q"
+    },
+    {
+      "id": "key-to-attention",
+      "from": "key",
+      "to": "attention",
+      "shape": "B × n × d_k",
+      "label": "K"
+    },
+    {
+      "id": "value-to-attention",
+      "from": "value",
+      "to": "attention",
+      "shape": "B × n × d_k",
+      "label": "V"
+    },
+    {
+      "id": "attention-to-result",
+      "from": "attention",
+      "to": "result"
+    }
+  ]
+}

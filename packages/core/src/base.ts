@@ -26,7 +26,7 @@ export * from "./ops/index.js";
 export * from "./template.js";
 export { closest, didYouMean } from "./suggest.js";
 export * from "./proposals.js";
-export * from "./share.js";
+export * from "./share-viewer.js";
 export { proposalSetSchema, proposalsJsonSchema, PROPOSALS_SCHEMA_ID } from "./schema/proposals.js";
 export * from "./runs.js";
 export * from "./replay.js";

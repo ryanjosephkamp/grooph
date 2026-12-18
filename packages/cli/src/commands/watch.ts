@@ -5,6 +5,7 @@ import { extname, join, resolve, sep } from "node:path";
 
 import { isQuiet, parseMapText, sessionLine, type LiveView } from "@grooph/core";
 
+import { asNet, refuseNet } from "./net.js";
 import { EVENTS_DIR, ownSources, readLive, storeLine, type EventSource } from "../events-io.js";
 import { readText } from "../io.js";
 import { appDir } from "../paths.js";
@@ -236,7 +237,9 @@ export type WatchEnv = { openUrl: OpenUrl; signal?: AbortSignal; env?: NodeJS.Pr
 /** `grooph watch [--events <source>]... [--map <operation map>] [--port 4174] [--host 127.0.0.1] [--open]` (docs/subagents.md §6). `follow` is the lab's: see `Follow`. */
 export async function watchCommand(io: Output, flags: { port: number; host: string; open: boolean; sessions?: boolean; events?: EventSource[]; map?: string }, env: WatchEnv, follow?: Follow): Promise<number> {
   if (flags.map !== undefined) {
-    const parsed = parseMapText(readText(flags.map));
+    const text = readText(flags.map);
+    if (asNet(text)) return refuseNet(io, "watch");
+    const parsed = parseMapText(text);
     if (!parsed.map) {
       io.err(`grooph: --map ${flags.map} is not an operation map grooph can read (grooph validate ${flags.map} says why)`);
       return 1;

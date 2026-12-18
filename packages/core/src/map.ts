@@ -6,7 +6,7 @@
  * compiles one, because a map is never run.
  */
 
-import { overLimit } from "./limits.js";
+import { overGraphOrMapLimit } from "./limits.js";
 import type { Severity } from "./issues.js";
 import { nearestIds } from "./parse.js";
 import type { UnknownKey } from "./schema/dsl.js";
@@ -59,7 +59,7 @@ export type MapParseResult = { map?: OperationMap; issues: MapIssue[] };
 /** Check an unknown JSON value against the map schema: `E_SCHEMA` issues naming the path, or the map. */
 export function parseMap(json: unknown): MapParseResult {
   // A map over grooph's size caps is refused before anything else reads it (limits.ts).
-  const over = overLimit(json, "map");
+  const over = overGraphOrMapLimit(json, "map");
   if (over) return { issues: [issue("E_SCHEMA", `${over.path}: ${over.message}`, [])] };
   const found: { path: string; message: string }[] = [];
   mapSchema.check(json, "", found);

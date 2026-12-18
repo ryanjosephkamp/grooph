@@ -1,0 +1,26 @@
+{
+  "groophNet": 0,
+  "id": "missing-count",
+  "name": "Unknown repeat count",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input",
+      "name": "Features"
+    },
+    {
+      "id": "scores",
+      "kind": "linear",
+      "name": "Class scores",
+      "repeat": "N"
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-scores",
+      "from": "features",
+      "to": "scores"
+    }
+  ]
+}

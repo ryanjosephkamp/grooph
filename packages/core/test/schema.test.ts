@@ -10,9 +10,10 @@ import { test } from "node:test";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
 
+import { netJsonSchema } from "../src/net/schema.js";
 import { parseGraphText } from "../src/parse.js";
 import { graphJsonSchema, SCHEMA_ID } from "../src/schema/graph.js";
-import { SCHEMA_PATH } from "../src/schema/path.js";
+import { NET_SCHEMA_PATH, SCHEMA_PATH } from "../src/schema/path.js";
 import { invalidFixtures, read, validFixtures } from "./helpers.js";
 
 test("the committed schema is what the types generate", () => {
@@ -21,6 +22,7 @@ test("the committed schema is what the types generate", () => {
     graphJsonSchema(),
     "schema/grooph-0.schema.json is stale: run `pnpm --filter @grooph/core run schema:write`",
   );
+  assert.equal(read(NET_SCHEMA_PATH), netJsonSchema(), "schema/grooph-net-0.schema.json is stale: run `pnpm --filter @grooph/core run schema:write`");
 });
 
 test("the schema is a valid 2020-12 schema", () => {

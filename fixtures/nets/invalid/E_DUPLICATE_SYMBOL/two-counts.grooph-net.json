@@ -1,0 +1,34 @@
+{
+  "groophNet": 0,
+  "id": "two-counts",
+  "name": "Two counts for one stack",
+  "version": 1,
+  "symbols": [
+    {
+      "name": "N",
+      "value": "4"
+    },
+    {
+      "name": "N",
+      "value": "6"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input"
+    },
+    {
+      "id": "scores",
+      "kind": "linear",
+      "repeat": "N"
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-scores",
+      "from": "features",
+      "to": "scores"
+    }
+  ]
+}

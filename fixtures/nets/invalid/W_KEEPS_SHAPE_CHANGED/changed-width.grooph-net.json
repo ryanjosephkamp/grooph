@@ -1,0 +1,36 @@
+{
+  "groophNet": 0,
+  "id": "changed-width",
+  "name": "Normalization changes width",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input",
+      "name": "Features"
+    },
+    {
+      "id": "norm",
+      "kind": "norm"
+    },
+    {
+      "id": "scores",
+      "kind": "linear",
+      "name": "Class scores"
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-norm",
+      "from": "features",
+      "to": "norm",
+      "shape": "B × 64"
+    },
+    {
+      "id": "norm-to-scores",
+      "from": "norm",
+      "to": "scores",
+      "shape": "B × 16"
+    }
+  ]
+}

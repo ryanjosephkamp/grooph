@@ -1,5 +1,6 @@
 import { estimateShape, formatIssue, isPlan, parseGraphText, type Graph, type Stop } from "@grooph/core";
 
+import { asNet, refuseNet } from "./net.js";
 import { readText } from "../io.js";
 import { plural, printNext, type Output } from "../print.js";
 
@@ -112,7 +113,9 @@ export function explainLines(e: Explained): string[] {
 
 /** `grooph explain <file> [--json]`: plain words for what a graph's brakes are. */
 export function explainCommand(io: Output, file: string, flags: { json?: boolean } = {}): number {
-  const parsed = parseGraphText(readText(file));
+  const input = readText(file);
+  if (asNet(input)) return refuseNet(io, "explain");
+  const parsed = parseGraphText(input);
   if (!parsed.doc) {
     io.err(`grooph: ${file} is not a graph document`);
     for (const issue of parsed.issues) io.err(formatIssue(issue));

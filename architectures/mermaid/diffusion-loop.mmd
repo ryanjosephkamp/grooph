@@ -1,0 +1,43 @@
+%% grooph mermaid: Denoising diffusion
+%% Params, paths, symbols, broadcast, stopGradient, and parallel live only in the net document.
+flowchart TB
+  n_data("Images x₀")
+  n_epsilon("Noise ε")
+  n_train_t("Step t")
+  n_noising("Add noise")
+  n_initial("Noise x_T")
+  n_state(["x_t"])
+  n_t(["Step t"])
+  n_unet("U-Net")
+  n_loss("Noise loss")
+  n_optimizer("Optimizer")
+  n_z("Noise z")
+  n_reverse("Reverse step")
+  n_output(["Image x₀"])
+  n_data -->|"B × C × H × W"| n_noising
+  n_epsilon -->|"B × C × H × W"| n_noising
+  n_train_t -->|"B"| n_noising
+  n_noising -->|"x_t · B × C × H × W"| n_unet
+  n_train_t -.->|"B"| n_unet
+  n_unet -->|"ε_θ · B × C × H × W"| n_loss
+  n_epsilon -->|"ε · B × C × H × W"| n_loss
+  n_loss -.->|"∇θ L"| n_optimizer
+  n_optimizer -.-> n_unet
+  n_initial -->|"B × C × H × W"| n_state
+  n_state -->|"B × C × H × W"| n_unet
+  n_t -.->|"B"| n_unet
+  n_state -->|"B × C × H × W"| n_reverse
+  n_unet -->|"ε_θ · B × C × H × W"| n_reverse
+  n_t -.->|"B"| n_reverse
+  n_t -.->|"B"| n_z
+  n_z -->|"B × C × H × W"| n_reverse
+  n_reverse -.->|"t = T … 2 · B × C × H × W"| n_state
+  n_reverse -->|"t = 1 · B × C × H × W"| n_output
+  classDef pipeline fill:#fdfefe,stroke:#0f7c8c,color:#1a201e
+  class n_data,n_unet,n_loss,n_optimizer pipeline
+  classDef sampling fill:#fdfefe,stroke:#7a4cc2,color:#1a201e
+  class n_epsilon,n_train_t,n_initial,n_z,n_reverse sampling
+  classDef math fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_noising math
+  classDef ends fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_state,n_t,n_output ends

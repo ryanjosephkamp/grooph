@@ -36,15 +36,20 @@ A PNG (`--out flaky.png`) needs the optional renderer, which npm installs where 
 
 ## On a page, without an iframe
 
-From version 0.5.0, the package carries a script that draws a diagram straight into any page, as SVG, with nothing fetched:
+Serve the scripts from `dist/browser/` alongside the page. The first draws graphs and operation maps as inline SVG. Nets have a separate script so a page that never draws a net never loads the code for one.
 
 ```html
-<pre class="grooph">{ "grooph": 0, "id": "review", … }</pre>
-<script src="https://cdn.jsdelivr.net/npm/grooph@0.5.0/dist/browser/grooph.global.js"></script>
+<pre class="grooph">
+{ "groophNet": 0, "id": "example", "name": "Input to output", "version": 1,
+  "blocks": [{ "id": "in", "kind": "input" }, { "id": "out", "kind": "output" }],
+  "links": [{ "id": "data", "from": "in", "to": "out" }] }
+</pre>
+<script src="./grooph.global.js"></script>
+<script src="./grooph-net.global.js"></script>
 <script>grooph.drawAll();</script>
 ```
 
-`import { render, mount, drawAll } from "grooph/browser"` gives the same in a bundler or Node. See [the pictures page](https://ryanjosephkamp.github.io/grooph/docs/exports/#on-any-page-without-an-iframe).
+In a bundler or Node, use `import { render, mount, drawAll } from "grooph/browser"` and add `import "grooph/browser/net"` for nets. See [the pictures page](https://ryanjosephkamp.github.io/grooph/docs/exports/#on-any-page-without-an-iframe).
 
 ## With an agent
 

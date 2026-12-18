@@ -1,0 +1,204 @@
+{
+  "groophNet": 0,
+  "id": "heads",
+  "name": "Multi-head attention",
+  "version": 1,
+  "symbols": [
+    {
+      "name": "h",
+      "value": "8",
+      "meaning": "Attention heads"
+    }
+  ],
+  "paths": [
+    {
+      "id": "masked",
+      "name": "Masked"
+    },
+    {
+      "id": "full",
+      "name": "Full context"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "tokens",
+      "kind": "input",
+      "name": "Tokens"
+    },
+    {
+      "id": "head",
+      "kind": "block",
+      "name": "Attention head",
+      "repeat": "h",
+      "parallel": true
+    },
+    {
+      "id": "q",
+      "kind": "linear",
+      "name": "Query",
+      "parent": "head"
+    },
+    {
+      "id": "k",
+      "kind": "linear",
+      "name": "Key",
+      "parent": "head"
+    },
+    {
+      "id": "v",
+      "kind": "linear",
+      "name": "Value",
+      "parent": "head"
+    },
+    {
+      "id": "scaled",
+      "kind": "attention",
+      "name": "Scaled dot-product attention",
+      "parent": "head"
+    },
+    {
+      "id": "dot",
+      "kind": "op",
+      "name": "Dot product",
+      "parent": "scaled",
+      "formula": "QKᵀ / √d_k"
+    },
+    {
+      "id": "bias",
+      "kind": "input",
+      "name": "Bias",
+      "parent": "scaled"
+    },
+    {
+      "id": "mask",
+      "kind": "input",
+      "name": "Mask",
+      "parent": "scaled",
+      "paths": [
+        "masked"
+      ]
+    },
+    {
+      "id": "biased",
+      "kind": "add",
+      "name": "Masked scores",
+      "parent": "scaled",
+      "paths": [
+        "masked"
+      ],
+      "note": "Hide future positions."
+    },
+    {
+      "id": "weights",
+      "kind": "softmax",
+      "parent": "scaled"
+    },
+    {
+      "id": "product",
+      "kind": "op",
+      "name": "Weighted sum",
+      "parent": "scaled"
+    },
+    {
+      "id": "concat",
+      "kind": "concat",
+      "name": "Concat"
+    },
+    {
+      "id": "out",
+      "kind": "linear",
+      "name": "Output projection"
+    }
+  ],
+  "links": [
+    {
+      "id": "tokens-to-q",
+      "from": "tokens",
+      "to": "q",
+      "label": "Q"
+    },
+    {
+      "id": "tokens-to-k",
+      "from": "tokens",
+      "to": "k",
+      "label": "K"
+    },
+    {
+      "id": "tokens-to-v",
+      "from": "tokens",
+      "to": "v",
+      "label": "V"
+    },
+    {
+      "id": "q-to-dot",
+      "from": "q",
+      "to": "dot"
+    },
+    {
+      "id": "k-to-dot",
+      "from": "k",
+      "to": "dot"
+    },
+    {
+      "id": "v-to-product",
+      "from": "v",
+      "to": "product"
+    },
+    {
+      "id": "dot-to-biased",
+      "from": "dot",
+      "to": "biased",
+      "paths": [
+        "masked"
+      ]
+    },
+    {
+      "id": "bias-to-biased",
+      "from": "bias",
+      "to": "biased",
+      "paths": [
+        "masked"
+      ]
+    },
+    {
+      "id": "mask-to-biased",
+      "from": "mask",
+      "to": "biased",
+      "paths": [
+        "masked"
+      ]
+    },
+    {
+      "id": "biased-to-weights",
+      "from": "biased",
+      "to": "weights",
+      "paths": [
+        "masked"
+      ]
+    },
+    {
+      "id": "dot-to-weights",
+      "from": "dot",
+      "to": "weights",
+      "paths": [
+        "full"
+      ]
+    },
+    {
+      "id": "weights-to-product",
+      "from": "weights",
+      "to": "product"
+    },
+    {
+      "id": "product-to-concat",
+      "from": "product",
+      "to": "concat"
+    },
+    {
+      "id": "concat-to-out",
+      "from": "concat",
+      "to": "out"
+    }
+  ]
+}

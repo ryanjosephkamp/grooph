@@ -2,6 +2,21 @@
 
 Each version of grooph, newest first: its date and what changed for a person using it. A version is a [tag on the repository](https://github.com/ryanjosephkamp/grooph/tags). To install or update, follow the [quickstart](quickstart.md).
 
+## Unreleased
+
+The site has these now. The `grooph` command and the npm package get them in the next version; until then, the commands below run from a clone of the repository.
+
+- **Nets**, a third kind of document beside graphs and operation maps, for machine-learning architectures and pipelines ([nets](nets.md)). Blocks are the parts, links say what passes between them and in what shape, and paths such as training and inference pick out a route. Blocks nest, repeat in series or in parallel, and share or freeze weights. The checks follow each tensor's shape through the net.
+- **Eight architectures** to start from: the Transformer, GPT-2 small, ResNet blocks, U-Net, an image classifier, a variational autoencoder, denoising diffusion, and retrieval-augmented generation, each with its paths and sources ([the built-in architectures](nets.md#the-built-in-architectures)). `grooph template list` shows them after the plans, and `grooph template use transformer` saves a copy.
+- **Nets in the app** ([in the app](nets.md#in-the-app)). Templates shows the eight architectures, and the library keeps nets beside graphs on the device. A net opens with its paths, switches for values, formulas, notes, and the key, zoom, blocks that open and shut, and an outline. It can be edited there: select a block or link and change it, add, connect, and delete, with undo, redo, and checks as you go. A shared link opens read-only, and **Keep** saves a copy to edit.
+- **Commands that take a net:** `validate`, `shape`, `canonicalize`, `apply`, `image` (SVG or PNG, by path, with formulas and themes), `outline`, `mermaid`, and `share` ([commands](nets.md#commands)).
+- **Nets on a page** use a separate script so a page that never draws a net never loads the code for one. For nets, load both files from `dist/browser/` or add `import "grooph/browser/net"` to a page that imports `grooph/browser` ([on any page](exports.md#on-any-page-without-an-iframe)).
+
+```html
+<script src="./grooph.global.js"></script>
+<script src="./grooph-net.global.js"></script>
+```
+
 ## 0.5.0 · November 1, 2026
 
 - **Mermaid in and out.** `grooph mermaid` gives each loop one note that lists its stops, so Mermaid renderers draw it compactly. `grooph mermaid --agentflow` writes Mermaid's `agentflow-beta` syntax, which Mermaid labels beta. `grooph import`, and Mermaid text in the app's **Paste a document** and **Import a file**, read a flowchart or an agentflow into a diagram and say what they guessed ([pictures](exports.md)).

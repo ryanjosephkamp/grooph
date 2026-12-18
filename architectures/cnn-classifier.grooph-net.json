@@ -1,0 +1,320 @@
+{
+  "groophNet": 0,
+  "id": "cnn-classifier",
+  "name": "Image classifier",
+  "version": 1,
+  "description": "This modern adaptation of LeNet-5 classifies 28 × 28 grayscale images. It uses ReLU, max pooling, and a linear classifier trained with cross-entropy.",
+  "sources": [
+    {
+      "title": "Gradient-Based Learning Applied to Document Recognition",
+      "authors": "LeCun et al.",
+      "year": 1998,
+      "url": "https://doi.org/10.1109/5.726791"
+    }
+  ],
+  "symbols": [
+    {
+      "name": "B",
+      "meaning": "batch size"
+    }
+  ],
+  "paths": [
+    {
+      "id": "train",
+      "name": "Training"
+    },
+    {
+      "id": "infer",
+      "name": "Inference"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "image",
+      "kind": "input",
+      "name": "Grayscale image"
+    },
+    {
+      "id": "classifier",
+      "kind": "model",
+      "name": "Classifier",
+      "note": "LeNet-5 used 32 × 32 inputs, scaled tanh, learned average subsampling, and sparse connections in the second convolution. Here, every filter sees every input channel. The last pool yields 256 features instead of 400. We omit the 84-unit hidden layer and replace the radial basis outputs with logits."
+    },
+    {
+      "id": "stage-1",
+      "kind": "block",
+      "name": "6 channels",
+      "parent": "classifier",
+      "collapsed": true
+    },
+    {
+      "id": "conv-1",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "stage-1",
+      "params": {
+        "channels": 6,
+        "kernel": "5 × 5",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "relu-1",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "stage-1",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "pool-1",
+      "kind": "pool",
+      "name": "Max pool",
+      "parent": "stage-1",
+      "params": {
+        "kernel": "2 × 2",
+        "op": "max",
+        "padding": 0,
+        "stride": 2
+      }
+    },
+    {
+      "id": "stage-2",
+      "kind": "block",
+      "name": "16 channels",
+      "parent": "classifier",
+      "collapsed": true
+    },
+    {
+      "id": "conv-2",
+      "kind": "conv",
+      "name": "Convolution",
+      "parent": "stage-2",
+      "params": {
+        "channels": 16,
+        "kernel": "5 × 5",
+        "padding": 0,
+        "stride": 1
+      }
+    },
+    {
+      "id": "relu-2",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "stage-2",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "pool-2",
+      "kind": "pool",
+      "name": "Max pool",
+      "parent": "stage-2",
+      "params": {
+        "kernel": "2 × 2",
+        "op": "max",
+        "padding": 0,
+        "stride": 2
+      }
+    },
+    {
+      "id": "flatten",
+      "kind": "reshape",
+      "name": "Flatten",
+      "parent": "classifier",
+      "formula": "16 × 4 × 4 = 256"
+    },
+    {
+      "id": "hidden",
+      "kind": "linear",
+      "name": "Linear",
+      "parent": "classifier",
+      "params": {
+        "in": 256,
+        "out": 120
+      }
+    },
+    {
+      "id": "relu",
+      "kind": "activation",
+      "name": "ReLU",
+      "parent": "classifier",
+      "params": {
+        "fn": "ReLU"
+      }
+    },
+    {
+      "id": "logits",
+      "kind": "linear",
+      "name": "Logits",
+      "parent": "classifier",
+      "params": {
+        "in": 120,
+        "out": 10
+      }
+    },
+    {
+      "id": "labels",
+      "kind": "input",
+      "name": "Class labels",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "cross-entropy",
+      "kind": "loss",
+      "name": "Cross-entropy",
+      "formula": "L = −log softmax(logits)[label]",
+      "paths": [
+        "train"
+      ],
+      "note": "Cross-entropy takes logits and applies the softmax itself. Average the loss over the batch before backpropagation."
+    },
+    {
+      "id": "optimizer",
+      "kind": "optimizer",
+      "name": "Optimizer",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "softmax",
+      "kind": "softmax",
+      "name": "Softmax",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "probabilities",
+      "kind": "output",
+      "name": "Class probabilities",
+      "paths": [
+        "infer"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "image-to-conv-1",
+      "from": "image",
+      "to": "conv-1",
+      "shape": "B × 1 × 28 × 28"
+    },
+    {
+      "id": "conv-1-to-relu-1",
+      "from": "conv-1",
+      "to": "relu-1",
+      "shape": "B × 6 × 24 × 24"
+    },
+    {
+      "id": "relu-1-to-pool-1",
+      "from": "relu-1",
+      "to": "pool-1",
+      "shape": "B × 6 × 24 × 24"
+    },
+    {
+      "id": "pool-1-to-conv-2",
+      "from": "pool-1",
+      "to": "conv-2",
+      "shape": "B × 6 × 12 × 12"
+    },
+    {
+      "id": "conv-2-to-relu-2",
+      "from": "conv-2",
+      "to": "relu-2",
+      "shape": "B × 16 × 8 × 8"
+    },
+    {
+      "id": "relu-2-to-pool-2",
+      "from": "relu-2",
+      "to": "pool-2",
+      "shape": "B × 16 × 8 × 8"
+    },
+    {
+      "id": "pool-2-to-flatten",
+      "from": "pool-2",
+      "to": "flatten",
+      "shape": "B × 16 × 4 × 4"
+    },
+    {
+      "id": "flatten-to-hidden",
+      "from": "flatten",
+      "to": "hidden",
+      "shape": "B × 256"
+    },
+    {
+      "id": "hidden-to-relu",
+      "from": "hidden",
+      "to": "relu",
+      "shape": "B × 120"
+    },
+    {
+      "id": "relu-to-logits",
+      "from": "relu",
+      "to": "logits",
+      "shape": "B × 120"
+    },
+    {
+      "id": "labels-to-cross-entropy",
+      "from": "labels",
+      "to": "cross-entropy",
+      "shape": "B",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "logits-to-cross-entropy",
+      "from": "logits",
+      "to": "cross-entropy",
+      "shape": "B × 10",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "cross-entropy-to-optimizer",
+      "from": "cross-entropy",
+      "to": "optimizer",
+      "label": "∇θ L",
+      "role": "gradient",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "optimizer-to-classifier",
+      "from": "optimizer",
+      "to": "classifier",
+      "role": "update",
+      "back": true,
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "logits-to-softmax",
+      "from": "logits",
+      "to": "softmax",
+      "shape": "B × 10",
+      "paths": [
+        "infer"
+      ]
+    },
+    {
+      "id": "softmax-to-probabilities",
+      "from": "softmax",
+      "to": "probabilities",
+      "shape": "B × 10",
+      "paths": [
+        "infer"
+      ]
+    }
+  ]
+}

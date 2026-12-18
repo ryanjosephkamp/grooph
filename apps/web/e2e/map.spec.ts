@@ -20,6 +20,18 @@ const linkFor = (map: OperationMap): string => `./#/open?d=${encodeSharePayload(
 const SAMPLE = "valid/a-product-team-first-draft.grooph-map.json";
 const sheet = (page: import("@playwright/test").Page) => page.locator("aside.sheet");
 
+test("a failed map screen can be fetched on the next request", async ({ page }) => {
+  let unavailable = true;
+  await page.route("**/assets/MapView-*.js*", (route) => unavailable ? route.abort() : route.continue());
+  await page.goto(linkFor(mapOf(SAMPLE)));
+  const retry = page.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  unavailable = false;
+  await retry.click();
+  await expect(page.locator(".title-name")).toHaveText("A product team, first draft");
+  await expect(page.locator(".map-picture svg").first()).toBeVisible();
+});
+
 test("the sample map opens from a link as its picture: every session and handoff, readable on a phone without zooming", async ({ page }) => {
   const map = mapOf(SAMPLE);
   await page.goto(linkFor(map));

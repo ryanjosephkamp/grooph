@@ -1,0 +1,77 @@
+%% grooph mermaid: GPT-2 small
+%% Params, paths, symbols, broadcast, stopGradient, and parallel live only in the net document.
+flowchart TB
+  n_prompt(["Initial tokens"])
+  n_tokens(["Token sequence"])
+  n_token_embedding("Token embedding")
+  n_position("Position embedding")
+  n_embedding_sum(("Add"))
+  subgraph n_decoder["Decoder block × N"]
+    n_block_input(["Block input"])
+    n_attn_norm("Layer norm")
+    n_masked_attn("Masked self-attention")
+    n_attn_add(("Add"))
+    n_mlp_norm("Layer norm")
+    subgraph n_mlp["MLP"]
+      n_expand("Linear")
+      n_gelu("GELU")
+      n_project("Linear")
+      n_expand -->|"B × n × d_ff"| n_gelu
+      n_gelu -->|"B × n × d_ff"| n_project
+    end
+    n_mlp_add(("Add"))
+    n_block_input -->|"B × n × d_model"| n_attn_norm
+    n_attn_norm -->|"B × n × d_model"| n_masked_attn
+    n_masked_attn -->|"B × n × d_model"| n_attn_add
+    n_attn_add -->|"B × n × d_model"| n_mlp_norm
+    n_mlp_norm -->|"B × n × d_model"| n_expand
+    n_project -->|"B × n × d_model"| n_mlp_add
+    n_block_input ==>|"B × n × d_model"| n_attn_add
+    n_attn_add ==>|"B × n × d_model"| n_mlp_add
+  end
+  n_final_norm("Final layer norm")
+  n_lm_head("Language model head")
+  n_targets(["Next tokens"])
+  n_loss("Cross-entropy")
+  n_softmax("Vocabulary softmax")
+  n_sample("Sample a token")
+  n_append("Append token")
+  n_generated(["Generated token"])
+  n_optimizer("Optimizer")
+  n_prompt -->|"B × n"| n_tokens
+  n_tokens -->|"B × n"| n_token_embedding
+  n_token_embedding -->|"B × n × d_model"| n_embedding_sum
+  n_position -->|"B × n × d_model"| n_embedding_sum
+  n_embedding_sum -->|"B × n × d_model"| n_block_input
+  n_mlp_add -->|"B × n × d_model"| n_final_norm
+  n_final_norm -->|"B × n × d_model"| n_lm_head
+  n_lm_head -->|"B × n × V"| n_loss
+  n_targets -->|"B × n"| n_loss
+  n_lm_head -->|"B × n × V"| n_softmax
+  n_softmax -->|"B × n × V"| n_sample
+  n_sample -->|"B × 1"| n_append
+  n_tokens -->|"B × n"| n_append
+  n_append -.->|"B × n_next"| n_tokens
+  n_sample -->|"B × 1"| n_generated
+  n_loss -.->|"∇θ L"| n_optimizer
+  n_optimizer -.-> n_decoder
+  classDef ends fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_prompt,n_tokens,n_block_input,n_targets,n_generated ends
+  classDef embedding fill:#fdfefe,stroke:#b5306e,color:#1a201e
+  class n_token_embedding,n_position embedding
+  classDef join fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_embedding_sum,n_attn_add,n_mlp_add join
+  classDef normalization fill:#fdfefe,stroke:#955500,color:#1a201e
+  class n_attn_norm,n_mlp_norm,n_final_norm normalization
+  classDef attention fill:#fdfefe,stroke:#c2410c,color:#1a201e
+  class n_masked_attn attention
+  classDef layers fill:#fdfefe,stroke:#2b5f9e,color:#1a201e
+  class n_expand,n_project,n_lm_head layers
+  classDef activation fill:#fdfefe,stroke:#1f7a4d,color:#1a201e
+  class n_gelu,n_softmax activation
+  classDef pipeline fill:#fdfefe,stroke:#0f7c8c,color:#1a201e
+  class n_loss,n_optimizer pipeline
+  classDef sampling fill:#fdfefe,stroke:#7a4cc2,color:#1a201e
+  class n_sample sampling
+  classDef math fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_append math

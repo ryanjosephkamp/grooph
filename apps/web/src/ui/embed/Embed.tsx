@@ -1,7 +1,7 @@
-import { mapPicture, picture, replaySteps, type Graph, type OperationMap, type RunBundle } from "@grooph/core";
+import { decodeSharePayload, mapPicture, picture, replaySteps, type Graph, type OperationMap, type RunBundle } from "@grooph/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { openPayload } from "../../doc/share.js";
+import { inflateRaw } from "../../doc/inflate.js";
 import { Brief, type Picked, type RunHere } from "./Brief.js";
 import { decorateGraph, decorateMap } from "./decorate.js";
 import { openInAppHref, type EmbedLink } from "./link.js";
@@ -33,7 +33,7 @@ type Shown =
   | { kind: "problem"; message: string };
 
 function shownFrom(link: EmbedLink): Shown {
-  const opened = openPayload(link.payload);
+  const opened = decodeSharePayload(link.payload, inflateRaw);
   if (!opened.ok) return { kind: "problem", message: opened.message };
   const { envelope } = opened;
   if (envelope.kind === "graph") return { kind: "graph", doc: envelope.doc };

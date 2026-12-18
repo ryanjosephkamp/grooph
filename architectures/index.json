@@ -1,0 +1,142 @@
+{
+  "architectures": [
+    {
+      "id": "cnn-classifier",
+      "name": "Image classifier",
+      "description": "This modern adaptation of LeNet-5 classifies 28 × 28 grayscale images. It uses ReLU, max pooling, and a linear classifier trained with cross-entropy.",
+      "sources": [
+        {
+          "title": "Gradient-Based Learning Applied to Document Recognition",
+          "authors": "LeCun et al.",
+          "year": 1998,
+          "url": "https://doi.org/10.1109/5.726791"
+        }
+      ],
+      "blocks": 19,
+      "links": 16,
+      "file": "cnn-classifier.grooph-net.json"
+    },
+    {
+      "id": "diffusion-loop",
+      "name": "Denoising diffusion",
+      "description": "Training teaches the U-Net to predict the noise added to a clean image. To sample, start with Gaussian noise and follow the return arrow until the last step gives a clean image.",
+      "sources": [
+        {
+          "title": "Denoising Diffusion Probabilistic Models",
+          "authors": "Ho et al.",
+          "year": 2020,
+          "url": "https://arxiv.org/abs/2006.11239",
+          "figure": "Algorithms 1 and 2"
+        }
+      ],
+      "blocks": 13,
+      "links": 19,
+      "file": "diffusion-loop.grooph-net.json"
+    },
+    {
+      "id": "gpt-decoder",
+      "name": "GPT-2 small",
+      "description": "GPT-2 predicts the next token from the tokens to its left. Trace the two shortcuts around the normalization and the operation that follows it. At inference, each new token extends the sequence.",
+      "sources": [
+        {
+          "title": "Language Models are Unsupervised Multitask Learners",
+          "authors": "Radford et al.",
+          "year": 2019,
+          "url": "https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf"
+        },
+        {
+          "title": "Improving Language Understanding by Generative Pre-Training",
+          "authors": "Radford et al.",
+          "year": 2018,
+          "url": "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf"
+        }
+      ],
+      "blocks": 25,
+      "links": 27,
+      "file": "gpt-decoder.grooph-net.json"
+    },
+    {
+      "id": "rag-pipeline",
+      "name": "Retrieval-augmented generation",
+      "description": "A shared text encoder maps questions and passages into the same vector space. This pipeline sends the closest passages to a language model with the question. Lewis et al. used separate encoders and combined predictions over passages.",
+      "sources": [
+        {
+          "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+          "authors": "Lewis et al.",
+          "year": 2020,
+          "url": "https://arxiv.org/abs/2005.11401"
+        }
+      ],
+      "blocks": 10,
+      "links": 11,
+      "file": "rag-pipeline.grooph-net.json"
+    },
+    {
+      "id": "resnet-block",
+      "name": "ResNet blocks",
+      "description": "A residual block learns a change to its input. Compare the identity shortcuts on the outside with the middle projection, which halves the image width and height while doubling the channels.",
+      "sources": [
+        {
+          "title": "Deep Residual Learning for Image Recognition",
+          "authors": "He et al.",
+          "year": 2015,
+          "url": "https://arxiv.org/abs/1512.03385",
+          "figure": "Figures 2 and 5"
+        }
+      ],
+      "blocks": 38,
+      "links": 35,
+      "file": "resnet-block.grooph-net.json"
+    },
+    {
+      "id": "transformer",
+      "name": "Transformer",
+      "description": "The encoder reads the input sequence, and the decoder predicts the next output token. Follow the keys and values from the encoder to every decoder layer. Open the decoder’s masked attention and then its scaled dot-product attention to see where the mask hides future tokens.",
+      "sources": [
+        {
+          "title": "Attention Is All You Need",
+          "authors": "Vaswani et al.",
+          "year": 2017,
+          "url": "https://arxiv.org/abs/1706.03762",
+          "figure": "Figure 1"
+        }
+      ],
+      "blocks": 82,
+      "links": 78,
+      "file": "transformer.grooph-net.json"
+    },
+    {
+      "id": "unet",
+      "name": "U-Net",
+      "description": "U-Net assigns a class to each pixel in the center of an image. Follow each horizontal skip to see how the decoder recovers detail from the encoder. The two convolutions at each level shrink the image, so the copied features need a crop.",
+      "sources": [
+        {
+          "title": "U-Net: Convolutional Networks for Biomedical Image Segmentation",
+          "authors": "Ronneberger et al.",
+          "year": 2015,
+          "url": "https://arxiv.org/abs/1505.04597",
+          "figure": "Figure 1"
+        }
+      ],
+      "blocks": 64,
+      "links": 58,
+      "file": "unet.grooph-net.json"
+    },
+    {
+      "id": "vae",
+      "name": "Variational autoencoder",
+      "description": "The encoder describes each image by a distribution, and the decoder turns a draw from it back into pixels. Trace the two branches of the loss. To generate a new image, start at the prior and use only the decoder.",
+      "sources": [
+        {
+          "title": "Auto-Encoding Variational Bayes",
+          "authors": "Kingma and Welling",
+          "year": 2013,
+          "url": "https://arxiv.org/abs/1312.6114"
+        }
+      ],
+      "blocks": 19,
+      "links": 22,
+      "file": "vae.grooph-net.json"
+    }
+  ]
+}

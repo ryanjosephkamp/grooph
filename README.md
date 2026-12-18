@@ -56,6 +56,7 @@ A chat app can draw with grooph too ([drawing with an agent](docs/agents.md#from
 - **An editor** for a phone or a computer: add agents, people's steps, checks, gates, and stops, connect them, and draw loops with their stops. It checks the diagram as you go.
 - **2D and 3D.** The flat picture, an outline to read, and five 3D scenes (stairs, panes, spiral, rings, and columns) that you can turn and step through one edge at a time. Six picture themes (Paper, Blueprint, Ink, Phosphor, Transit, and Chalk), all but Phosphor in light and dark.
 - **Twenty templates** of agent workflows and **four plans** for people, to start from. [The field guide](docs/field-guide.md) shows them all.
+- **[Nets](docs/nets.md)** for neural networks and pipelines. Start with one of eight architectures, follow a tensor by its shape, and open a layer to see what it does.
 - **Operation maps** for work that spans several sessions, people, and accounts.
 - **Ways to keep and share a diagram:** SVG and PNG pictures, a one-file offline page, a link, an embed for any page, Mermaid text (a flowchart, or an agentflow), and `PLAN.md` for people to follow. Mermaid opens in grooph too.
 - **On any page, with one script tag.** It draws a diagram inline as SVG, with no frame and nothing fetched ([on any page](docs/exports.md#on-any-page-without-an-iframe)).
@@ -82,7 +83,7 @@ A check of the watching hook in 36 runs found no difference in test scores, and 
 The same documents as pages: [ryanjosephkamp.github.io/grooph/docs/](https://ryanjosephkamp.github.io/grooph/docs/).
 
 - [Quickstart](docs/quickstart.md) and [drawing with an agent](docs/agents.md)
-- [The graph document](docs/graph-ir.md), [operation maps](docs/operation-map.md), and [templates](docs/templates.md)
+- [The graph document](docs/graph-ir.md), [operation maps](docs/operation-map.md), [nets](docs/nets.md), and [templates](docs/templates.md)
 - [Pictures, views, and sharing](docs/exports.md), with the 3D views and themes
 - [Every rule](docs/rules.md) and [every command](docs/cli.md)
 - [How grooph is built](docs/ARCHITECTURE.md), [privacy](docs/privacy.md), [security](docs/security.md), [reporting a security problem](SECURITY.md), [contributing](CONTRIBUTING.md), and [releases](docs/releases.md)

@@ -6,6 +6,7 @@ import { PLAN_NOTE, PROFILE_LEVEL, PROFILE_OPTIONS, PROFILE_TEXT, builtIns, load
 import { listUserTemplates } from "../../store/templates.js";
 import { Glyph, hasLongGlyph } from "../Glyph.js";
 import { SiteLooks } from "../landing/Chrome.js";
+import { Architectures } from "../net/doors.js";
 
 export const templateHref = (source: TemplateSource, id: string, use = false): string =>
   `#/templates/${source}/${encodeURIComponent(id)}${use ? "/use" : ""}`;
@@ -95,7 +96,7 @@ export function TemplatesScreen() {
         </a>
         <div>
           <h1>Templates</h1>
-          <p className="muted">Start a graph from one, or insert one into a graph you have open.</p>
+          <p className="muted">Start a graph or net, or insert a template into a graph you have open.</p>
         </div>
         <div style={{ marginLeft: "auto" }}>
           <SiteLooks />
@@ -118,6 +119,7 @@ export function TemplatesScreen() {
             Filters{filters > 0 ? <span className="browse-count">{filters}</span> : null}
           </button>
         </div>
+        <p className="muted templates-hint">Searches the templates. Architectures and plans are listed below.</p>
         <div className="browse-row browse-meta">
           <span className="muted browse-shown" role="status" aria-live="polite">
             {shown === total ? `${total} templates` : `${shown} of ${total}`}
@@ -227,6 +229,8 @@ export function TemplatesScreen() {
         </p>
         {plans && plans !== "asking" ? <TemplateList source="plan" docs={plans} /> : null}
       </section>
+
+      <Architectures />
 
       {yours && yours.length === 0 ? (
         <p className="muted templates-hint">

@@ -1,0 +1,58 @@
+%% grooph mermaid: Variational autoencoder
+%% Params, paths, symbols, broadcast, stopGradient, and parallel live only in the net document.
+flowchart TB
+  n_x(["Image x"])
+  subgraph n_encoder["Encoder MLP"]
+    n_enc_linear("Linear")
+    n_enc_act("Tanh")
+    n_mu("Mean μ")
+    n_log_var("Log variance log σ²")
+    n_enc_linear -->|"B × 500"| n_enc_act
+    n_enc_act -->|"B × 500"| n_mu
+    n_enc_act -->|"B × 500"| n_log_var
+  end
+  n_epsilon("Noise ε")
+  n_reparameterize("Sample z")
+  n_prior("Prior sample z")
+  subgraph n_decoder["Decoder MLP"]
+    n_dec_linear("Linear")
+    n_dec_act("Tanh")
+    n_pixels("Pixel logits")
+    n_sigmoid("Sigmoid")
+    n_dec_linear -->|"B × 500"| n_dec_act
+    n_dec_act -->|"B × 500"| n_pixels
+    n_pixels -->|"B × 784"| n_sigmoid
+  end
+  n_reconstruction(["Image x̂"])
+  n_recon_loss("Reconstruction")
+  n_kl("KL divergence")
+  n_loss(("Loss"))
+  n_optimizer("Optimizer")
+  n_x -->|"B × 784"| n_enc_linear
+  n_mu -->|"μ · B × d_z"| n_reparameterize
+  n_mu -->|"μ · B × d_z"| n_kl
+  n_log_var -->|"log σ² · B × d_z"| n_reparameterize
+  n_log_var -->|"log σ² · B × d_z"| n_kl
+  n_epsilon -->|"B × d_z"| n_reparameterize
+  n_reparameterize -->|"B × d_z"| n_dec_linear
+  n_prior -->|"B × d_z"| n_dec_linear
+  n_sigmoid -->|"B × 784"| n_reconstruction
+  n_x -->|"B × 784"| n_recon_loss
+  n_reconstruction -->|"B × 784"| n_recon_loss
+  n_recon_loss -->|"B"| n_loss
+  n_kl -->|"B"| n_loss
+  n_loss -.->|"∇θ L"| n_optimizer
+  n_optimizer -.-> n_encoder
+  n_optimizer -.-> n_decoder
+  classDef ends fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_x,n_reconstruction ends
+  classDef layers fill:#fdfefe,stroke:#2b5f9e,color:#1a201e
+  class n_enc_linear,n_mu,n_log_var,n_dec_linear,n_pixels layers
+  classDef activation fill:#fdfefe,stroke:#1f7a4d,color:#1a201e
+  class n_enc_act,n_dec_act,n_sigmoid activation
+  classDef sampling fill:#fdfefe,stroke:#7a4cc2,color:#1a201e
+  class n_epsilon,n_reparameterize,n_prior sampling
+  classDef pipeline fill:#fdfefe,stroke:#0f7c8c,color:#1a201e
+  class n_recon_loss,n_kl,n_optimizer pipeline
+  classDef join fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_loss join

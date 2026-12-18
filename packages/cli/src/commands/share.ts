@@ -8,6 +8,7 @@ import {
   buildShareEnvelope,
   canonicalize,
   canonicalizeMap,
+  canonicalizeNet,
   canonicalizeProposals,
   canonicalizeRunBundle,
   encodeSharePayload,
@@ -21,6 +22,7 @@ import {
   validate,
   summarizeRun,
   validateMap,
+  validateNet,
   validateProposalSet,
   type Graph,
   type OperationMap,
@@ -28,6 +30,7 @@ import {
   type RunBundle,
 } from "@grooph/core";
 
+import { netCounts } from "./net.js";
 import { writeText } from "../io.js";
 import { plural, type Output } from "../print.js";
 import { asAPlan, ownAndPackage, planLine } from "./plan.js";
@@ -35,9 +38,9 @@ import { LoadError, deflateRaw, loadShareable, shown, type Loaded, type OpenUrl 
 
 export type ShareFlags = { base?: string; open?: boolean; out?: string };
 
-export const SHARE_HELP = `grooph share <graph | proposal set | run bundle | operation map> [--base <url>] [--open] [--out <file>]
+export const SHARE_HELP = `grooph share <graph | proposal set | run bundle | operation map | net> [--base <url>] [--open] [--out <file>]
 
-Turn a graph, a set of one to four candidate graphs, a recorded run or an operation map into a link
+Turn a graph, a set of one to four candidate graphs, a recorded run, an operation map, or a net into a link
 that opens it in the grooph app on any device. The document travels in the link's #fragment, which browsers
 do not send to any server; nothing is uploaded.
 
@@ -48,6 +51,9 @@ fallback when the link is too long.
 An operation map (*.grooph-map.json, docs/operation-map.md) opens as its picture with its
 handoffs listed. A map is never compiled, so one with rule errors still shares: the view
 shows them.
+
+A net (*.grooph-net.json) opens read-only. Follow a path, open a block, or choose Keep
+to save the net on this device.
 
 Validates first and refuses a graph, or a candidate, with errors. Inlines { "file" }
 candidates, computes each candidate's shape, prints the comparison and the link with its
@@ -98,7 +104,7 @@ export async function shareCommand(io: Output, file: string, flags: ShareFlags, 
   let loaded: Loaded;
   try {
     if (given !== undefined) loaded = given;
-    else if (existsSync(file) && statSync(file).isDirectory()) throw new LoadError(`${file} is a folder; share takes a file: a graph, a proposal set, a run bundle (*.grooph-run.json) or an operation map`);
+    else if (existsSync(file) && statSync(file).isDirectory()) throw new LoadError(`${file} is a folder; share takes a file: a graph, a proposal set, a run bundle (*.grooph-run.json), an operation map, or a net`);
     else loaded = loadShareable(file);
   } catch (err) {
     if (!(err instanceof LoadError)) throw err;
@@ -117,7 +123,11 @@ export async function shareCommand(io: Output, file: string, flags: ShareFlags, 
     return 1;
   }
 
-  if (envelope.kind === "proposals") printSet(io, envelope.doc);
+  if (envelope.kind === "net") {
+    io.out(`${envelope.doc.id} · ${envelope.doc.name}`);
+    io.out(`  ${netCounts(envelope.doc).line}`);
+    for (const issue of validateNet(envelope.doc)) io.out(`  ${formatIssue(issue)}`);
+  } else if (envelope.kind === "proposals") printSet(io, envelope.doc);
   else if (envelope.kind === "map") printMap(io, envelope.doc);
   else if (envelope.kind === "run") printRun(io, envelope.doc);
   else printGraph(io, envelope.doc);
@@ -137,9 +147,11 @@ export async function shareCommand(io: Output, file: string, flags: ShareFlags, 
           ? canonicalizeRunBundle(envelope.doc)
           : envelope.kind === "map"
             ? canonicalizeMap(envelope.doc)
-            : canonicalize(envelope.doc),
+            : envelope.kind === "net"
+              ? canonicalizeNet(envelope.doc)
+              : canonicalize(envelope.doc),
     );
-    io.out(`wrote ${shown(resolve(flags.out))} (self-contained; import it in the app, or share that file)`);
+    io.out(`wrote ${shown(resolve(flags.out))} (self-contained, ready to import or share)`);
   }
 
   io.out("");
@@ -152,6 +164,7 @@ export async function shareCommand(io: Output, file: string, flags: ShareFlags, 
       `warning: the link is ${link.length.toLocaleString("en")} characters; messengers often cut links over ${SHARE_LINK_WARN.toLocaleString("en")}. ` +
         (envelope.kind === "run"
           ? "The run is too big for a link: send the bundle instead (--out <file>.grooph-run.json) and import it in the app."
+          : envelope.kind === "net" ? "Send the net file from --out instead."
           : "The graphs are too big for a link: shorten the briefs or drop a candidate, or send the file from --out and import it in the app."),
     );
   }

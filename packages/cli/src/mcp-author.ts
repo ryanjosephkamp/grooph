@@ -45,6 +45,7 @@ import {
   hasErrors,
   instantiate,
   isMapLike,
+  isNetLike,
   isPersonStep,
   isPlan,
   isProposalSetLike,
@@ -66,6 +67,7 @@ import {
   tierLine,
   tryCompile,
   validate,
+  validateNet,
   type AdoptionChange,
   type CompileOptions,
   type CompileTarget,
@@ -78,6 +80,7 @@ import {
 } from "@grooph/core";
 
 import { embedHtml } from "./commands/embed.js";
+import { netCounts } from "./commands/net.js";
 import { MODELS_ENV, MODEL_NAME, NAMED_AT_MOST, NOT_COMPARED, NOT_JUDGED, TIERS, asWritten, brakesAtExport, modelChanges, modelsSaid, parseModels, sharedAgentFiles, tiersSaid, waitsForAWord } from "./commands/export.js";
 import { explain } from "./commands/explain.js";
 import { renderPng } from "./commands/image.js";
@@ -276,9 +279,9 @@ export function readJson(args: Json, ctx: McpContext, tool: string): { json: unk
   }
   // Nor is a JSON file that is someone else's: a schema issue quotes the value it found ("got ..."), and a file with none
   // of grooph's marks is not grooph's to quote. It is named, and nothing of it is said.
-  if (!marked(json)) {
+  if (!marked(json) && !(tool === "grooph_share" && isNetLike(json))) {
     throw new Refusal(
-      `The file ${q(path)} is JSON, but not a grooph document: it carries none of grooph's marks ("grooph", "groophProposals", "groophMap", "groophRun"). Nothing of it was read back.`,
+      `The file ${q(path)} is JSON, but not a grooph document: it carries none of grooph's marks ("grooph", "groophProposals", "groophMap", "groophRun"${tool === "grooph_share" ? ', "groophNet"' : ""}). Nothing of it was read back.`,
       'pass a .grooph.json file, or the document itself as "graph"',
     );
   }
@@ -435,9 +438,12 @@ const SET_FORMAT =
 /** The envelope for a link, or a refusal carrying the issues that stop it. */
 function envelopeOf(json: unknown, label: string, tool: string): ShareEnvelope {
   try {
-    return buildShareEnvelope(json as Graph);
+    return buildShareEnvelope(json as ShareEnvelope["doc"]);
   } catch (err) {
     if (!(err instanceof ShareError)) throw err;
+    if (isNetLike(json)) {
+      throw new Refusal([`${label} cannot be shared: ${q(err.message)}`, ...err.issues.map(issueLine)], `correct the net document, then ${tool} again`, { issues: err.issues });
+    }
     // A set's issues are about the set: the graph repairs do not apply to it.
     if (isProposalSetLike(json)) {
       throw new Refusal([`${label} cannot be shared: ${q(err.message)}`, ...err.issues.map(issueLine)], `correct the proposal set as the lines say, then ${tool} again. Its shape: ${SET_FORMAT}`, { issues: err.issues });
@@ -780,14 +786,14 @@ export const AUTHOR_TOOLS: Tool[] = [
     }),
   },  {
     name: "grooph_share",
-    title: "Make a link that opens a graph",
+    title: "Make a link that opens a document",
     description:
-      `A link that opens the document in the grooph app on any device, a phone included: the way a person sees what you made. The document travels in the link after the #, which a browser sends to no server; nothing is uploaded and nothing is stored. Also returns the embed line: HTML that shows the same picture in any web page. Takes a graph, or a proposal set (one to four candidate graphs for the person to compare side by side), or an operation map. Refuses a graph with errors, naming each. Give the person the link itself, whole, on a line of its own. Read-only. A proposal set is ${SET_FORMAT}.`,
+      `A link that opens the document in the grooph app on any device, a phone included. The document travels in the link after the #, which a browser sends to no server. Nothing is uploaded or stored. Takes a graph, a proposal set (one to four candidate graphs to compare side by side), an operation map, or a net. Also returns HTML to embed the picture except for nets. Refuses a graph with errors, naming each. Give the person the link itself, whole, on a line of its own. Read-only. A proposal set is ${SET_FORMAT}.`,
     inputSchema: {
       type: "object",
       properties: {
-        graph: DOC_ARG("A graph, a proposal set, or an operation map."),
-        path: { type: "string", description: "Or a file to read: a graph, a proposal set (its { file } candidates are read from beside it) or an operation map." },
+        graph: DOC_ARG("A graph, a proposal set, an operation map, or a net."),
+        path: { type: "string", description: "A graph, a proposal set (its { file } candidates are read from beside it), an operation map, or a net." },
         base: { type: "string", description: `Where the app is served. Default ${SHARE_BASE}; a local build is http://localhost:<port>/grooph/.` },
       },
     },
@@ -813,6 +819,21 @@ export const AUTHOR_TOOLS: Tool[] = [
       }
       const envelope = envelopeOf(json, read.label, "grooph_share");
       const link = shareLink(encodeSharePayload(envelope, deflateRaw), base ?? SHARE_BASE);
+      const long = link.length > SHARE_LINK_WARN;
+      if (envelope.kind === "net") {
+        const net = envelope.doc;
+        const warnings = validateNet(net);
+        const lines = [
+          `net ${q(net.id)} ${q(net.name)}: ${q(netCounts(net).line)}`,
+          ...warnings.map(issueLine),
+          `link (${link.length.toLocaleString("en")} characters): ${q(link)}`,
+          ...(long ? ["warning: messengers may cut this link. Send the .grooph-net.json file instead."] : []),
+        ];
+        return {
+          text: reply(lines, "give the person the whole link on its own line. In the app, Keep saves the net on their device."),
+          data: { ok: true, kind: envelope.kind, link, length: link.length, long, warnings },
+        };
+      }
       const embed = embedHtml(envelope, base !== undefined ? { base } : {});
       // A shared plan is not told what only a package asks for as an error of its own: that is said once, as what a package needs.
       const split = envelope.kind === "graph" ? ownAndPackage(envelope.doc) : { own: [], forPackage: [] };
@@ -833,7 +854,6 @@ export const AUTHOR_TOOLS: Tool[] = [
             : envelope.kind === "map"
               ? [`map ${q(envelope.doc.id)} ${q(envelope.doc.name)}: ${q(mapShapeLine(mapShape(envelope.doc)))}`]
               : [`run ${q(envelope.doc.run)} of ${q(envelope.doc.working.id)}`];
-      const long = link.length > SHARE_LINK_WARN;
       const lines = [
         ...head,
         ...warnings.map(issueLine),

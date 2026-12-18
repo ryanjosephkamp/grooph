@@ -82,6 +82,16 @@ if (!Array.isArray(routes.space) || routes.space.length === 0) {
   process.exit(1);
 }
 const space = sum(routes.space);
+// Weigh each piece with the dependencies it needs on a cold visit to that screen.
+// The reader shares checks with the view. The architecture cards share the drawing code.
+const screens = [
+  ["mapView", "show an operation map"],
+  ["netLibrary", "list the nets on this device"],
+  ["architectures", "draw the built-in architecture cards"],
+  ["netReader", "read a net from a file, paste, or link"],
+  ["netView", "view and export a net"],
+  ["netEdit", "edit a net in addition to the view"],
+];
 // A graph has other kinds of view in three dimensions, all in one piece that choosing any of them
 // fetches; and every address that draws on the canvas fetches, once the canvas is drawn, the piece
 // that holds the switch and the graph's reading. Neither is in an address's first load, so neither is in a line
@@ -92,6 +102,7 @@ for (const [key, what] of [
   ["views", "hold the switch between a graph's views (views)"],
   ["more", "draw a graph's kinds of view that are not in the stage (more)"],
   ["sketch", "read a sketch drawn by hand (sketch)"],
+  ...screens,
 ]) {
   if (!Array.isArray(routes[key]) || routes[key].length === 0) {
     console.error(`perf-budget: apps/web/dist/routes.json does not say which files ${what}. The build should have listed them (apps/web/vite.config.ts).`);
@@ -118,6 +129,7 @@ const sent = (file) => statSync(join(dist, file)).size / 1024;
 const fonts = FIRST_VISIT_FONTS.reduce((n, f) => n + sent(f), 0);
 const firstVisit = js + css + html + fonts + kb(join(dist, ICONS));
 const counted = new Set([...appJs, ...routes.front, ...routes.templates, ...appCss, ...canvasFiles, ...routes.embed.js, ...routes.embed.css, ...routes.space, ...routes.stage, ...routes.views, ...routes.more, ...routes.sketch]);
+for (const [key] of screens) for (const file of routes[key]) counted.add(file);
 const others = readdirSync(join(dist, "assets")).filter((f) => /\.(js|css)$/.test(f) && !counted.has(`assets/${f}`));
 
 // The CLI's cold start: the middle of five runs of the quickest command there is.
@@ -129,14 +141,15 @@ for (let i = 0; i < 5; i += 1) {
   times.push(Number(process.hrtime.bigint() - began) / 1e6);
 }
 const cli = times.sort((a, b) => a - b)[2];
-// grooph on a page (packages/cli/browser): the script a page loads with one tag, as a CDN sends it, gzipped. The ES
-// module beside it is the same code.
-const browserBuild = join(root, "packages", "cli", "dist", "browser", "grooph.global.js");
-if (!existsSync(browserBuild)) {
-  console.error("perf-budget: packages/cli/dist/browser/grooph.global.js is not there. Run pnpm -r build first.");
-  process.exit(1);
-}
-const browser = kb(browserBuild);
+// Weigh each script tag separately. Only pages that draw nets need the second one.
+const browserKB = (file) => {
+  const build = join(root, "packages", "cli", "dist", "browser", file);
+  if (!existsSync(build)) {
+    console.error(`perf-budget: packages/cli/dist/browser/${file} is not there. Run pnpm -r build first.`);
+    process.exit(1);
+  }
+  return kb(build);
+};
 
 const rows = [
   ["the app's first load (HTML, scripts and styles), gzip KB", js + css + html, budget.firstLoadKB],
@@ -147,12 +160,14 @@ const rows = [
   ["the first load of an address that draws on the canvas, gzip KB", canvas, budget.canvasLoadKB],
   ["the first load of a template's own address (the canvas's, and the built-in templates), gzip KB", template, budget.templateLoadKB],
   ["an embed's first load, gzip KB", embed, budget.embedLoadKB],
+  ...screens.map(([key, what]) => [`the piece to ${what} (${key}), gzip KB`, sum(routes[key]), budget[key + "KB"]]),
   ["a map in three dimensions: what choosing it fetches, on no address's first load, gzip KB", space, budget.mapSpaceKB],
   ["a graph's other kinds of 3D: what choosing one fetches, on no address's first load, gzip KB", stage, budget.graphStageKB],
   ["the kinds not in the stage (rings, columns): what choosing one fetches beside it, on no first load, gzip KB", more, budget.graphMoreKB],
   ["the switch and the graph's reading: what every canvas fetches once it is drawn, gzip KB", views, budget.graphViewsKB],
   ["Sketch: what choosing it over a graph fetches, on no address's first load, gzip KB", sketch, budget.sketchKB],
-  ["grooph on a page: the script a page loads with one tag (dist/browser/grooph.global.js), gzip KB", browser, budget.browserKB],
+  ["grooph on a page: graphs and maps (dist/browser/grooph.global.js), gzip KB", browserKB("grooph.global.js"), budget.browserKB],
+  ["grooph on a page: optional nets (dist/browser/grooph-net.global.js), gzip KB", browserKB("grooph-net.global.js"), budget.browserNetKB],
   ["the CLI's cold start, ms (middle of five)", cli, budget.cliColdMs],
 ];
 // A line with no limit is not held to anything: `value > undefined` is false, and it would read "ok". A budget

@@ -1,0 +1,220 @@
+.net-bar,
+.net-banner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.net-bar .btn svg {
+  display: none;
+}
+.net-bar .btn-danger-text {
+  margin-left: 6px;
+}
+.net-editor .net-title {
+  display: flex;
+  align-items: center;
+}
+.net-editor .net-title .title-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-direction: row;
+  gap: 6px;
+  color: var(--ink);
+  min-height: 44px;
+}
+.net-editor .title-btn:hover {
+  background: var(--surface-2);
+}
+.net-editor .net-controls {
+  flex: none;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+  z-index: calc(var(--z-chrome) + 1);
+}
+.net-editor .net-controls .site-theme-list {
+  top: calc(100% + 6px);
+  bottom: auto;
+  max-height: calc(var(--net-height, 100dvh) - 128px - env(safe-area-inset-top));
+}
+.net-banner {
+  padding: 6px 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  justify-content: space-between;
+  background: var(--accent-soft);
+  padding-left: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  max-height: 25dvh;
+}
+.net-banner[role="alert"] {
+  background: var(--error-soft);
+  color: var(--error);
+}
+.net-editor .inspector {
+  overflow-wrap: anywhere;
+}
+.net-editor .inspector :is(.toggle, .seg, .input, .btn, .chip) {
+  min-height: 44px;
+}
+.net-editor .inspector .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+.net-editor .inspector .notice {
+  margin: 0 0 12px;
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.net-param {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  align-items: end;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.net-param .field {
+  margin: 0;
+}
+.net-kind-dot {
+  display: inline-block;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.net-kind {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  min-height: 44px;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+}
+.net-kind strong,
+.net-kind .muted {
+  display: block;
+}
+.net-kind .muted {
+  font-size: 14px;
+}
+.net-kind:is(:hover, [aria-pressed="true"]) {
+  background: var(--accent-soft);
+}
+
+.net-editor .inspector .section {
+  margin-bottom: 14px;
+}
+.net-editor .net-kinds .section:first-of-type {
+  border: 0;
+  padding-top: 0;
+}
+.net-editor .net-banner > span {
+  flex: 1 1 140px;
+}
+@media (max-width: 899px) {
+  .net-editor .net-title {
+    position: relative;
+    display: block;
+  }
+  .net-editor .net-title .title-btn {
+    padding-bottom: 17px;
+  }
+  .net-editor .net-title .title-sub {
+    position: absolute;
+    inset: auto 0 3px 6px;
+    pointer-events: none;
+  }
+  .editor.net-editor {
+    position: fixed;
+    inset: var(--net-top, 0px) 0 auto;
+    height: var(--net-height, 100dvh);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+  .net-editor .sheet {
+    max-height: min(52dvh, var(--net-height, 100dvh) - 142px - env(safe-area-inset-top));
+  }
+  .net-editor.sheet-expanded .sheet {
+    max-height: min(86dvh, var(--net-height, 100dvh) - 132px - env(safe-area-inset-top));
+  }
+  .net-editor:has(.net-banner) .sheet {
+    max-height: min(52dvh, var(--net-height, 100dvh) - 212px - env(safe-area-inset-top));
+  }
+  .net-editor[data-short] .topbar,
+  .net-editor.has-sheet .net-jump,
+  .net-editor.has-sheet .net-paths,
+  .net-editor[data-short] .net-paths {
+    display: none;
+  }
+  .net-editor[data-short] .sheet {
+    max-height: calc(var(--net-height) - 64px);
+  }
+  .net-editor[data-short]:has(.net-banner) .sheet {
+    max-height: calc(var(--net-height) - 134px);
+  }
+  .net-editor[data-short] .net-banner {
+    max-height: 70px;
+  }
+  .net-editor .input.mono {
+    font-size: 16px;
+  }
+  .net-editor .net-controls {
+    padding-inline: 4px;
+  }
+  .net-editor .net-controls .net-paths {
+    flex-basis: 100%;
+  }
+  .net-editor .net-controls .net-bar {
+    flex: 1;
+    gap: 2px;
+  }
+  .net-editor .net-controls .net-bar :is(.btn, .status) {
+    padding: 0 3px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .net-editor .net-controls .site-theme-list {
+    left: auto;
+    right: 4px;
+  }
+}
+@media (max-width: 440px) {
+  .net-bar :is(.btn[aria-keyshortcuts], .status) span {
+    display: none;
+  }
+  .net-bar .btn[aria-keyshortcuts] svg {
+    display: block;
+  }
+}
+@media (max-width: 390px) {
+  .net-bar .btn[aria-label] span {
+    display: none;
+  }
+  .net-bar .btn[aria-label] svg {
+    display: block;
+  }
+}
+@media (min-width: 900px) {
+  .editor.net-view.net-editor {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .net-editor > .net-controls {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+  .net-editor .net-controls .net-paths {
+    flex: 0 1 auto;
+    max-width: 100%;
+  }
+  .editor.net-editor > :is(.stage, .sheet, .net-outline) {
+    grid-row: 3;
+  }
+}

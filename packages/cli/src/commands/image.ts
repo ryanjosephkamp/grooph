@@ -3,6 +3,12 @@ import { extname } from "node:path";
 import {
   formatIssue,
   isMapLike,
+  isNetLike,
+  netPicture,
+  netOutlineMarkdown,
+  parseNet,
+  type Net,
+  type NetPictureOptions,
   mapLive,
   mapOutline,
   mapPicture,
@@ -27,14 +33,28 @@ import {
   type StillView,
 } from "@grooph/core";
 
+import { refuseNet } from "./net.js";
 import { readLive, sourceExists, type EventSource } from "../events-io.js";
 import { readText, writeBytes, writeText } from "../io.js";
 import type { Output } from "../print.js";
 
 export const IMAGE_HELP = `grooph image <graph | operation map> [--out <file.svg | file.png>] [--theme <name>] [--scale <n>] [--open <group> | all]... [--layout phone | wide] [--view <view>] [--events <id>=<source>]...
 
-The picture of a document with its words on it, laid out for a phone: 400 units wide,
-so it reads at a phone's width without zooming.
+grooph image <net> [--out <file.svg | file.png>] [--theme <name>] [--scale <n>] [--layout phone | wide]
+                   [--open <id> | all]... [--close <id> | all]... [--path <id>]
+                   [--concrete] [--formulas] [--notes] [--no-legend]
+
+The picture of a document with its words on it. The phone layout starts at 400 units wide.
+
+A net (*.grooph-net.json, docs/nets.md §6) shows blocks and the tensors they pass.
+A wide net grows to fit. The phone layout draws a left or right net down the page.
+Use --layout wide to keep its direction.
+
+  --open, --close        show or fold a block's contents by id, or all blocks with all
+  --path <id>            fade blocks and links outside this path
+  --concrete             substitute symbol values in shapes, repeats, and parameters
+  --formulas, --notes    add equations or notes below block names
+  --no-legend            omit the key, keeping the symbols and source credit
 
 A graph is drawn as one column in the order work reaches each node: a card per node
 (kind, name, role and tier), an arrow to the next card, every other edge in the left
@@ -92,9 +112,10 @@ phone, 400 wide, things standing one under another as the app has them there.
   --out <file.png>       write a PNG, 3 pixels to the unit (1,200 px wide for the phone's
                          picture); --scale changes that. A PNG is light unless told dark
                          (Phosphor has one form, and is dark either way). Its renderer knows
-                         a theme's colors, line weights, lettering, ground and Chalk's wobble,
-                         and not the rules for corners, capitals, and Transit's route color
-                         and larger arrowheads: for those, the SVG, or Keep a copy in the app.
+                         a theme's colors, line weights, lettering, ground, and Chalk's wobble.
+                         For corners and capitals, use SVG or Keep a copy in the app. In Transit,
+                         nets keep their line colors and larger tips in PNGs. Graphs and maps
+                         need SVG or the app for the route color and larger tips.
 
   --events <id>=<src>    for an operation map: draw what the event hook has seen on the
                          session with that id (working, waiting or ended; subagents running
@@ -106,6 +127,11 @@ Deterministic: the same document and theme give the same SVG bytes. The PNG is d
 with this machine's fonts, so it can differ by machine. For the wordless shape, grooph glyph.`;
 
 export const OUTLINE_HELP = `grooph outline <graph | operation map> [--out <file.md>]
+
+grooph outline <net> [--out <file.md>]
+
+A net's outline includes every block, even inside a fold, with its parameters, repeat,
+paths, formulas, notes, and the shapes of its inputs and outputs.
 
 The whole document to read from top to bottom, as Markdown: a graph's every node with
 its full brief, each edge as a sentence, each loop with its bar and stops; a map's lanes,
@@ -130,9 +156,9 @@ it, so neither is named here. Without --theme the picture is paper, as always.
 A document with rule errors still makes a page, with the errors listed. One that does
 not match its schema cannot be drawn.`;
 
-type Loaded = { kind: "graph"; doc: Graph } | { kind: "map"; doc: OperationMap };
+type Loaded = { kind: "graph"; doc: Graph } | { kind: "map"; doc: OperationMap } | { kind: "net"; doc: Net };
 
-/** A graph or a map from a file; undefined, with the reasons printed, when it is neither. */
+/** Read a diagram, printing the schema issues if it fails. */
 function load(io: Output, file: string): Loaded | undefined {
   const text = readText(file);
   let json: unknown;
@@ -140,6 +166,12 @@ function load(io: Output, file: string): Loaded | undefined {
     json = JSON.parse(text);
   } catch (err) {
     io.err(`grooph: ${file} is not JSON: ${(err as Error).message}`);
+    return undefined;
+  }
+  if (isNetLike(json)) {
+    const parsed = parseNet(json);
+    if (parsed.net) return { kind: "net", doc: parsed.net };
+    for (const issue of parsed.issues) io.err(formatIssue(issue));
     return undefined;
   }
   if (isMapLike(json)) {
@@ -151,12 +183,21 @@ function load(io: Output, file: string): Loaded | undefined {
   }
   const parsed = parseGraphText(text);
   if (parsed.doc) return { kind: "graph", doc: parsed.doc };
-  io.err(`grooph: ${file} is neither a graph document nor an operation map`);
+  io.err(`grooph: ${file} is neither a graph document nor an operation map and has no groophNet key`);
   for (const issue of parsed.issues) io.err(formatIssue(issue));
   return undefined;
 }
 
-type ImageFlags = { out?: string; theme?: string; scale?: number; events?: EventSource[]; layout?: string; view?: string; open?: string[] };
+type ImageFlags = Pick<NetPictureOptions, "path" | "concrete" | "formulas" | "notes" | "legend"> & {
+  out?: string;
+  theme?: string;
+  scale?: number;
+  events?: EventSource[];
+  layout?: string;
+  view?: string;
+  open?: string[];
+  close?: string[];
+};
 type View = { wide: boolean; sequence: boolean; three?: StillView };
 
 /**
@@ -206,6 +247,19 @@ function viewFor(io: Output, loaded: Loaded, flags: ImageFlags): View | undefine
   const three = STILL_VIEWS.find((id) => id === view);
   const layout = flags.layout ?? (three ? "wide" : "phone");
   if (layout !== "phone" && layout !== "wide") return refuse(`--layout is phone or wide, got "${layout}"`);
+  if (loaded.kind === "net") {
+    if (flags.view !== undefined) return refuse("a net has no --view option. Use --layout phone or wide.");
+    if (flags.events?.length) return refuse("--events needs an operation map. Use grooph image without --events for a net.");
+    if (flags.path !== undefined && !loaded.doc.paths?.some((p) => p.id === flags.path)) return refuse(`no path "${flags.path}" in this net`);
+    const ids = new Set(loaded.doc.blocks.map((b) => b.id));
+    for (const id of [...(flags.open ?? []), ...(flags.close ?? [])]) {
+      if (id !== "all" && !ids.has(id)) return refuse(`no block "${id}" in this net`);
+    }
+    return { wide: layout === "wide", sequence: false };
+  }
+  if (flags.close || flags.path !== undefined || flags.notes || flags.formulas || flags.concrete || flags.legend === false) {
+    return refuse("--close, --path, --notes, --formulas, --concrete, and --no-legend are for nets");
+  }
   if (view !== "picture" && view !== "sequence" && !three) return refuse(`--view is picture, sequence (an operation map's), or a view in three dimensions: ${STILL_VIEWS.join(", ")}; got "${view}"`);
   if (loaded.kind !== "map" && view === "sequence") return refuse("--view sequence is a view of an operation map; this file is a graph");
   if (loaded.kind !== "map" && !three && layout === "wide") return refuse("--layout wide is for an operation map's picture and for the views in three dimensions; this file is a graph, which has one picture");
@@ -237,13 +291,13 @@ export async function imageCommand(io: Output, file: string, flags: ImageFlags =
   if (!view) return 1;
   const now = liveFor(io, loaded, flags.events);
   if (now === "refused") return 1;
-  const open = flags.open ?? [];
+  const open = loaded.kind === "net" ? [] : flags.open ?? [];
   if (open.length > 0 && view.three && loaded.kind !== "map") {
     io.err(`grooph: --open opens a subgrooph on the picture; --view ${view.three} draws a subgrooph as the app does there. Leave out one of them`);
     return 1;
   }
   if (open.length > 0) {
-    const boxes = loaded.kind === "map" ? [] : (loaded.doc.groups ?? []).filter((group) => group.from !== undefined).map((group) => group.id);
+    const boxes = loaded.kind !== "graph" ? [] : (loaded.doc.groups ?? []).filter((group) => group.from !== undefined).map((group) => group.id);
     const unknown = open.filter((id) => id !== "all" && !boxes.includes(id));
     if (loaded.kind === "map" || unknown.length > 0) {
       io.err(loaded.kind === "map" ? "grooph: --open opens a subgrooph of a graph; this file is an operation map" : `grooph: --open ${unknown[0]}: no such subgrooph; ${boxes.length > 0 ? `this graph's are ${boxes.join(", ")}` : "this graph has none"}`);
@@ -251,15 +305,21 @@ export async function imageCommand(io: Output, file: string, flags: ImageFlags =
     }
   }
   const layout = view.wide ? ("wide" as const) : ("phone" as const);
-  const paper = view.three
-    ? loaded.kind === "map"
-      ? mapStill(loaded.doc, { ...drawn, layout, ...(now ? now : {}) })
-      : still(loaded.doc, { ...drawn, layout, view: view.three })
-    : loaded.kind !== "map"
-      ? picture(loaded.doc, { ...drawn, ...(open.length > 0 ? { open: open.includes("all") ? ("all" as const) : open } : {}) })
-      : view.sequence
-        ? mapSequence(loaded.doc, drawn)
-        : (view.wide ? mapWide : mapPicture)(loaded.doc, { ...drawn, ...(now ? now : {}) });
+  let paper: string;
+  if (loaded.kind === "net") {
+    paper = netPicture(loaded.doc, {
+      ...drawn, layout, path: flags.path, concrete: flags.concrete, formulas: flags.formulas, notes: flags.notes, legend: flags.legend,
+      open: flags.open?.includes("all") ? "all" : flags.open,
+      close: flags.close?.includes("all") ? "all" : flags.close,
+    });
+  } else if (loaded.kind === "map") {
+    const options = { ...drawn, layout, ...now };
+    paper = view.three ? mapStill(loaded.doc, options) : view.sequence ? mapSequence(loaded.doc, drawn)
+      : (view.wide ? mapWide : mapPicture)(loaded.doc, options);
+  } else {
+    paper = view.three ? still(loaded.doc, { ...drawn, layout, view: view.three })
+      : picture(loaded.doc, { ...drawn, open: open.includes("all") ? "all" : open });
+  }
   const svg = asked.name ? themed(paper, asked.name, theme) : paper;
 
   if (flags.out === undefined) {
@@ -315,7 +375,7 @@ export async function renderPng(svg: string, scale: number, themed = false): Pro
 export function outlineCommand(io: Output, file: string, flags: { out?: string } = {}): number {
   const loaded = load(io, file);
   if (!loaded) return 1;
-  const text = outlineMarkdown(loaded.kind === "map" ? mapOutline(loaded.doc) : outline(loaded.doc));
+  const text = loaded.kind === "net" ? netOutlineMarkdown(loaded.doc) : outlineMarkdown(loaded.kind === "map" ? mapOutline(loaded.doc) : outline(loaded.doc));
   if (flags.out !== undefined) {
     writeText(flags.out, text);
     io.out(`wrote ${flags.out}`);
@@ -339,6 +399,7 @@ export function pageCommand(io: Output, file: string, flags: { out: string; vers
   }
   const loaded = load(io, file);
   if (!loaded) return 1;
+  if (loaded.kind === "net") return refuseNet(io, "page");
   const now = liveFor(io, loaded, flags.events);
   if (now === "refused") return 1;
   // The page's picture is the one `grooph image` draws: a subgrooph is a box. A theme is added to it there.

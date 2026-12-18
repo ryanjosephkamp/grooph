@@ -12,8 +12,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { after, before, test } from "node:test";
+import { after, test } from "node:test";
 
+import { canonicalizeNet, netOutlineMarkdown, parseNetText } from "@grooph/core";
 import { run } from "../src/index.js";
 import type { Output } from "../src/print.js";
 import type { RegistryEnv } from "../src/registry.js";
@@ -52,7 +53,7 @@ function remoteOnly(): string {
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 
-before(async () => {
+async function startRegistry() {
   mkdirSync(join(served, "lib"));
   copyFileSync(join(patterns, "review-gate.grooph.json"), join(served, "lib", "review-gate.grooph.json"));
   writeFileSync(join(served, "lib", "remote-grind.grooph.json"), remoteOnly());
@@ -78,10 +79,10 @@ before(async () => {
   await new Promise<void>((done) => closed.listen(0, "127.0.0.1", done));
   closedPort = (closed.address() as AddressInfo).port;
   await new Promise<void>((done) => closed.close(() => done()));
-});
+}
 
 after(() => {
-  server.close();
+  server?.close();
   rmSync(served, { recursive: true, force: true });
 });
 
@@ -107,6 +108,12 @@ function sandbox(options: { offline?: boolean } = {}): Sandbox {
   };
 }
 
+/** Only the remote registry tests need a listening socket. */
+async function remoteSandbox(options: { offline?: boolean } = {}) {
+  if (!server) await startRegistry();
+  return sandbox(options);
+}
+
 const grooph = (box: Sandbox, argv: string[], io = capture()): Promise<number> => run(argv, io, () => "", box.env);
 
 const saveTemplate = (dir: string, id: string, title: string): void => {
@@ -127,7 +134,7 @@ test("list shows the built-in library without touching the network", async () =>
     assert.equal(await grooph(box, ["template", "list"], io), 0);
     assert.match(text(io.stdout), /^built-in \(/);
     assert.match(text(io.stdout), / {2}review-gate {2,}graph {5}medium · medium · standard\n {6}Work, then a separate reviewer/);
-    assert.match(text(io.stdout), /^20 templates, and 4 plans apart from them\. /m);
+    assert.match(text(io.stdout), /^20 templates, and 4 plans and 8 architectures apart from them\. /m);
     assert.deepEqual(requests, [], "no remote unless asked");
 
     const json = capture();
@@ -367,7 +374,7 @@ test("save checks its flags", async () => {
 // ─── remote ───────────────────────────────────────────────────────────────
 
 test("a name found nowhere locally is fetched from the default registry; a local name never is", async () => {
-  const box = sandbox();
+  const box = await remoteSandbox();
   try {
     requests.length = 0;
     const local = capture();
@@ -392,7 +399,7 @@ test("a name found nowhere locally is fetched from the default registry; a local
 });
 
 test("--registry names the remote to use, as an index URL or its folder", async () => {
-  const box = sandbox({ offline: true });
+  const box = await remoteSandbox({ offline: true });
   try {
     const io = capture();
     assert.equal(await grooph(box, ["template", "show", "remote-grind", "--registry", `${base}/lib/`], io), 0);
@@ -402,7 +409,7 @@ test("--registry names the remote to use, as an index URL or its folder", async 
     const list = capture();
     assert.equal(await grooph(box, ["template", "list", "--registry", `${base}/lib/index.json`], list), 0);
     assert.match(text(list.stdout), new RegExp(`remote \\(${base}/lib/index\\.json\\)\\n {2}review-gate .*\\(shadowed by the built-in one\\)`));
-    assert.match(text(list.stdout), /^21 templates, and 4 plans apart from them\. /m);
+    assert.match(text(list.stdout), /^21 templates, and 4 plans and 8 architectures apart from them\. /m);
     // A remote row's glyph is the URL beside its registry (the published library keeps glyphs/ there).
     const json = capture();
     assert.equal(await grooph(box, ["template", "list", "--registry", `${base}/lib/index.json`, "--json"], json), 0);
@@ -414,7 +421,7 @@ test("--registry names the remote to use, as an index URL or its folder", async 
 });
 
 test("offline, a local name still resolves and a remote one fails with a clear message", async () => {
-  const box = sandbox({ offline: true });
+  const box = await remoteSandbox({ offline: true });
   try {
     assert.equal(await grooph(box, ["template", "show", "grind-loop"], capture()), 0);
 
@@ -427,7 +434,7 @@ test("offline, a local name still resolves and a remote one fails with a clear m
 
     const list = capture();
     assert.equal(await grooph(box, ["template", "list", "--registry", `http://127.0.0.1:${closedPort}/`], list), 1);
-    assert.match(text(list.stdout), /^20 templates, and 4 plans apart from them\. /m, "the local list still prints");
+    assert.match(text(list.stdout), /^20 templates, and 4 plans and 8 architectures apart from them\. /m, "the local list still prints");
     assert.match(text(list.stderr), /cannot reach .* \(ECONNREFUSED\); if you are offline/);
   } finally {
     box.cleanup();
@@ -435,7 +442,7 @@ test("offline, a local name still resolves and a remote one fails with a clear m
 });
 
 test("a registry that answers with something else is named, not crashed on", async () => {
-  const box = sandbox();
+  const box = await remoteSandbox();
   try {
     const missing = capture();
     assert.equal(await grooph(box, ["template", "use", "x", "--name", "X", "--registry", `${base}/nowhere/`], missing), 1);
@@ -450,7 +457,7 @@ test("a registry that answers with something else is named, not crashed on", asy
 });
 
 test("add copies a remote template into the project folder, after which it resolves locally", async () => {
-  const box = sandbox();
+  const box = await remoteSandbox();
   try {
     const io = capture();
     assert.equal(await grooph(box, ["template", "add", "remote-grind"], io), 0);
@@ -501,8 +508,64 @@ test("template help and unknown subcommands", async () => {
     assert.match(text(unknown.stderr), /unknown template command "fetch"/);
     const top = capture();
     await run(["help"], top);
-    assert.match(text(top.stdout), /template +list, show and use ready-made graphs/);
+    assert.match(text(top.stdout), /template +list, show, and use patterns, plans, and net architectures/);
   } finally {
     box.cleanup();
   }
+});
+
+test("architectures follow plans, one per line with sources and a separate JSON list", async (t) => {
+  const box = sandbox();
+  t.after(box.cleanup);
+  const list = capture(), json = capture();
+  assert.equal(await grooph(box, ["template", "list"], list), 0);
+  const out = text(list.stdout);
+  assert.match(out, /^Plans \([^]*^Architectures \(/m);
+  const lines = out.split("Architectures (")[1]!.split("\n\n")[0]!.split("\n").slice(1);
+  assert.equal(lines.length, 8);
+  assert.match(text(lines), /transformer +Transformer · Vaswani et al\., 2017, Figure 1/);
+  assert.match(text(lines), /gpt-decoder .*Radford et al\., 2019 · Radford et al\., 2018/);
+  assert.equal(await grooph(box, ["template", "list", "--json"], json), 0);
+  const catalog = JSON.parse(text(json.stdout));
+  assert.equal(catalog.templates.length, 20);
+  assert.equal(catalog.plans.length, 4);
+  assert.equal(catalog.architectures.length, 8);
+  for (const a of catalog.architectures) {
+    assert.equal(readFileSync(a.location, "utf8"), readFileSync(join(repoRoot, "architectures", a.file), "utf8"));
+    assert.ok(a.sources[0].url);
+  }
+});
+
+test("show gives the outline including folded blocks, and local graphs still win", async (t) => {
+  const box = sandbox();
+  t.after(box.cleanup);
+  const net = parseNetText(readFileSync(join(repoRoot, "architectures/transformer.grooph-net.json"), "utf8")).net!;
+  const show = capture(), json = capture(), local = capture();
+  assert.equal(await grooph(box, ["template", "show", net.id], show), 0);
+  assert.equal(text(show.stdout) + "\n", netOutlineMarkdown(net));
+  assert.equal(await grooph(box, ["template", "show", net.id, "--json"], json), 0);
+  assert.deepEqual(JSON.parse(text(json.stdout)).template, net);
+  saveTemplate(box.project, net.id, "Our own template");
+  assert.equal(await grooph(box, ["template", "show", net.id], local), 0);
+  assert.match(text(local.stdout), /Our own template/);
+});
+
+test("use writes a canonical net, avoids duplicate ids, and refuses slots and accidental overwrites", async (t) => {
+  const box = sandbox();
+  t.after(box.cleanup);
+  const file = join(box.dir, "copy.grooph-net.json");
+  const source = readFileSync(join(repoRoot, "architectures/vae.grooph-net.json"), "utf8");
+  const net = parseNetText(source).net!;
+  const piped = capture();
+  assert.equal(await grooph(box, ["template", "use", "vae"], piped), 0);
+  assert.equal(text(piped.stdout) + "\n", source);
+  const use = ["template", "use", "vae", "--out", file];
+  assert.equal(await grooph(box, [...use, "--name", "Handwritten digits"]), 0);
+  const saved = canonicalizeNet({ ...net, id: "handwritten-digits", name: "Handwritten digits", version: 1 });
+  assert.equal(readFileSync(file, "utf8"), saved);
+  assert.equal(await grooph(box, use), 1);
+  assert.equal(await grooph(box, [...use, "--force", "--set", "width=8"]), 1);
+  assert.equal(readFileSync(file, "utf8"), saved);
+  assert.equal(await grooph(box, [...use, "--name", "Encoder", "--force"]), 0);
+  assert.equal(JSON.parse(readFileSync(file, "utf8")).id, "encoder-2");
 });

@@ -11,6 +11,7 @@ import { dirname, join, resolve } from "node:path";
 
 import {
   canonicalize,
+  canonicalizeNet,
   describeStop,
   entryNodeIds,
   extractTemplate,
@@ -20,11 +21,16 @@ import {
   indexGraph,
   insertFragment,
   instantiate,
+  netOutlineMarkdown,
   parseGraph,
   parseGraphText,
+  parseNetText,
+  slugify,
+  uniqueId,
   validate,
   type Graph,
   type Issue,
+  type Net,
   type Profile,
   type SlotValues,
   type TemplateKind,
@@ -50,6 +56,30 @@ import {
 export const profileText = (p: Profile): string => `${p.cost} · ${p.speed} · ${p.rigor}`;
 
 const where = (found: Found): string => (found.source === "remote" ? found.location : `${found.source}: ${found.location}`);
+
+type Architecture = Pick<Net, "id" | "name" | "description"> & {
+  file: string;
+  sources: NonNullable<Net["sources"]>;
+  blocks: number;
+  links: number;
+};
+
+/** A folder with no index.json holds no architectures. */
+function catalog(env: RegistryEnv): Architecture[] {
+  if (!env.architecturesDir) return [];
+  const index = join(env.architecturesDir, "index.json");
+  return existsSync(index) ? JSON.parse(readText(index)).architectures : [];
+}
+
+/** A local graph with the same id still wins. Only the catalog supplies file names. */
+function architecture(env: RegistryEnv, name: string) {
+  const entry = catalog(env).find((item) => item.id === name);
+  if (!entry || scanLocal(env).found.some((item) => item.doc.id === name)) return;
+  const location = join(env.architecturesDir!, entry.file);
+  const { net } = parseNetText(readText(location));
+  if (!net) throw new RegistryError(`Cannot read the built-in architecture "${name}".`);
+  return { source: "built-in", location, entry, template: net };
+}
 
 /** `--set key=value …` into slot values. */
 export function parseSets(sets: readonly string[]): SlotValues {
@@ -105,12 +135,15 @@ export async function templateList(io: Output, env: RegistryEnv, flags: ListFlag
   }
 
   const remoteErrors: string[] = [];
+  const architectures = catalog(env).map((entry) => ({
+    ...entry, source: "built-in", location: join(env.architecturesDir!, entry.file), shadowedBy: winner.get(entry.id)?.source,
+  }));
   const remote: { url: string; entry: Found["entry"]; shadowedBy?: string }[] = [];
   for (const registry of flags.registries) {
     try {
       const index = await fetchIndex(registry, env);
       for (const entry of index.templates) {
-        const first = winner.get(entry.id);
+        const first = winner.get(entry.id) ?? architectures.find((a) => a.id === entry.id);
         remote.push({ url: index.url, entry, ...(first ? { shadowedBy: first.source } : {}) });
       }
     } catch (err) {
@@ -142,6 +175,7 @@ export async function templateList(io: Output, env: RegistryEnv, flags: ListFlag
           // The plan templates, in a list of their own: what counts `templates` counts the library, as it did. A plan's
           // entry carries no profile, since nothing was measured of one.
           plans: rows.filter((r) => r.plan === true).map(({ entry: { profile: _unmeasured, ...entry }, ...r }) => ({ ...entry, source: r.source, location: r.location, ...(r.shadowedBy ? { shadowedBy: r.shadowedBy } : {}) })),
+          architectures,
           skipped,
           errors: remoteErrors,
         },
@@ -176,6 +210,14 @@ export async function templateList(io: Output, env: RegistryEnv, flags: ListFlag
     for (const r of plans) line(r.doc.id, r.entry.kind, undefined, r.shadowedBy, r.entry.whenToUse);
     io.out("");
   }
+  if (architectures.length) {
+    io.out(`Architectures (${env.architecturesDir}/)`);
+    for (const a of architectures) {
+      const credit = a.sources.map((s) => [s.authors ?? s.title, s.year, s.figure].filter(Boolean).join(", ")).join(" · ");
+      io.out(`  ${a.id.padEnd(width)}${a.name} · ${credit}${a.shadowedBy ? ` (shadowed by the ${a.shadowedBy} one)` : ""}`);
+    }
+    io.out("");
+  }
   for (const url of [...new Set(remote.map((r) => r.url))]) {
     io.out(`remote (${url})`);
     for (const r of remote.filter((x) => x.url === url)) line(r.entry.id, r.entry.kind, r.entry.profile, r.shadowedBy, r.entry.whenToUse);
@@ -185,7 +227,8 @@ export async function templateList(io: Output, env: RegistryEnv, flags: ListFlag
   for (const message of remoteErrors) io.err(`grooph: ${message}`);
   const planCount = plans.filter((r) => !r.shadowedBy).length;
   const count = winner.size - planCount + remote.filter((r) => !r.shadowedBy).length;
-  io.out(`${plural(count, "template")}${planCount > 0 ? `, and ${plural(planCount, "plan")} apart from them` : ""}. Read one: grooph template show <name>. Start from one: grooph template use <name> --name "<graph name>".`);
+  const apart = [planCount > 0 ? plural(planCount, "plan") : "", architectures.length ? plural(architectures.length, "architecture") : ""].filter(Boolean);
+  io.out(`${plural(count, "template")}${apart.length ? `, and ${apart.join(" and ")} apart from them` : ""}. Read one: grooph template show <name>. Start from one: grooph template use <name> --name "<name>".`);
   return remoteErrors.length > 0 ? 1 : 0;
 }
 
@@ -194,6 +237,11 @@ export async function templateList(io: Output, env: RegistryEnv, flags: ListFlag
 export type ShowFlags = { json?: boolean; registries: string[] };
 
 export async function templateShow(io: Output, env: RegistryEnv, name: string, flags: ShowFlags): Promise<number> {
+  const net = architecture(env, name);
+  if (net) {
+    io.out(flags.json ? JSON.stringify(net, null, 2) : netOutlineMarkdown(net.template).trimEnd());
+    return 0;
+  }
   const found = await resolveTemplate(name, env, flags.registries);
   const { doc, entry } = found;
   const block = doc.template!;
@@ -260,6 +308,22 @@ export async function templateShow(io: Output, env: RegistryEnv, name: string, f
 export type UseFlags = { name?: string; sets: string[]; out?: string; force?: boolean; registries: string[] };
 
 export async function templateUse(io: Output, env: RegistryEnv, name: string, flags: UseFlags): Promise<number> {
+  const architectureFound = architecture(env, name);
+  if (architectureFound) {
+    if (flags.sets.length) throw new RegistryError(`"${name}" is a net and has no slots. Omit --set.`);
+    const net = architectureFound.template;
+    const taken = new Set([...net.blocks, ...net.links, ...(net.paths ?? [])].map((item) => item.id));
+    const id = uniqueId(slugify(flags.name ?? net.id, net.id), taken);
+    const out = flags.out ?? (io.isTTY ? `${id}.grooph-net.json` : undefined);
+    const text = canonicalizeNet({ ...net, id, name: flags.name ?? net.name, version: 1 });
+    if (out === undefined) io.out(text.trimEnd());
+    else {
+      if (existsSync(resolve(out)) && !flags.force) throw new RegistryError(`${out} already exists. Pass --force to overwrite it.`);
+      writeText(out, text);
+      io.out(`wrote ${out} (net "${id}" from ${name}@${net.version}, built-in)`);
+    }
+    return 0;
+  }
   const found = await resolveTemplate(name, env, flags.registries);
   if (found.doc.template?.kind === "fragment") {
     throw new RegistryError(`"${name}" is a fragment, not a whole graph; insert it into a graph: grooph template insert ${name} --into <file>`);

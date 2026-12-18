@@ -41,6 +41,7 @@ const PUBLIC = [
   "packages/",
   "patterns/",
   "plans/",
+  "architectures/",
   "community/",
   "plugins/",
   "scripts/",

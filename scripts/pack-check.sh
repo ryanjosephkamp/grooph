@@ -39,9 +39,9 @@ tar -tzf "$TARBALL" | grep >/dev/null '\.map$' && fail "the tarball carries sour
 tar -tzf "$TARBALL" | grep -E >/dev/null '^package/(dist/src|dist/test|src|test|node_modules)/' && fail "the tarball carries files that are not the package's"
 tar -tzf "$TARBALL" | grep -E >/dev/null '^package/dist/app/(docs|patterns|community)/' && fail "the tarball carries the site's pages inside the app"
 tar -tzf "$TARBALL" | grep >/dev/null '^package/dist/app/grooph-app.json$' || fail "the packaged app has no mark, so watch would not serve it"
-# grooph on a page: the ES module, the script with one global, and their declarations.
-for file in grooph.js grooph.global.js grooph.d.ts; do
-  tar -tzf "$TARBALL" | grep >/dev/null "^package/dist/browser/$file\$" || fail "the tarball has no dist/browser/$file"
+# Both browser entries ship as ES modules, scripts, and declarations.
+for file in grooph.js grooph.global.js grooph.d.ts grooph-net.js grooph-net.global.js grooph-net.d.ts; do
+  tar -tzf "$TARBALL" | grep -Fx >/dev/null "package/dist/browser/$file" || fail "the tarball has no dist/browser/$file"
 done
 # The app is a built file with other people's code inside it: their notices travel with the package, one section for
 # each package the app itself depends on at the least, and the fonts' own license texts beside the fonts.
@@ -55,8 +55,9 @@ tar -tzf "$TARBALL" | grep -c '^package/dist/app/assets/fonts/OFL-' | grep >/dev
 # Pele reads grooph's Mermaid in core's tests and is a development dependency only: nothing of it is in the package.
 tar -tzf "$TARBALL" | grep -E >/dev/null '(^|/)pele(/|\.|$)' && fail "the tarball carries a file of Pele, which only core's tests use"
 grep -E >/dev/null '^### pele ' <<< "$NOTICES" && fail "the third-party notices name Pele, which only core's tests use"
-# About 640 KB when this check was written, 964 KB just before the browser build, and 1,070 KB with it.
-(( SIZE_KB < 1280 )) || fail "the tarball is ${SIZE_KB} KB; it was about 1,070 KB when this limit was set, so something large got in"
+# About 640 KB when this check was written, 964 KB just before the browser build, 1,070 KB with it, 1,215 KB with
+# nets in the command, and 1,281 KB with the app's net screens.
+(( SIZE_KB < 1400 )) || fail "the tarball is ${SIZE_KB} KB; it was about 1,281 KB when this limit was set, so something large got in"
 
 # A machine with no clone: a fresh folder, a home of its own, and the tarball.
 export HOME="$SCRATCH/home" && mkdir -p "$HOME"
@@ -73,15 +74,19 @@ node --input-type=module -e '
   const drawn = render(fs.readFileSync(process.argv[1], "utf8"));
   if (!drawn.svg.startsWith("<svg ") || !(drawn.width > 0)) throw new Error("render drew no picture");
   try { render("{}"); throw new Error("render drew a document that is not one"); } catch (err) { if (!(err instanceof GroophError) || err.code !== "not-grooph") throw err; }
-' "$REPO/fixtures/valid/review-loop.grooph.json" || fail "import(\"grooph/browser\") does not draw from the installed package"
-[[ -s node_modules/grooph/dist/browser/grooph.global.js ]] || fail "the installed package has no grooph.global.js"
+  const net = fs.readFileSync(process.argv[2], "utf8");
+  try { render(net); throw new Error("the main module drew a net"); } catch (err) { if (!(err instanceof GroophError) || err.code !== "net-not-loaded") throw err; }
+  await import("grooph/browser/net");
+  if (!render(net).svg.includes(`data-picture="net"`)) throw new Error("the net module did not register");
+  for (const name of ["grooph/global", "grooph/net-global"]) fs.accessSync(new URL(import.meta.resolve(name)));
+' "$REPO/fixtures/valid/review-loop.grooph.json" "$REPO/fixtures/nets/valid/tiny-mlp.grooph-net.json" || fail "the installed browser entries do not draw graphs and nets"
 
 # The built-in templates answer with the network's registry out of reach.
 export GROOPH_REGISTRY=http://127.0.0.1:9/unreachable/index.json
 npx grooph template list | grep >/dev/null "^  grind-loop " || fail "the built-in templates are not in the package"
 # The plan templates too: under a heading of their own, apart from the twenty and their count, and found by name.
 npx grooph template list | grep >/dev/null "^Plans (" || fail "the plan templates are not listed under their own heading"
-npx grooph template list | grep >/dev/null "^20 templates, and 4 plans apart from them\. " || fail "the package does not carry twenty templates and four plans"
+npx grooph template list | grep >/dev/null "^20 templates, and 4 plans and 8 architectures apart from them\. " || fail "the package does not carry twenty templates, four plans, and eight architectures"
 npx grooph template use solo-project --name "A zine" --set project="A zine about tide pools." --set where="its own web address" --out zine.grooph.json | grep >/dev/null "^next: grooph plan zine.grooph.json$" || fail "a plan template did not end with the plan"
 npx grooph plan zine.grooph.json >/dev/null && [[ -s a-zine-plan/PLAN.md ]] || fail "grooph plan wrote no PLAN.md from a plan template"
 

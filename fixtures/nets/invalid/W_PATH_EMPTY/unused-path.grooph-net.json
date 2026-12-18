@@ -1,0 +1,31 @@
+{
+  "groophNet": 0,
+  "id": "unused-path",
+  "name": "No block or link lists the path",
+  "version": 1,
+  "paths": [
+    {
+      "id": "train",
+      "name": "Training"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "features",
+      "kind": "input",
+      "name": "Features"
+    },
+    {
+      "id": "scores",
+      "kind": "linear",
+      "name": "Class scores"
+    }
+  ],
+  "links": [
+    {
+      "id": "features-to-scores",
+      "from": "features",
+      "to": "scores"
+    }
+  ]
+}

@@ -15,8 +15,13 @@ import { canonicalize } from "./canonicalize.js";
 import { outline, outlineMarkdown } from "./outline.js";
 import { planBundleWith, type PlanBundle } from "./plan.js";
 import { validate } from "./validate.js";
+import { overGraphOrMapLimit } from "./limits.js";
+import { overNetLimit } from "./net/limits.js";
 
 export * from "./base.js";
+// The app fetches this entry separately when it draws or checks a net.
+export * from "./net/index.js";
+export { buildShareEnvelope, decodeSharePayload, decodeSharePayloadWith, encodeSharePayload, envelopeText, parseShareEnvelope } from "./share.js";
 export { compile, tryCompile, CompileError, keptFolder } from "./compile/index.js";
 // A target's whole profile: the compilers' and the CLI's, not on the web app's way in (`targets/names.ts`).
 export { getProfile } from "./targets/index.js";
@@ -61,3 +66,13 @@ export { mapStill, still, STILL_VIEWS, type MapStillOptions, type StillOptions, 
 export { mermaidAgentflow } from "./mermaid-agentflow.js";
 // Mermaid read back into a graph document (`mermaid-read.ts`): the command line's here, and the app's through a door.
 export { MERMAID_SUBSET, isMermaidText, readMermaid, readMermaidSyntax, readStop, type MermaidRead, type MermaidReadOptions } from "./mermaid-read.js";
+
+export { overGraphOrMapLimit };
+
+/** The full entry checks every document kind. A graph or map alone needs no net code. */
+export function overLimit(json: unknown, kind: "graph" | "map" | "net") {
+  return kind === "net" ? overNetLimit(json) : overGraphOrMapLimit(json, kind);
+}
+
+export { netStyle } from "./net/colors.js";
+export { themedWith, type ThemeStyle } from "./picture/themes.js";

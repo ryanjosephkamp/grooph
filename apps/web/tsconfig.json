@@ -17,6 +17,7 @@
     // An operation map's other views are a third address, fetched when a map is drawn.
     "paths": {
       "@grooph/core": ["../../packages/core/src/base.ts"],
+      "@grooph/core/net": ["../../packages/core/src/net/index.ts"],
       "@grooph/core/compile": ["../../packages/core/src/compile/index.ts"],
       "@grooph/core/map-views": ["../../packages/core/src/picture/map-views.ts"],
       "@grooph/core/units": ["../../packages/core/src/picture/graph-units.ts"],

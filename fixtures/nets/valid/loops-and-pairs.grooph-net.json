@@ -1,0 +1,164 @@
+{
+  "groophNet": 0,
+  "id": "loops-and-pairs",
+  "name": "Latent state and weight updates",
+  "version": 1,
+  "blocks": [
+    {
+      "id": "state",
+      "kind": "state",
+      "name": "Latent state"
+    },
+    {
+      "id": "stats",
+      "kind": "block",
+      "name": "Posterior"
+    },
+    {
+      "id": "posterior",
+      "kind": "linear",
+      "name": "p(z|x)",
+      "parent": "stats",
+      "params": {
+        "bias": true,
+        "width": 64
+      }
+    },
+    {
+      "id": "draw",
+      "kind": "block",
+      "name": "Sampling"
+    },
+    {
+      "id": "sample",
+      "kind": "sample",
+      "name": "Sample z",
+      "parent": "draw",
+      "formula": "z = μ + σ ε"
+    },
+    {
+      "id": "map",
+      "kind": "linear",
+      "name": "Projection",
+      "params": {
+        "bias": true,
+        "width": 64
+      },
+      "weights": "projection",
+      "frozen": true
+    },
+    {
+      "id": "u",
+      "kind": "input",
+      "name": "Context"
+    },
+    {
+      "id": "v",
+      "kind": "block",
+      "name": "Context features",
+      "collapsed": true
+    },
+    {
+      "id": "hidden",
+      "kind": "linear",
+      "name": "Context projection",
+      "parent": "v",
+      "weights": "projection"
+    },
+    {
+      "id": "target",
+      "kind": "model",
+      "name": "Denoiser"
+    },
+    {
+      "id": "loss",
+      "kind": "loss"
+    },
+    {
+      "id": "step",
+      "kind": "optimizer"
+    }
+  ],
+  "links": [
+    {
+      "id": "state-to-state",
+      "from": "state",
+      "to": "state",
+      "label": "t = T … 1",
+      "back": true
+    },
+    {
+      "id": "state-to-posterior",
+      "from": "state",
+      "to": "posterior"
+    },
+    {
+      "id": "stats-to-draw",
+      "from": "stats",
+      "to": "draw",
+      "label": "μ",
+      "role": "data"
+    },
+    {
+      "id": "variance",
+      "from": "stats",
+      "to": "draw",
+      "label": "log σ²",
+      "role": "data"
+    },
+    {
+      "id": "sample-to-map",
+      "from": "sample",
+      "to": "map"
+    },
+    {
+      "id": "control",
+      "from": "sample",
+      "to": "map",
+      "label": "Scale",
+      "role": "condition",
+      "stopGradient": true
+    },
+    {
+      "id": "u-to-v",
+      "from": "u",
+      "to": "v"
+    },
+    {
+      "id": "v-to-target",
+      "from": "v",
+      "to": "target"
+    },
+    {
+      "id": "u-to-hidden",
+      "from": "u",
+      "to": "hidden",
+      "label": "Mask",
+      "role": "condition"
+    },
+    {
+      "id": "map-to-target",
+      "from": "map",
+      "to": "target"
+    },
+    {
+      "id": "target-to-loss",
+      "from": "target",
+      "to": "loss"
+    },
+    {
+      "id": "loss-to-step",
+      "from": "loss",
+      "to": "step",
+      "role": "gradient"
+    },
+    {
+      "id": "step-to-target",
+      "from": "step",
+      "to": "target",
+      "label": "Weights",
+      "role": "update",
+      "back": true
+    }
+  ]
+}

@@ -44,6 +44,9 @@ const plans = readdirSync(join(pkg, "dist", "plans"))
   .filter((name) => name.endsWith(".grooph.json"))
   .sort()
   .map((name) => ({ name: `plans/${name}`, data: readFileSync(join(pkg, "dist", "plans", name)) }));
+const architectures = readdirSync(join(pkg, "dist", "architectures"))
+  .sort()
+  .map((name) => ({ name: `architectures/${name}`, data: readFileSync(join(pkg, "dist", "architectures", name)) }));
 const license = { name: "LICENSE.txt", data: readFileSync(join(repo, "LICENSE")) };
 
 // ─── the skill ────────────────────────────────────────────────────────────
@@ -64,6 +67,7 @@ const skillZip = zip(
     { name: "scripts/grooph.mjs", data: script, mode: 0o755 },
     ...patterns,
     ...plans,
+    ...architectures,
     { name: "reference/agents.md", data: readFileSync(join(repo, "docs", "agents.md")) },
     { name: "reference/agents-reference.md", data: readFileSync(join(repo, "docs", "agents-reference.md")) },
     license,
@@ -106,6 +110,7 @@ const bundle = zip([
   { name: "server/grooph.mjs", data: script, mode: 0o755 },
   ...patterns,
   ...plans,
+  ...architectures,
   { name: "icon.png", data: readFileSync(join(repo, "apps", "web", "public", "icon-512.png")) },
   license,
 ]);

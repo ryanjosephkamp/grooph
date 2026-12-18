@@ -1,0 +1,408 @@
+{
+  "groophNet": 0,
+  "id": "diffusion-loop",
+  "name": "Denoising diffusion",
+  "version": 1,
+  "description": "Training teaches the U-Net to predict the noise added to a clean image. To sample, start with Gaussian noise and follow the return arrow until the last step gives a clean image.",
+  "sources": [
+    {
+      "title": "Denoising Diffusion Probabilistic Models",
+      "authors": "Ho et al.",
+      "year": 2020,
+      "url": "https://arxiv.org/abs/2006.11239",
+      "figure": "Algorithms 1 and 2"
+    }
+  ],
+  "symbols": [
+    {
+      "name": "B",
+      "meaning": "batch size"
+    },
+    {
+      "name": "C",
+      "meaning": "image channels"
+    },
+    {
+      "name": "H",
+      "meaning": "image height"
+    },
+    {
+      "name": "W",
+      "meaning": "image width"
+    },
+    {
+      "name": "T",
+      "value": "1000",
+      "meaning": "diffusion steps"
+    },
+    {
+      "name": "β",
+      "value": "10⁻⁴ to 0.02",
+      "meaning": "linear noise schedule"
+    }
+  ],
+  "paths": [
+    {
+      "id": "train",
+      "name": "Training"
+    },
+    {
+      "id": "sample",
+      "name": "Sampling"
+    }
+  ],
+  "blocks": [
+    {
+      "id": "data",
+      "kind": "dataset",
+      "name": "Images x₀",
+      "paths": [
+        "train"
+      ],
+      "place": {
+        "rank": 0,
+        "lane": 1
+      }
+    },
+    {
+      "id": "epsilon",
+      "kind": "sample",
+      "name": "Noise ε",
+      "formula": "ε ∼ N(0, I)",
+      "paths": [
+        "train"
+      ],
+      "place": {
+        "rank": 0,
+        "lane": 0
+      }
+    },
+    {
+      "id": "train-t",
+      "kind": "sample",
+      "name": "Step t",
+      "formula": "t ∼ Uniform{1, …, T}",
+      "paths": [
+        "train"
+      ],
+      "place": {
+        "rank": 1,
+        "lane": 1
+      }
+    },
+    {
+      "id": "noising",
+      "kind": "op",
+      "name": "Add noise",
+      "formula": "x_t = √ᾱ_t x₀ + √(1 − ᾱ_t) ε",
+      "paths": [
+        "train"
+      ],
+      "note": "α_t = 1 − β_t and ᾱ_t is the product of α₁ through α_t.",
+      "place": {
+        "rank": 1,
+        "lane": 0
+      }
+    },
+    {
+      "id": "initial",
+      "kind": "sample",
+      "name": "Noise x_T",
+      "formula": "x_T ∼ N(0, I)",
+      "paths": [
+        "sample"
+      ],
+      "place": {
+        "rank": 0,
+        "lane": 2
+      }
+    },
+    {
+      "id": "state",
+      "kind": "state",
+      "name": "x_t",
+      "paths": [
+        "sample"
+      ],
+      "place": {
+        "rank": 1,
+        "lane": 2
+      }
+    },
+    {
+      "id": "t",
+      "kind": "input",
+      "name": "Step t",
+      "formula": "t = T, …, 1",
+      "paths": [
+        "sample"
+      ],
+      "place": {
+        "rank": 2,
+        "lane": 2
+      }
+    },
+    {
+      "id": "unet",
+      "kind": "model",
+      "name": "U-Net",
+      "formula": "ε_θ(x_t, t)",
+      "note": "This padded, time-conditioned U-Net preserves H × W. It adds residual blocks, timestep embeddings, and self-attention to the original U-Net, whose unpadded convolutions shrink the image.",
+      "place": {
+        "rank": 2,
+        "lane": 1
+      }
+    },
+    {
+      "id": "loss",
+      "kind": "loss",
+      "name": "Noise loss",
+      "formula": "‖ε − ε_θ(x_t, t)‖²",
+      "paths": [
+        "train"
+      ],
+      "note": "Average the loss over the batch before backpropagation.",
+      "place": {
+        "rank": 3,
+        "lane": 0
+      }
+    },
+    {
+      "id": "optimizer",
+      "kind": "optimizer",
+      "name": "Optimizer",
+      "paths": [
+        "train"
+      ],
+      "place": {
+        "rank": 4,
+        "lane": 0
+      }
+    },
+    {
+      "id": "z",
+      "kind": "sample",
+      "name": "Noise z",
+      "formula": "z ∼ N(0, I) when t > 1, z = 0 at t = 1",
+      "paths": [
+        "sample"
+      ],
+      "place": {
+        "rank": 3,
+        "lane": 2
+      }
+    },
+    {
+      "id": "reverse",
+      "kind": "scheduler",
+      "name": "Reverse step",
+      "formula": "x_{t−1} = (1/√α_t)(x_t − ((1 − α_t)/√(1 − ᾱ_t)) ε_θ) + σ_t z",
+      "paths": [
+        "sample"
+      ],
+      "note": "Libraries call this step a scheduler. Ho et al. fix the variance at σ_t² = β_t or σ_t² = β̃_t = ((1 − ᾱ_{t−1}) / (1 − ᾱ_t)) β_t.",
+      "place": {
+        "rank": 4,
+        "lane": 2
+      }
+    },
+    {
+      "id": "output",
+      "kind": "output",
+      "name": "Image x₀",
+      "paths": [
+        "sample"
+      ],
+      "place": {
+        "rank": 5,
+        "lane": 2
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "data-to-noising",
+      "from": "data",
+      "to": "noising",
+      "shape": "B × C × H × W",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "epsilon-to-noising",
+      "from": "epsilon",
+      "to": "noising",
+      "shape": "B × C × H × W",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "train-t-to-noising",
+      "from": "train-t",
+      "to": "noising",
+      "shape": "B",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "noising-to-unet",
+      "from": "noising",
+      "to": "unet",
+      "shape": "B × C × H × W",
+      "label": "x_t",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "train-t-to-unet",
+      "from": "train-t",
+      "to": "unet",
+      "shape": "B",
+      "role": "condition",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "unet-to-loss",
+      "from": "unet",
+      "to": "loss",
+      "shape": "B × C × H × W",
+      "label": "ε_θ",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "epsilon-to-loss",
+      "from": "epsilon",
+      "to": "loss",
+      "shape": "B × C × H × W",
+      "label": "ε",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "loss-to-optimizer",
+      "from": "loss",
+      "to": "optimizer",
+      "label": "∇θ L",
+      "role": "gradient",
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "optimizer-to-unet",
+      "from": "optimizer",
+      "to": "unet",
+      "role": "update",
+      "back": true,
+      "paths": [
+        "train"
+      ]
+    },
+    {
+      "id": "initial-to-state",
+      "from": "initial",
+      "to": "state",
+      "shape": "B × C × H × W",
+      "paths": [
+        "sample"
+      ]
+    },
+    {
+      "id": "state-to-unet",
+      "from": "state",
+      "to": "unet",
+      "shape": "B × C × H × W",
+      "paths": [
+        "sample"
+      ]
+    },
+    {
+      "id": "t-to-unet",
+      "from": "t",
+      "to": "unet",
+      "shape": "B",
+      "role": "condition",
+      "paths": [
+        "sample"
+      ]
+    },
+    {
+      "id": "state-to-reverse",
+      "from": "state",
+      "to": "reverse",
+      "shape": "B × C × H × W",
+      "paths": [
+        "sample"
+      ]
+    },
+    {
+      "id": "unet-to-reverse",
+      "from": "unet",
+      "to": "reverse",
+      "shape": "B × C × H × W",
+      "label": "ε_θ",
+      "paths": [
+        "sample"
+      ]
+    },
+    {
+      "id": "t-to-reverse",
+      "from": "t",
+      "to": "reverse",
+      "shape": "B",
+      "role": "condition",
+      "paths": [
+        "sample"
+      ]
+    },
+    {
+      "id": "t-to-z",
+      "from": "t",
+      "to": "z",
+      "shape": "B",
+      "role": "condition",
+      "paths": [
+        "sample"
+      ]
+    },
+    {
+      "id": "z-to-reverse",
+      "from": "z",
+      "to": "reverse",
+      "shape": "B × C × H × W",
+      "paths": [
+        "sample"
+      ]
+    },
+    {
+      "id": "reverse-to-state",
+      "from": "reverse",
+      "to": "state",
+      "shape": "B × C × H × W",
+      "label": "t = T … 2",
+      "back": true,
+      "paths": [
+        "sample"
+      ]
+    },
+    {
+      "id": "reverse-to-output",
+      "from": "reverse",
+      "to": "output",
+      "shape": "B × C × H × W",
+      "label": "t = 1",
+      "paths": [
+        "sample"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+%% grooph mermaid: Retrieval-augmented generation
+%% Params, paths, symbols, broadcast, stopGradient, and parallel live only in the net document.
+flowchart LR
+  n_documents("Documents")
+  n_chunk("Split into chunks")
+  n_doc_embedding("Chunk embedding")
+  n_store("Vector store")
+  n_question(["Question"])
+  n_query_embedding("Question embedding")
+  n_retrieve("Top-k retrieval")
+  n_prompt("Build prompt")
+  n_generator("Language model")
+  n_answer(["Answer"])
+  n_documents --> n_chunk
+  n_chunk --> n_doc_embedding
+  n_chunk -->|"Text"| n_store
+  n_doc_embedding -->|"M × d"| n_store
+  n_question --> n_query_embedding
+  n_query_embedding -->|"B × d"| n_retrieve
+  n_store -->|"Index"| n_retrieve
+  n_question -->|"Question"| n_prompt
+  n_retrieve -.->|"Passages · B × k"| n_prompt
+  n_prompt -->|"Prompt"| n_generator
+  n_generator --> n_answer
+  classDef pipeline fill:#fdfefe,stroke:#0f7c8c,color:#1a201e
+  class n_documents,n_chunk,n_store,n_retrieve,n_prompt,n_generator pipeline
+  classDef embedding fill:#fdfefe,stroke:#b5306e,color:#1a201e
+  class n_doc_embedding,n_query_embedding embedding
+  classDef ends fill:#e8edeb,stroke:#5f6764,color:#1a201e
+  class n_question,n_answer ends

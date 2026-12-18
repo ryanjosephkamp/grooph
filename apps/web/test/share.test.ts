@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 
 // The CLI's codec, imported from its source: the two shells are tested against each other, not against a stand-in.
 import { deflateRaw as cliDeflate, inflateRaw as cliInflate } from "../../../packages/cli/src/share-io.js";
-import { deflateRaw as webDeflate, inflateRaw as webInflate, openRouteFor } from "../src/doc/share.js";
+import { deflateRaw as webDeflate, inflateRaw as webInflate, openPayload, openRouteFor } from "../src/doc/share.js";
 import { repoRoot, reviewLoop } from "./helpers.js";
 
 const csvDir = join(repoRoot, "fixtures/proposals/valid/csv-export");
@@ -51,6 +51,28 @@ describe("share links: the CLI and the app read each other's links", () => {
     const payload = sharePayloadFrom(openRouteFor(csvSet()))!;
     const opened = decodeSharePayload(payload, cliInflate);
     expect(opened.ok && opened.envelope.kind).toBe("proposals");
+  });
+
+  it("a net link loads its checks, including warnings, and a graph still opens synchronously", async () => {
+    const doc = { groophNet: 0, id: "example", name: "Example", version: 1, blocks: [{ id: "one", kind: "input" }], links: [] };
+    const payload = toBase64Url(cliDeflate(new TextEncoder().encode(JSON.stringify({ v: 1, kind: "net", doc }))));
+    const result = await openPayload(payload);
+    expect(result.ok && result.envelope).toEqual({ v: 1, kind: "net", doc });
+    expect(result.ok && result.issues.map((i) => i.code)).toEqual(["W_ISOLATED_BLOCK"]);
+    expect(openPayload(sharePayloadFrom(openRouteFor(reviewLoop()))!)).toMatchObject({ ok: true, envelope: { kind: "graph" } });
+  });
+
+  it("a net that fails the schema gives details instead of opening", async () => {
+    const payload = toBase64Url(cliDeflate(new TextEncoder().encode(JSON.stringify({ v: 1, kind: "net", doc: {} }))));
+    const result = await openPayload(payload);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.details.join("\n")).toContain("E_SCHEMA");
+  });
+
+  it("checks a net's list sizes before reading individual entries", async () => {
+    const doc = { blocks: Array(1001).fill(null) };
+    const payload = toBase64Url(cliDeflate(new TextEncoder().encode(JSON.stringify({ v: 1, kind: "net", doc }))));
+    expect(await openPayload(payload)).toMatchObject({ ok: false, message: expect.stringContaining("a net too large to draw") });
   });
 
   it("a damaged link fails the same way on both sides, with a message a person can act on", () => {

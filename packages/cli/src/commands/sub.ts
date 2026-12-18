@@ -23,6 +23,7 @@ import {
   type Issue,
 } from "@grooph/core";
 
+import { asNet, refuseNet } from "./net.js";
 import { readText, writeText } from "../io.js";
 import { plural, printIssues, type Output } from "../print.js";
 import { projectDir, resolveTemplate, saveToRegistry, type RegistryEnv } from "../registry.js";
@@ -75,7 +76,9 @@ const list = (value: string | string[] | undefined): string[] => (value === unde
 
 /** The graph in `file`, or the exit code after saying why it cannot be read. */
 function load(io: Output, file: string, doing: string): Graph | number {
-  const parsed = parseGraphText(readText(file));
+  const input = readText(file);
+  if (asNet(input)) return refuseNet(io, "sub");
+  const parsed = parseGraphText(input);
   if (parsed.doc) return parsed.doc;
   io.err(`grooph: cannot ${doing} ${file}: it does not match the schema`);
   printIssues(io, parsed.issues, file);

@@ -5,13 +5,14 @@
  * Exit codes: 0 fine · 1 the document is wrong, or the invocation is · 2 a crash.
  */
 
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { parse, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { PICTURE_THEMES, TemplateError, readTheme } from "@grooph/core";
 
+import { asNet, refuseNet } from "./commands/net.js";
 import { oneLine } from "./reply.js";
 import { applyCommand } from "./commands/apply.js";
 import { canonicalizeCommand } from "./commands/canonicalize.js";
@@ -135,7 +136,8 @@ export async function run(
         });
         const file = positionals[0];
         if (file === undefined) return usageError(io, "apply needs a file: grooph apply <file> --ops <ops.json | ->");
-        const ops = values["ops"];
+        const ops = values["ops"] ?? positionals[1];
+        if (positionals.length > (values["ops"] ? 1 : 2)) return usageError(io, "give apply one list of ops");
         if (ops === undefined) return usageError(io, "apply needs --ops <ops.json>, or --ops - to read the list from stdin");
         return applyCommand(
           io,
@@ -174,7 +176,7 @@ export async function run(
       case "shape": {
         const { positionals, values } = parseArgs({ args: rest, allowPositionals: true, options: { json: { type: "boolean" } } });
         const file = positionals[0];
-        if (file === undefined) return usageError(io, "shape needs a file: grooph shape <graph file>");
+        if (file === undefined) return usageError(io, "shape needs a file: grooph shape <graph | operation map | net>");
         return shapeCommand(io, file, { json: values["json"] === true });
       }
 
@@ -190,7 +192,7 @@ export async function run(
       case "mermaid": {
         const { positionals, values } = parseArgs({ args: rest, allowPositionals: true, options: { out: { type: "string" }, agentflow: { type: "boolean" } } });
         const file = positionals[0];
-        if (file === undefined) return usageError(io, "mermaid needs a file: grooph mermaid <graph file> [--agentflow] [--out <file>]");
+        if (file === undefined) return usageError(io, "mermaid needs a file: grooph mermaid <graph | net> [--agentflow] [--out <file>]");
         return mermaidCommand(io, file, { ...(values["out"] !== undefined ? { out: values["out"] } : {}), agentflow: values["agentflow"] === true });
       }
 
@@ -205,10 +207,15 @@ export async function run(
         const { positionals, values } = parseArgs({
           args: rest,
           allowPositionals: true,
-          options: { out: { type: "string" }, theme: { type: "string" }, scale: { type: "string" }, layout: { type: "string" }, view: { type: "string" }, events: { type: "string", multiple: true }, open: { type: "string", multiple: true } },
+          options: {
+            out: { type: "string" }, theme: { type: "string" }, scale: { type: "string" },
+            layout: { type: "string" }, view: { type: "string" }, events: { type: "string", multiple: true },
+            open: { type: "string", multiple: true }, close: { type: "string", multiple: true }, path: { type: "string" },
+            concrete: { type: "boolean" }, formulas: { type: "boolean" }, notes: { type: "boolean" }, "no-legend": { type: "boolean" },
+          },
         });
         const file = positionals[0];
-        if (file === undefined) return usageError(io, "image needs a file: grooph image <graph | operation map> [--out <file.svg | file.png>]");
+        if (file === undefined) return usageError(io, "image needs a file: grooph image <graph | operation map | net> [--out <file.svg | file.png>]");
         const scale = values["scale"] === undefined ? undefined : Number(values["scale"]);
         if (scale !== undefined && !(scale > 0 && scale <= 8)) return usageError(io, `--scale must be a number above 0 and at most 8, got "${values["scale"]}"`);
         return await imageCommand(io, file, {
@@ -218,14 +225,15 @@ export async function run(
           ...(values["layout"] !== undefined ? { layout: values["layout"] } : {}),
           ...(values["view"] !== undefined ? { view: values["view"] } : {}),
           ...(values["events"] ? { events: values["events"].map(parseSource) } : {}),
-          ...(values["open"] ? { open: values["open"] } : {}),
+          open: values["open"], close: values["close"], path: values["path"],
+          concrete: values["concrete"], formulas: values["formulas"], notes: values["notes"], legend: !values["no-legend"],
         });
       }
 
       case "outline": {
         const { positionals, values } = parseArgs({ args: rest, allowPositionals: true, options: { out: { type: "string" } } });
         const file = positionals[0];
-        if (file === undefined) return usageError(io, "outline needs a file: grooph outline <graph | operation map> [--out <file.md>]");
+        if (file === undefined) return usageError(io, "outline needs a file: grooph outline <graph | operation map | net> [--out <file.md>]");
         return outlineCommand(io, file, values["out"] !== undefined ? { out: values["out"] } : {});
       }
 
@@ -272,7 +280,7 @@ export async function run(
           options: { base: { type: "string" }, open: { type: "boolean" }, out: { type: "string" } },
         });
         const file = positionals[0];
-        if (file === undefined) return usageError(io, "share needs a file: grooph share <graph | proposal set> (grooph share --help)");
+        if (file === undefined) return usageError(io, "share needs a file: grooph share <graph | proposal set | run bundle | operation map | net> (grooph share --help)");
         if (values["base"] !== undefined && !/^(https?|file):\/\//.test(values["base"])) {
           return usageError(io, `--base must be an http(s) or file URL, like http://localhost:4173/grooph/; got "${values["base"]}"`);
         }
@@ -319,6 +327,8 @@ export async function run(
         });
         // A folder named a run to follow (a run's own, a graph's, or a project's newest), and following a run is the lab's (lab/README.md).
         if (positionals[0] !== undefined) {
+          const file = positionals[0];
+          if (statSync(file, { throwIfNoEntry: false })?.isFile() && asNet(readFileSync(file, "utf8"))) return refuseNet(io, "watch");
           io.err(WATCH_GONE);
           return 1;
         }
