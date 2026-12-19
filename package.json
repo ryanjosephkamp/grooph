@@ -1,6 +1,6 @@
 {
   "name": "grooph",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Lightweight workflow diagrams in 2D and 3D, drawn by a person, by an AI agent, or by both.",
