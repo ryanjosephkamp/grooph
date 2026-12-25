@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 
@@ -136,8 +136,18 @@ describe("which address asks for which piece", () => {
       architectures: string[];
       netReader: string[];
     };
+    // A source map need not list the JSON built into a script, so a net's document is found in the script itself, by
+    // its description.
+    const described = readdirSync(join(repoRoot, "architectures")).filter((f) => f.endsWith(".grooph-net.json")).map((f) => ({
+      source: `architectures/${f}`,
+      description: (JSON.parse(readFileSync(join(repoRoot, "architectures", f), "utf8")) as { description: string }).description,
+    }));
+    const documentsIn = (file: string): string[] => {
+      const script = read(file);
+      return described.filter((d) => script.includes(d.description)).map((d) => d.source);
+    };
     const sources = (files: string[]): string[] => files.filter((f) => f.endsWith(".js")).flatMap((f) =>
-      (JSON.parse(read(f + ".map")) as { sources: string[] }).sources);
+      [...(JSON.parse(read(f + ".map")) as { sources: string[] }).sources, ...documentsIn(f)]);
     const first = [...routes.entry, ...routes.app.js, ...routes.canvas.js, ...routes.embed.js];
     expect(sources(first).filter((s) => /core\/src\/net\/|architectures\/|src\/store\/nets\.ts/.test(s))).toEqual([]);
     expect(sources(routes.netReader)).toContainEqual(expect.stringMatching(/net\/validate\.ts$/));
