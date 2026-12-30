@@ -54,7 +54,7 @@ A chat app can draw with grooph too ([drawing with an agent](docs/agents.md#from
 ## What is in it
 
 - **An editor** for a phone or a computer: add agents, people's steps, checks, gates, and stops, connect them, and draw loops with their stops. It checks the diagram as you go.
-- **2D and 3D.** The flat picture, an outline to read, and five 3D scenes (stairs, panes, spiral, rings, and columns) that you can turn and step through one edge at a time. Six picture themes (Paper, Blueprint, Ink, Phosphor, Transit, and Chalk), all but Phosphor in light and dark.
+- **2D and 3D.** The flat picture, an outline to read, and five 3D scenes (stairs, panes, spiral, rings, and columns) that you can turn and step through one edge at a time. Six picture themes (Paper, Blueprint, Ink, Phosphor, Transit, and Chalk), all but Phosphor in light and dark. A picture you save can also be drawn in one of three other [looks](docs/exports.md#looks): Glass, Ribbon, or Arc.
 - **Twenty templates** of agent workflows and **four plans** for people, to start from. [The field guide](docs/field-guide.md) shows them all.
 - **[Nets](docs/nets.md)** for neural networks and pipelines. Start with one of eight architectures, follow a tensor by its shape, and open a layer to see what it does.
 - **Operation maps** for work that spans several sessions, people, and accounts.

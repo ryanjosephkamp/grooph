@@ -259,7 +259,7 @@ test("a refusal carries the rule's code, what to do about it, and a next: line",
     refused(await call(ctx, "grooph_new", {}), /needs "name"/);
     refused(await call(ctx, "grooph_picture", { graph: fixture("valid", "review-loop.grooph.json"), theme: "sepia" }), /"theme" is light, dark or auto/);
     refused(await call(ctx, "grooph_picture", { graph: fixture("valid", "review-loop.grooph.json"), view: "cubes" }), /"view" is picture or a view in three dimensions \(stairs, panes, spiral, rings, columns\), got "cubes"/);
-    refused(await call(ctx, "grooph_picture", { graph: fixture("valid", "review-loop.grooph.json"), layout: "phone" }), /"layout" is for a view in three dimensions, and no view is named/);
+    refused(await call(ctx, "grooph_picture", { graph: fixture("valid", "review-loop.grooph.json"), layout: "phone" }), /"layout" is for a view in three dimensions or a look, and neither is named/);
     refused(await call(ctx, "grooph_picture", { graph: fixture("valid", "review-loop.grooph.json"), view: 5 }), /"view" is a word, got "5"/);
     const twoSessions = JSON.parse(readFileSync(join(repoRoot, "fixtures", "maps", "valid", "two-sessions.grooph-map.json"), "utf8")) as unknown;
     refused(await call(ctx, "grooph_picture", { graph: twoSessions, view: "panes" }), /a map in three dimensions is the stairs/);

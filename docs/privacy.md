@@ -15,7 +15,7 @@ grooph has no account, no server of its own, no cookies, and no analytics. The s
 In the browser you made it in, on that device.
 
 - **Diagrams, the templates you save, and the runs you keep** are in the browser's own storage for this site (IndexedDB). They are not copied anywhere. Clearing the site's data, or the browser doing so when it is short of space, deletes them: **Export**, then **Download graph**, gives you a file to keep. The app asks the browser once to keep its storage, and tells you once what the browser answered.
-- **Small notes** sit beside them (local storage): the browser's answer to that question, the search and filters you last used on the templates page, the picture theme you chose, and the site's look (Grooph, Meteor, Harbor, Plum, Ember, or Graphite).
+- **Small notes** sit beside them (local storage): the browser's answer to that question, the search and filters you last used on the templates page, the picture theme and the look for pictures you chose, and the site's look (Grooph, Meteor, Harbor, Plum, Ember, or Graphite).
 - **The Sketch view keeps your drawing** in local storage too: the last drawing you made on the drawing page, the sketches of the 16 graphs you drew on most recently (older ones are dropped), and your choices for the eraser, for how Select works, for showing names, and for Snap. They are strokes and shapes on your device, and they go nowhere. Clearing the site's data deletes them.
 - **The app's own files** are kept by its service worker so it opens with no network: the version you have and the one before it. Older ones are dropped. It stores nothing else and sends nothing.
 - **In a private window** some browsers refuse storage. The app then works in memory and says that nothing will survive a reload.

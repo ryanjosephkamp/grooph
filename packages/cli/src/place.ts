@@ -206,7 +206,7 @@ export function isGroophPicture(full: string): boolean {
   const attribute = /[ \t\r\n]+([^ \t\r\n=<>"'/]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/y;
   attribute.lastIndex = open[0].length;
   for (let found = attribute.exec(head); found !== null; found = attribute.exec(head)) {
-    if (found[1] === "class") return (found[2] ?? found[3]) === "grooph-picture";
+    if (found[1] === "class") return ["grooph-picture", "grooph-look"].includes((found[2] ?? found[3])!);
   }
   return false;
 }

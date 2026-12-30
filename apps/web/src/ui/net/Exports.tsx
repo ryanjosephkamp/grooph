@@ -6,9 +6,11 @@ import { copyText, download } from "../../doc/exportPackage.js";
 import { svgToPng } from "../../doc/keep.js";
 import { mermaidFile, netFile, netLink } from "../../doc/nets.js";
 import { AS_THE_SCREEN } from "../landing/Chrome.js";
+import { InLook, LookChoice, useLook } from "../pictureLook.js";
 
 export function Exports({ net, picture, concrete, shareOnly }: { net: Net; picture: () => string; concrete: boolean; shareOnly: boolean }) {
   const [problem, setProblem] = useState("");
+  const [look, choose] = useLook();
   const [link, setLink] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,16 +45,24 @@ export function Exports({ net, picture, concrete, shareOnly }: { net: Net; pictu
   return (
     <div className="inspector">
       {!shareOnly && (
-        <div className="export-actions">
-          <div className="site-theme" style={AS_THE_SCREEN}>
-            <button type="button" className="btn" data-pictures="" aria-haspopup="menu" aria-expanded={false}>Picture theme</button>
+        <>
+          <LookChoice look={look} choose={choose} />
+          {look ? <InLook doc={net} look={look} choose={choose} file={netFile(net, "svg").slice(0, -4)} /> : null}
+          <div className="export-actions">
+            {look ? null : (
+              <>
+                <div className="site-theme" style={AS_THE_SCREEN}>
+                  <button type="button" className="btn" data-pictures="" aria-haspopup="menu" aria-expanded={false}>Picture theme</button>
+                </div>
+                <button type="button" className="btn" onClick={() => download(netFile(net, "svg"), picture(), "image/svg+xml")}>Picture (SVG)</button>
+                <button type="button" className="btn" disabled={busy} onClick={() => void png()}>Picture (PNG)</button>
+              </>
+            )}
+            <button type="button" className="btn" onClick={() => download(netFile(net, "mmd"), mermaidFile(net), "text/plain")}>Mermaid (.mmd)</button>
+            <button type="button" className="btn" onClick={() => download(netFile(net, "grooph-net.json"), canonicalizeNet(net), "application/json")}>Document (.grooph-net.json)</button>
+            <button type="button" className="btn" onClick={() => download(netFile(net, "md"), netOutlineMarkdown(net, { concrete }), "text/markdown")}>Outline (.md)</button>
           </div>
-          <button type="button" className="btn" onClick={() => download(netFile(net, "svg"), picture(), "image/svg+xml")}>Picture (SVG)</button>
-          <button type="button" className="btn" disabled={busy} onClick={() => void png()}>Picture (PNG)</button>
-          <button type="button" className="btn" onClick={() => download(netFile(net, "mmd"), mermaidFile(net), "text/plain")}>Mermaid (.mmd)</button>
-          <button type="button" className="btn" onClick={() => download(netFile(net, "grooph-net.json"), canonicalizeNet(net), "application/json")}>Document (.grooph-net.json)</button>
-          <button type="button" className="btn" onClick={() => download(netFile(net, "md"), netOutlineMarkdown(net, { concrete }), "text/markdown")}>Outline (.md)</button>
-        </div>
+        </>
       )}
       {problem && <p className="refusal" role="alert">{problem}</p>}
       <p className="field-hint">Anyone with the link can read and keep the whole net.</p>

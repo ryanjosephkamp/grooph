@@ -348,6 +348,9 @@ grooph image <net> [--out <file.svg | file.png>] [--theme <name>] [--scale <n>] 
                    [--open <id> | all]... [--close <id> | all]... [--path <id>]
                    [--concrete] [--formulas] [--notes] [--no-legend]
 
+grooph image <graph | net> --look glass | ribbon | arc [--layout phone | wide] [--theme light | dark | auto]
+                   [--out <file.svg | file.png>] [--scale <n>]
+
 The picture of a document with its words on it. The phone layout starts at 400 units wide.
 
 A net (*.grooph-net.json, docs/nets.md §6) shows blocks and the tensors they pass.
@@ -405,7 +408,17 @@ phone, 400 wide, things standing one under another as the app has them there.
   --view columns         every node where the picture has it, an agent a column as tall as its
                          tier: an order, not a model.
 
-  --theme <name>         one of six looks for the same picture: paper, blueprint, ink, phosphor, transit, chalk
+A look draws a graph or a net a new way, with its own lettering in the file (docs/exports.md, "Looks").
+The document does not change, so one made at any time can be drawn in any look:
+
+  --look standard        the picture as it has always been, and what is drawn without --look.
+  --look glass           each step a plate of colored glass, and the work a beam of light through them.
+  --look ribbon          the work is one wide band, and what goes back runs beside it as a stripe.
+                         No ground of its own: it sits on the page it is put on.
+  --look arc             the steps a list in large type, and each loop a half-disc of color beside it.
+  --layout phone | wide  400 units wide and read down, the default; or 1,000 and for a page.
+
+  --theme <name>         one of six themes for the same picture: paper, blueprint, ink, phosphor, transit, chalk
                          (docs/exports.md). Without it, paper: the picture as it has always been.
                          A theme changes colors, line weights, lettering and the ground, never
                          the words or where anything is.
@@ -465,7 +478,7 @@ For an operation map, --events <session id>=<source> (as often as wanted) marks 
 session with what the event hook has seen of it, as grooph image does: a snapshot, taken
 when the page is made.
 
---theme <name> draws the page's picture in one of six looks (paper, blueprint, ink, phosphor, transit, chalk;
+--theme <name> draws the page's picture in one of six themes (paper, blueprint, ink, phosphor, transit, chalk;
 docs/exports.md). The page follows the device's light or dark and has its own button for
 it, so neither is named here. Without --theme the picture is paper, as always.
 
@@ -598,7 +611,7 @@ recorded run (a *.grooph-run.json bundle) plays: play, step and a scrubber.
 The document travels in the frame's address after the #, as in grooph share, so the host
 page's server never sees it. Nothing about the reader is sent anywhere.
 
-  --theme <t>    one of six looks for the picture: paper, blueprint, ink, phosphor, transit, chalk
+  --theme <t>    one of six themes for the picture: paper, blueprint, ink, phosphor, transit, chalk
                  (docs/exports.md); without it, paper. Or light or dark, which hold the picture
                  to that form; without one it follows the reader's color scheme. Both as
                  chalk-dark. The theme is in the frame's address, and fetched only then.

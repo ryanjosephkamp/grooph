@@ -2,6 +2,10 @@
 
 Each version of grooph, newest first: its date and what changed for a person using it. A version is a [tag on the repository](https://github.com/ryanjosephkamp/grooph/tags). To install or update, follow the [quickstart](quickstart.md).
 
+## Unreleased
+
+- **Looks**: three new drawings of a graph or a net, Glass, Ribbon, and Arc, beside the picture, which stays as it was and stays the default. In the app, **Export**, then **Look**, shows the graph in one and keeps it as a PNG or an SVG, and the choice is remembered. On the command line, `grooph image <file> --look glass`, `ribbon`, or `arc`; for an agent, `look` in `grooph_picture`. They are 400 units wide for a phone or, with `--layout wide`, 1,000 for a page, light and dark. Each carries its own lettering in the file. A graph made at any time can be drawn in any of them ([looks](exports.md#looks)).
+
 ## 0.6.0 · December 19, 2026
 
 - **Nets**, a third kind of document beside graphs and operation maps, for machine-learning architectures and pipelines ([nets](nets.md)). Blocks are the parts, links say what passes between them and in what shape, and paths such as training and inference pick out a route. Blocks nest, repeat in series or in parallel, and share or freeze weights. The checks follow each tensor's shape through the net.

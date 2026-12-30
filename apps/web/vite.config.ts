@@ -22,6 +22,9 @@ const unitsSource = fileURLToPath(new URL("../../packages/core/src/picture/graph
 // And the picture's themes: the five that are not Paper. The app's piece for them
 // (src/ui/theme/themes.ts) is fetched when one is chosen or named in an address, and named in the page too.
 const themesSource = fileURLToPath(new URL("../../packages/core/src/picture/themes.ts", import.meta.url));
+// And the looks: other drawings of a graph or a net, with their own lettering. Part of the piece that shows and
+// keeps a picture in one (src/ui/LookPicture.tsx), fetched when a look is chosen.
+const looksSource = fileURLToPath(new URL("../../packages/core/src/picture/looks/index.ts", import.meta.url));
 // And Mermaid read into a graph (`mermaid-read.ts`): part of the import piece (src/ui/Import.tsx), which is fetched
 // when a file is picked or a document pasted.
 const mermaidReadSource = fileURLToPath(new URL("../../packages/core/src/mermaid-read.ts", import.meta.url));
@@ -146,6 +149,8 @@ function routes(): Plugin {
           architectures: screenFiles("ui/net/Architectures.tsx"),
           netView: screenFiles("ui/net/NetScreen.tsx"),
           netReader: screenFiles("doc/netReader.ts"),
+          // A picture in a look, with the looks' lettering: fetched when somebody chooses one.
+          looks: screenFiles("ui/LookPicture.tsx", true),
         };
         const netEdit = screenFiles("ui/net/NetEditor.tsx").filter((f) => !pieces.netView.includes(f));
         const screenAssets = Object.values(pieces).flat().concat(netEdit);
@@ -270,6 +275,7 @@ export default defineConfig({
       { find: "@grooph/core/map-views", replacement: mapViewsSource },
       { find: "@grooph/core/units", replacement: unitsSource },
       { find: "@grooph/core/themes", replacement: themesSource },
+      { find: "@grooph/core/looks", replacement: looksSource },
       { find: "@grooph/core/mermaid-read", replacement: mermaidReadSource },
       { find: "@grooph/core/adoption", replacement: adoptionSource },
       { find: "@grooph/core/offline", replacement: offlineSource },

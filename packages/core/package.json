@@ -14,6 +14,10 @@
       "types": "./dist/src/net/index.d.ts",
       "default": "./dist/src/net/index.js"
     },
+    "./looks": {
+      "types": "./dist/src/picture/looks/index.d.ts",
+      "default": "./dist/src/picture/looks/index.js"
+    },
     "./schema/grooph-0.schema.json": "./schema/grooph-0.schema.json",
     "./schema/grooph-proposals-0.schema.json": "./schema/grooph-proposals-0.schema.json",
     "./schema/grooph-run-0.schema.json": "./schema/grooph-run-0.schema.json",

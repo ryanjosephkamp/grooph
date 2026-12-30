@@ -23,6 +23,8 @@
       "@grooph/core/units": ["../../packages/core/src/picture/graph-units.ts"],
       // The picture's themes are another, fetched when one that is not Paper is chosen.
       "@grooph/core/themes": ["../../packages/core/src/picture/themes.ts"],
+      // The looks, other drawings of the picture, are another, fetched when one is chosen in Keep a copy.
+      "@grooph/core/looks": ["../../packages/core/src/picture/looks/index.ts"],
       // Mermaid read into a graph is another: part of the import piece, fetched when a file is picked or text pasted.
       "@grooph/core/mermaid-read": ["../../packages/core/src/mermaid-read.ts"],
       // Adoption held to a graph's brakes is another, fetched when Adopt is pressed on a run's page.
