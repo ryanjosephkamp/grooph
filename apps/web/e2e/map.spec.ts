@@ -84,6 +84,8 @@ test("a session and a handoff open what the map says about them, and lead to eac
   await page.locator(".title-btn").tap();
   await expect(sheet(page)).toContainText("3 lanes · 7 sessions (18 counting families) · 10 handoffs, 2 carried by a person");
   const keep = sheet(page).getByRole("group", { name: "Keep a copy" });
+  // A look draws a graph, so a map has none to choose.
+  await expect(keep.getByRole("radiogroup", { name: "Look" })).toHaveCount(0);
   await keep.getByRole("radio", { name: "Dark" }).tap();
   const [file] = await Promise.all([page.waitForEvent("download"), keep.getByRole("button", { name: "Picture (SVG)" }).tap()]);
   expect(file.suggestedFilename()).toBe("a-product-team-first-draft.dark.svg");

@@ -290,7 +290,7 @@ Architecture previews and shared links open read-only. Tap a box to open or shut
 
 Choose a path to fade the rest of the picture. Under **Show**, switch concrete values, formulas, notes, or the key on or off, or open or shut all blocks. On a phone, **Fit** fits the width. On a computer, **Fit** keeps the scale between 75% and 100% and starts at the input end. **Whole** shows the entire picture.
 
-**Export** saves the current picture as SVG or PNG (twice the width and height). The Mermaid flowchart, Markdown outline, JSON document, and **Copy link** carry the whole net. Changing the view leaves the saved document alone.
+**Export** saves the current picture as SVG or PNG (twice the width and height), or the net in another [look](exports.md#looks). The Mermaid flowchart, Markdown outline, JSON document, and **Copy link** carry the whole net. Changing the view leaves the saved document alone.
 
 ## The built-in architectures
 

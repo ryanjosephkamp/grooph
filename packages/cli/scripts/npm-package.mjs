@@ -155,6 +155,11 @@ writeFileSync(
     "",
     ...(inCommand.length === 0 ? ["grooph's own code and no other package's."] : [`${inCommand.length} packages:`, "", ...section(inCommand)]),
     "",
+    // The looks carry their lettering in the command and in the app's scripts, so its license is here whole.
+    "The lettering of the looks, here and in the app, is cut from fonts under the SIL Open Font License 1.1:",
+    "",
+    fenced(readFileSync(join(repo, "packages", "core", "src", "picture", "looks", "OFL.txt"), "utf8").trimEnd()),
+    "",
     "## In the browser build (`dist/browser/`)",
     "",
     ...(inBrowser.length === 0 ? ["grooph's own code and no other package's."] : [`${inBrowser.length} packages:`, "", ...section(inBrowser)]),

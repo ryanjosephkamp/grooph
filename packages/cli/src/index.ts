@@ -44,7 +44,7 @@ import { LoadError, openUrl, type OpenUrl } from "./share-io.js";
  */
 export type CliEnv = RegistryEnv & { openUrl: OpenUrl; signal?: AbortSignal; env?: NodeJS.ProcessEnv; /** where the command is run from, when not the process's own folder */ cwd?: string };
 
-export const VERSION = "0.6.0";
+export const VERSION = "0.7.0";
 
 export async function run(
   argv: string[],
@@ -209,7 +209,7 @@ export async function run(
           allowPositionals: true,
           options: {
             out: { type: "string" }, theme: { type: "string" }, scale: { type: "string" },
-            layout: { type: "string" }, view: { type: "string" }, events: { type: "string", multiple: true },
+            look: { type: "string" }, layout: { type: "string" }, view: { type: "string" }, events: { type: "string", multiple: true },
             open: { type: "string", multiple: true }, close: { type: "string", multiple: true }, path: { type: "string" },
             concrete: { type: "boolean" }, formulas: { type: "boolean" }, notes: { type: "boolean" }, "no-legend": { type: "boolean" },
           },
@@ -222,6 +222,7 @@ export async function run(
           ...(values["out"] !== undefined ? { out: values["out"] } : {}),
           ...(values["theme"] !== undefined ? { theme: values["theme"] } : {}),
           ...(scale !== undefined ? { scale } : {}),
+          ...(values["look"] !== undefined ? { look: values["look"] } : {}),
           ...(values["layout"] !== undefined ? { layout: values["layout"] } : {}),
           ...(values["view"] !== undefined ? { view: values["view"] } : {}),
           ...(values["events"] ? { events: values["events"].map(parseSource) } : {}),

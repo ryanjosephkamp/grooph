@@ -78,6 +78,7 @@ import {
   type ShareEnvelope,
   type SlotValues,
 } from "@grooph/core";
+import { groundOf, isLook, LOOK_CHOICES, look, lookWithFonts, STANDARD } from "@grooph/core/looks";
 
 import { embedHtml } from "./commands/embed.js";
 import { netCounts } from "./commands/net.js";
@@ -881,9 +882,10 @@ export const AUTHOR_TOOLS: Tool[] = [
         path: PATH_ARG,
         theme: { type: "string", enum: ["light", "dark", "auto"], description: "light or dark writes the colors in; auto (the SVG default) carries both and follows the viewer. A PNG is one theme: light unless dark." },
         view: { type: "string", enum: ["picture", ...STILL_VIEWS], description: "picture (the default), or a view in three dimensions, drawn once from where the app's view starts, with the document's name over it: stairs, panes, spiral, rings or columns for a graph; stairs for an operation map." },
-        layout: { type: "string", enum: ["wide", "phone"], description: "For a view in three dimensions: wide (the default) is 800 units wide, for a window; phone is 400, with things standing one under another as the app has them on a phone." },
+        look: { type: "string", enum: [...LOOK_CHOICES], description: "standard (the default) is the picture as it is. The others are the same graph drawn another way, with their own lettering in the file: glass, plates of colored glass with the work as light through them; ribbon, one wide band; arc, a list in large type with a half-disc for each loop. For a graph, and not with view." },
+        layout: { type: "string", enum: ["wide", "phone"], description: "For a view in three dimensions: wide (the default) is 800 units wide, for a window; phone is 400, with things standing one under another as the app has them on a phone. For a look: phone (the default) is 400 units wide, and wide is 1,000." },
         png: { type: "boolean", description: "Also return a PNG as image content. Default false: the SVG is the same drawing and far smaller." },
-        scale: { type: "number", description: "Pixels per unit for the PNG; the picture is 400 units wide, and a view in three dimensions 800 (400 with layout phone). Default 2, at most 8." },
+        scale: { type: "number", description: "Pixels per unit for the PNG; the picture is 400 units wide, a view in three dimensions 800 (400 with layout phone), and a look 400 (1,000 with layout wide). Default 2, at most 8." },
         out: { type: "string", description: "Also write the picture to this file inside the project folder: <name>.svg or <name>.png. An SVG grooph drew earlier is replaced; any other file there is left alone." },
         replace: REPLACE_ARG,
       },
@@ -899,17 +901,22 @@ export const AUTHOR_TOOLS: Tool[] = [
       if (themeArg !== undefined && !["light", "dark", "auto"].includes(themeArg)) throw new Refusal(`"theme" is light, dark or auto, got ${q(themeArg)}.`, "leave theme out for auto");
       const scale = args["scale"] === undefined ? 2 : Number(args["scale"]);
       if (!(scale > 0 && scale <= 8)) throw new Refusal(`"scale" must be a number above 0 and at most 8, got ${q(JSON.stringify(args["scale"]) ?? typeof args["scale"])}.`, "leave scale out for 2");
-      for (const name of ["view", "layout"]) if (args[name] !== undefined && typeof args[name] !== "string") throw new Refusal(`"${name}" is a word, got ${q(JSON.stringify(args[name]) ?? typeof args[name])}.`, `leave ${name} out`);
+      for (const name of ["view", "look", "layout"]) if (args[name] !== undefined && typeof args[name] !== "string") throw new Refusal(`"${name}" is a word, got ${q(JSON.stringify(args[name]) ?? typeof args[name])}.`, `leave ${name} out`);
       const viewArg = str(args["view"]) ?? "picture";
       const three = STILL_VIEWS.find((view) => view === viewArg);
       if (viewArg !== "picture" && !three) throw new Refusal(`"view" is picture or a view in three dimensions (${STILL_VIEWS.join(", ")}), got ${q(viewArg)}.`, "leave view out for the picture");
       const layoutArg = str(args["layout"]);
-      if (layoutArg !== undefined && !three) throw new Refusal(`"layout" is for a view in three dimensions, and no view is named.`, "leave layout out, or name a view");
-      if (layoutArg !== undefined && layoutArg !== "wide" && layoutArg !== "phone") throw new Refusal(`"layout" is wide or phone, got ${q(layoutArg)}.`, "leave layout out for wide");
-      const layout = layoutArg === "phone" ? ("phone" as const) : ("wide" as const);
-      const width = three ? (layout === "phone" ? 400 : 800) : 400;
+      const lookArg = str(args["look"]) ?? STANDARD;
+      const drawnIn = isLook(lookArg) ? lookArg : undefined;
+      if (!LOOK_CHOICES.includes(lookArg)) throw new Refusal(`"look" is one of ${LOOK_CHOICES.join(", ")}, got ${q(lookArg)}.`, "leave look out for the picture as it is");
+      if (drawnIn && three) throw new Refusal(`a look and a view in three dimensions are two drawings of the graph, and one was asked for with each.`, "leave out look or view");
+      if (layoutArg !== undefined && !three && !drawnIn) throw new Refusal(`"layout" is for a view in three dimensions or a look, and neither is named.`, "leave layout out, or name a view or a look");
+      if (layoutArg !== undefined && layoutArg !== "wide" && layoutArg !== "phone") throw new Refusal(`"layout" is wide or phone, got ${q(layoutArg)}.`, `leave layout out for ${drawnIn ? "phone" : "wide"}`);
+      const layout = layoutArg ?? (drawnIn ? "phone" : "wide");
+      const width = three ? (layout === "phone" ? 400 : 800) : drawnIn && layout === "wide" ? 1000 : 400;
 
       let draw: (theme: PictureTheme) => string;
+      let fontsOf: (theme: PictureTheme) => ReturnType<typeof lookWithFonts>["fonts"] = () => [];
       let id: string;
       let unremembered: string | undefined;
       if (isMapLike(read.json)) {
@@ -917,21 +924,24 @@ export const AUTHOR_TOOLS: Tool[] = [
         if (!parsed.map) throw new Refusal([`${read.label} is not an operation map grooph can read:`, ...parsed.issues.map(issueLine)], "correct the fields the lines name, then grooph_picture again", { issues: parsed.issues });
         const map = parsed.map;
         id = map.id;
+        if (drawnIn) throw new Refusal(`${read.label} is an operation map, and a look draws a graph.`, "leave look out for the picture of a map");
         if (three && three !== "stairs") throw new Refusal(`${read.label} is an operation map, and a map in three dimensions is the stairs; ${q(three)} is a view of a graph.`, 'view "stairs", or leave view out for the picture');
         draw = three ? (theme) => mapStill(map, { theme, layout }) : (theme) => mapPicture(map, { theme });
       } else {
         const { doc, note } = readGraph(args, ctx, "grooph_picture");
         unremembered = note;
         id = doc.id;
-        draw = three ? (theme) => still(doc, { theme, layout, view: three }) : (theme) => picture(doc, { theme });
+        draw = three ? (theme) => still(doc, { theme, layout, view: three }) : drawnIn ? (theme) => look(doc, drawnIn, { theme, layout }) : (theme) => picture(doc, { theme });
+        if (drawnIn) fontsOf = (theme) => lookWithFonts(doc, drawnIn, { theme, layout }).fonts;
       }
       const svg = draw((themeArg ?? "auto") as PictureTheme);
       const more: Content[] = [{ type: "text", text: svg }];
-      const lines = [`${three ? `${three} of` : "picture of"} ${q(id)}: SVG, ${svg.length.toLocaleString("en")} characters, ${width} units wide, in the next block of this reply`];
+      const lines = [`${three ? `${three} of` : drawnIn ? `picture in ${drawnIn} of` : "picture of"} ${q(id)}: SVG, ${svg.length.toLocaleString("en")} characters, ${width} units wide, in the next block of this reply`];
       let png: Uint8Array | undefined;
       if (wantPng) {
         try {
-          png = await renderPng(draw(themeArg === "dark" ? "dark" : "light"), scale);
+          const form = themeArg === "dark" ? "dark" : "light";
+          png = await renderPng(draw(form), scale, false, fontsOf(form), drawnIn && groundOf(drawnIn, form));
           if (args["png"] === true) more.push({ type: "image", data: Buffer.from(png).toString("base64"), mimeType: "image/png" });
           lines.push(`PNG: ${Math.round(width * scale).toLocaleString("en")} px wide, ${Math.ceil(png.length / 1024).toLocaleString("en")} KB`);
         } catch (err) {

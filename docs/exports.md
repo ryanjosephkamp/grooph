@@ -5,6 +5,7 @@ The command line and the app draw the same views of a graph (`.grooph.json`) or 
 | View | What it is | From the command line | In the app |
 |---|---|---|---|
 | **Picture** | The whole diagram with its words on it, SVG or PNG, light or dark, in one of six themes | `grooph image <file> [--out x.svg \| x.png] [--theme <name>]` | Export → Keep a copy → Picture |
+| **Looks** | The same graph or net drawn a new way, with its own lettering in the file: Glass, Ribbon, or Arc | `grooph image <file> --look <name> [--layout wide]` | Export → Keep a copy → **Look** |
 | **3D** | Five scenes of the same diagram that you can turn and step through; on the command line, a still of any of them | `grooph image <file> --view stairs` (or `panes`, `spiral`, `rings`, `columns`) | the **3D** switch on every canvas |
 | **Outline** | The whole document to read top to bottom: every brief in full, each edge as a sentence, each loop with its bar and stops | `grooph outline <file> [--out x.md]` | the list button in the top bar |
 | **Offline page** | One HTML file with the picture, the outline, the checker's findings, and the document, needing no network | `grooph page <file> --out x.html [--theme <name>]` | Export → Keep a copy → Offline page |
@@ -48,6 +49,40 @@ The SVG is deterministic: the same document and theme give the same bytes. Golde
 - **Anything else is refused** with what was met and what is read: other kinds of Mermaid diagram, and lines the reader does not know. Style, class, and click lines are read and left out. Text over 1 MB, or a diagram of more than 5,000 nodes or 20,000 edges, is refused before it is read in full.
 
 The reader is grooph's own. Its tests check that it finds the same nodes and edges as Pele in every pattern's export, and, given a checkout of Pele, in Pele's own samples.
+
+### Looks
+
+A theme changes the picture's colors and lettering. A look is another drawing altogether, made from the same document, so a graph made at any time can be drawn in any of the three. **Standard** is the picture above, and what you get until you choose another.
+
+In the app, **Look** is where a graph or a net is kept: **Export**, or the title of a graph somebody sent you. Choose one to see the graph in it, set its size and light or dark, and take the PNG or the SVG. The app remembers the choice in that browser. It is for keeping a copy only: the canvas, a link, an embed, the offline page, and the plan are the same whatever is chosen, because a look is a finished drawing with nothing in it to select or edit.
+
+On the command line, `grooph image <file> --look <name>` draws one; without `--look`, or with `--look standard`, the picture is what it always was. An agent asks `grooph_picture` for one with `look`.
+
+- **Glass.** Each step is a plate of colored glass, and the work is a beam of light through them, taking each plate's color as it leaves. A square is an agent, a disc a check, an octagon a person who decides, and a target the end. Work that goes back takes a glass tube.
+- **Ribbon.** The work is one wide band. Everything that goes anywhere else runs beside it as a stripe: one stripe for each place that work goes back to, in its own color, and a thin gray one for a way ahead. It has no ground of its own, so its SVG sits on the page it is put on; a PNG of it is on white, or on GitHub's dark page color.
+- **Arc.** The steps are a list in large type, and each loop is a half-disc of flat color beside it, as tall as the steps it covers.
+
+What they share:
+
+- **The order.** The longest way through is the main line, numbered 1, 2, 3. Steps that run at once share a number (2a, 2b), and a step off to the side has a letter. Under each name is where it can go next, in the color of the way it takes: "pass", "fail back to 1".
+- **Two layouts.** `--layout phone`, the default, is 400 units wide and reads down. `--layout wide` is 1,000 and is for a page.
+- **Light and dark**, as for the picture: `--theme light`, `dark`, or `auto`. The words are held to 4.5 to 1 on their ground in both.
+- **Their own lettering.** The file carries only the letters it uses, about 4 KB for each of its three fonts, so it looks the same on every machine and fetches nothing. The fonts are open ([their licenses](../packages/core/src/picture/looks/OFL.txt)). A PNG is drawn with them too. Where a page's rules block a font inside a file, as when a picture is opened by itself from GitHub's raw address, the reader's own font is set to the same length and every line still fits.
+- **Long names.** A name is set in up to three lines. One long word, such as a path, is set smaller, then broken at a slash or a dash. What is still left over ends in an ellipsis, and the whole name is in the file's description.
+- **Very tall graphs.** A PNG has only so many pixels. When a graph is too tall to be sharp in one, the app says so; the SVG stays sharp at any size.
+
+To give a README the right one for each reader, make both layouts and let the page choose:
+
+```html
+<picture>
+  <source media="(max-width: 700px)" srcset="flow.phone.svg">
+  <img src="flow.wide.svg" alt="What the picture shows, in a sentence">
+</picture>
+```
+
+Each file follows the reader's light or dark by itself. To follow the theme somebody has chosen on GitHub as well, write `--theme light` and `--theme dark` files and add sources with `(prefers-color-scheme: dark)`, which GitHub matches to its own setting.
+
+A look draws the whole document its own way, so `--view`, `--open`, `--path`, and the net options are refused with it. A subgrooph's steps are drawn as steps, and a net's block that holds others is one step that says how many. An operation map has no looks yet.
 
 ### Sketching it
 

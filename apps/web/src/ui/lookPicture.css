@@ -1,0 +1,20 @@
+/* A picture in a look, as it will be kept (LookPicture.tsx). These rules ride in that piece's script. */
+.look-frame {
+  max-height: min(42vh, 440px);
+  margin: 0 0 14px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.look-frame:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.look-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.look-actions {
+  margin-bottom: 8px;
+}

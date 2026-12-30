@@ -1,4 +1,6 @@
-import { extname } from "node:path";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname, join } from "node:path";
 
 import {
   formatIssue,
@@ -32,6 +34,7 @@ import {
   type PictureTheme,
   type StillView,
 } from "@grooph/core";
+import { groundOf, isLook, LOOK_CHOICES, LOOKS, lookWithFonts, STANDARD } from "@grooph/core/looks";
 
 import { refuseNet } from "./net.js";
 import { readLive, sourceExists, type EventSource } from "../events-io.js";
@@ -43,6 +46,9 @@ export const IMAGE_HELP = `grooph image <graph | operation map> [--out <file.svg
 grooph image <net> [--out <file.svg | file.png>] [--theme <name>] [--scale <n>] [--layout phone | wide]
                    [--open <id> | all]... [--close <id> | all]... [--path <id>]
                    [--concrete] [--formulas] [--notes] [--no-legend]
+
+grooph image <graph | net> --look ${LOOKS.join(" | ")} [--layout phone | wide] [--theme light | dark | auto]
+                   [--out <file.svg | file.png>] [--scale <n>]
 
 The picture of a document with its words on it. The phone layout starts at 400 units wide.
 
@@ -101,7 +107,17 @@ phone, 400 wide, things standing one under another as the app has them there.
   --view columns         every node where the picture has it, an agent a column as tall as its
                          tier: an order, not a model.
 
-  --theme <name>         one of six looks for the same picture: ${PICTURE_THEMES.join(", ")}
+A look draws a graph or a net a new way, with its own lettering in the file (docs/exports.md, "Looks").
+The document does not change, so one made at any time can be drawn in any look:
+
+  --look standard        the picture as it has always been, and what is drawn without --look.
+  --look glass           each step a plate of colored glass, and the work a beam of light through them.
+  --look ribbon          the work is one wide band, and what goes back runs beside it as a stripe.
+                         No ground of its own: it sits on the page it is put on.
+  --look arc             the steps a list in large type, and each loop a half-disc of color beside it.
+  --layout phone | wide  400 units wide and read down, the default; or 1,000 and for a page.
+
+  --theme <name>         one of six themes for the same picture: ${PICTURE_THEMES.join(", ")}
                          (docs/exports.md). Without it, paper: the picture as it has always been.
                          A theme changes colors, line weights, lettering and the ground, never
                          the words or where anything is.
@@ -149,7 +165,7 @@ For an operation map, --events <session id>=<source> (as often as wanted) marks 
 session with what the event hook has seen of it, as grooph image does: a snapshot, taken
 when the page is made.
 
---theme <name> draws the page's picture in one of six looks (${PICTURE_THEMES.join(", ")};
+--theme <name> draws the page's picture in one of six themes (${PICTURE_THEMES.join(", ")};
 docs/exports.md). The page follows the device's light or dark and has its own button for
 it, so neither is named here. Without --theme the picture is paper, as always.
 
@@ -191,6 +207,7 @@ function load(io: Output, file: string): Loaded | undefined {
 type ImageFlags = Pick<NetPictureOptions, "path" | "concrete" | "formulas" | "notes" | "legend"> & {
   out?: string;
   theme?: string;
+  look?: string;
   scale?: number;
   events?: EventSource[];
   layout?: string;
@@ -269,7 +286,20 @@ function viewFor(io: Output, loaded: Loaded, flags: ImageFlags): View | undefine
   return { wide: layout === "wide", sequence: view === "sequence", ...(three ? { three } : {}) };
 }
 
-/** `grooph image <file> [--out <svg | png>] [--theme <theme>] [--scale <n>] [--layout phone | wide] [--view <view>]`. Exit 1 when the file cannot be drawn. */
+/** A graph or a net in a look, or undefined with the reason printed. A look draws the whole document its own way, so it takes a layout, light or dark, and nothing else. */
+function lookFor(io: Output, loaded: Loaded, flags: ImageFlags & { look: string }, asked: { form: PictureTheme; name?: string }): ReturnType<typeof lookWithFonts> | undefined {
+  const refuse = (message: string): undefined => void io.err(`grooph: ${message}`);
+  if (!isLook(flags.look)) return refuse(`--look is one of ${LOOK_CHOICES.join(", ")}; got "${flags.look}"`);
+  if (loaded.kind === "map") return refuse("--look draws a graph or a net; this file is an operation map. Leave --look out for its picture");
+  if (asked.name) return refuse(`--look has its own colors and lettering, so --theme is light, dark, or auto with it; got "${flags.theme}"`);
+  const other = (["view", "path"] as const).find((name) => flags[name] !== undefined) ?? (["open", "close", "events"] as const).find((name) => flags[name]?.length) ?? (["concrete", "formulas", "notes"] as const).find((name) => flags[name]) ?? (flags.legend === false ? "no-legend" : undefined);
+  if (other) return refuse(`--${other} is for the picture; a look draws the whole document its own way. Leave out --${other}, or --look`);
+  const layout = flags.layout ?? "phone";
+  if (layout !== "phone" && layout !== "wide") return refuse(`--layout is phone or wide, got "${layout}"`);
+  return lookWithFonts(loaded.doc, flags.look, { layout, theme: asked.form });
+}
+
+/** `grooph image <file> [--out <svg | png>] [--theme <theme>] [--look <look>] [--scale <n>] [--layout phone | wide] [--view <view>]`. Exit 1 when the file cannot be drawn. */
 export async function imageCommand(io: Output, file: string, flags: ImageFlags = {}): Promise<number> {
   const ext = flags.out === undefined ? ".svg" : extname(flags.out).toLowerCase();
   if (ext !== ".svg" && ext !== ".png") {
@@ -287,6 +317,11 @@ export async function imageCommand(io: Output, file: string, flags: ImageFlags =
   const drawn = { theme: asked.name ? ("auto" as const) : theme };
   const loaded = load(io, file);
   if (!loaded) return 1;
+  if (flags.look !== undefined && flags.look !== STANDARD) {
+    const drawing = lookFor(io, loaded, { ...flags, look: flags.look }, asked);
+    if (!drawing) return 1;
+    return writePicture(io, flags, ext, drawing.svg, (scale) => renderPng(drawing.svg, scale, false, drawing.fonts, isLook(flags.look!) ? groundOf(flags.look, asked.form === "dark" ? "dark" : "light") : undefined), `grooph image ${file} --look ${flags.look}${flags.layout ? ` --layout ${flags.layout}` : ""} --theme ${asked.said}`);
+  }
   const view = viewFor(io, loaded, flags);
   if (!view) return 1;
   const now = liveFor(io, loaded, flags.events);
@@ -322,6 +357,12 @@ export async function imageCommand(io: Output, file: string, flags: ImageFlags =
   }
   const svg = asked.name ? themed(paper, asked.name, theme) : paper;
 
+  const again = `grooph image ${file} --theme ${asked.said}${view.three ? ` --view ${view.three}${view.wide ? "" : " --layout phone"}` : `${view.wide ? " --layout wide" : ""}${view.sequence ? " --view sequence" : ""}`}`;
+  return writePicture(io, flags, ext, svg, (scale) => renderPng(svg, scale, asked.name !== undefined), again);
+}
+
+/** Prints an SVG, or writes it, or its PNG. `again` is the command that drew it, for when only the SVG can be had. */
+async function writePicture(io: Output, flags: ImageFlags, ext: string, svg: string, render: (scale: number) => Promise<Uint8Array>, again: string): Promise<number> {
   if (flags.out === undefined) {
     io.out(svg.replace(/\n$/, ""));
     return 0;
@@ -333,10 +374,10 @@ export async function imageCommand(io: Output, file: string, flags: ImageFlags =
   }
   let png: Uint8Array;
   try {
-    png = await renderPng(svg, flags.scale ?? 3, asked.name !== undefined);
+    png = await render(flags.scale ?? 3);
   } catch (err) {
     io.err(`grooph: could not make a PNG: ${(err as Error).message}`);
-    io.err(`The SVG is the same drawing: grooph image ${file} --theme ${asked.said}${view.three ? ` --view ${view.three}${view.wide ? "" : " --layout phone"}` : `${view.wide ? " --layout wide" : ""}${view.sequence ? " --view sequence" : ""}`} --out ${flags.out.replace(/\.png$/i, ".svg")}`);
+    io.err(`The SVG is the same drawing: ${again} --out ${flags.out.replace(/\.png$/i, ".svg")}`);
     return 1;
   }
   writeBytes(flags.out, png);
@@ -347,9 +388,11 @@ export async function imageCommand(io: Output, file: string, flags: ImageFlags =
 /**
  * SVG to PNG through resvg, an optional dependency (a prebuilt binary per
  * platform): when it is not installed the SVG is still there, and the error
- * says so. Text is drawn with the machine's own fonts.
+ * says so. Text is drawn with the machine's own fonts, or with the picture's when it carries some: the renderer
+ * reads fonts from files, so they are put in a folder for as long as that takes. `ground` goes behind a picture that
+ * has none of its own.
  */
-export async function renderPng(svg: string, scale: number, themed = false): Promise<Uint8Array> {
+export async function renderPng(svg: string, scale: number, themed = false, fonts: readonly { family: string; bytes: Uint8Array }[] = [], ground?: string): Promise<Uint8Array> {
   type ResvgModule = { Resvg: new (svg: string, options: unknown) => { render(): { asPng(): Uint8Array } } };
   let mod: ResvgModule;
   try {
@@ -367,8 +410,18 @@ export async function renderPng(svg: string, scale: number, themed = false): Pro
       : process.platform === "win32"
         ? { serifFamily: "Georgia", monospaceFamily: "Consolas" }
         : { serifFamily: "DejaVu Serif", monospaceFamily: "DejaVu Sans Mono" };
-  const resvg = new mod.Resvg(svg, { fitTo: { mode: "zoom", value: scale }, font: { loadSystemFonts: true, defaultFontFamily: sans, sansSerifFamily: sans, ...kinds } });
-  return resvg.render().asPng();
+  const folder = fonts.length > 0 ? mkdtempSync(join(tmpdir(), "grooph-fonts-")) : undefined;
+  try {
+    const fontFiles = fonts.map(({ family, bytes }) => {
+      const file = join(folder!, `${family}.ttf`);
+      writeFileSync(file, bytes);
+      return file;
+    });
+    const resvg = new mod.Resvg(svg, { fitTo: { mode: "zoom", value: scale }, font: { loadSystemFonts: true, defaultFontFamily: sans, sansSerifFamily: sans, ...kinds, ...(folder ? { fontFiles } : {}) }, ...(ground ? { background: ground } : {}) });
+    return resvg.render().asPng();
+  } finally {
+    if (folder) rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 /** `grooph outline <file> [--out <file.md>]`. */

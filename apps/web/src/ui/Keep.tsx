@@ -1,4 +1,4 @@
-import type { Graph, OperationMap } from "@grooph/core";
+import { isMapLike, type Graph, type OperationMap } from "@grooph/core";
 import { useState } from "react";
 
 import { download } from "../doc/exportPackage.js";
@@ -6,6 +6,7 @@ import { pageMaker, pageName, pictureName, pictureSvg, svgToPng, type KeepTheme 
 import { themes, wanted } from "../doc/look.js";
 import { AS_THE_SCREEN } from "./landing/Chrome.js";
 import { Segmented } from "./fields.js";
+import { InLook, LookChoice, useLook } from "./pictureLook.js";
 
 const prefersDark = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
 
@@ -31,10 +32,14 @@ const NO_PAGE = "The offline page could not be made: its maker could not be fetc
  * picture with its words on it, readable at phone width, in light or dark;
  * and one HTML file that holds the document and a viewer and needs no
  * network. All made on the device from the document as it is now, in the
- * theme the pictures are in.
+ * theme the pictures are in. A graph's picture may be kept in another look (`pictureLook.tsx`), which has colors
+ * and lettering of its own: the theme is Standard's then, and the offline page's.
  */
 export function Keep({ doc }: { doc: Graph | OperationMap }) {
   const [theme, setTheme] = useState<KeepTheme>(() => (prefersDark() ? "dark" : "light"));
+  const [chosen, choose] = useLook();
+  const map = isMapLike(doc);
+  const look = map ? "" : chosen;
   const [problem, setProblem] = useState<string | null>(null);
   /** The offline page's maker is on its way: the button says so and takes no second press. */
   const [making, setMaking] = useState(false);
@@ -77,28 +82,39 @@ export function Keep({ doc }: { doc: Graph | OperationMap }) {
   return (
     <div className="keep" role="group" aria-label="Keep a copy">
       <h3 className="files-title">Keep a copy</h3>
+      {map ? null : <LookChoice look={look} choose={choose} />}
       {/* The list of six is the themes' piece's, fetched when this is pressed (`doc/look.ts`); it says the theme in effect after its name. */}
-      <div className="site-theme" style={AS_THE_SCREEN}>
-        <button type="button" className="btn" data-pictures="" aria-haspopup="menu">
-          Picture theme
-        </button>
-      </div>
-      <Segmented
-        label="Picture colors"
-        value={theme}
-        options={[
-          { value: "light", label: "Light" },
-          { value: "dark", label: "Dark" },
-        ]}
-        onChange={setTheme}
-      />
+      {look ? null : (
+        <div className="site-theme" style={AS_THE_SCREEN}>
+          <button type="button" className="btn" data-pictures="" aria-haspopup="menu">
+            Picture theme
+          </button>
+        </div>
+      )}
+      {look ? (
+        <InLook doc={doc as Graph} look={look} choose={choose} theme={theme} setTheme={setTheme} file={doc.id || "graph"} />
+      ) : (
+        <Segmented
+          label="Picture colors"
+          value={theme}
+          options={[
+            { value: "light", label: "Light" },
+            { value: "dark", label: "Dark" },
+          ]}
+          onChange={setTheme}
+        />
+      )}
       <div className="export-actions">
-        <button type="button" className="btn" onClick={() => void png()}>
-          Picture (PNG)
-        </button>
-        <button type="button" className="btn" onClick={() => void svg()}>
-          Picture (SVG)
-        </button>
+        {look ? null : (
+          <>
+            <button type="button" className="btn" onClick={() => void png()}>
+              Picture (PNG)
+            </button>
+            <button type="button" className="btn" onClick={() => void svg()}>
+              Picture (SVG)
+            </button>
+          </>
+        )}
         <button type="button" className="btn" disabled={making} aria-busy={making} onClick={() => void page()}>
           Offline page (.html)
         </button>
@@ -108,7 +124,7 @@ export function Keep({ doc }: { doc: Graph | OperationMap }) {
           {problem}
         </p>
       ) : null}
-      <p className="field-hint">The picture is laid out for a phone. The offline page holds the picture, every brief and the document itself in one file, and opens with no network.</p>
+      <p className="field-hint">{look ? "" : "The picture is laid out for a phone. "}The offline page holds the {look ? "standard " : ""}picture, every brief and the document itself in one file, and opens with no network.</p>
     </div>
   );
 }

@@ -38,7 +38,7 @@ recorded run (a *.grooph-run.json bundle) plays: play, step and a scrubber.
 The document travels in the frame's address after the #, as in grooph share, so the host
 page's server never sees it. Nothing about the reader is sent anywhere.
 
-  --theme <t>    one of six looks for the picture: paper, blueprint, ink, phosphor, transit, chalk
+  --theme <t>    one of six themes for the picture: paper, blueprint, ink, phosphor, transit, chalk
                  (docs/exports.md); without it, paper. Or light or dark, which hold the picture
                  to that form; without one it follows the reader's color scheme. Both as
                  chalk-dark. The theme is in the frame's address, and fetched only then.

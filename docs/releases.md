@@ -2,6 +2,14 @@
 
 Each version of grooph, newest first: its date and what changed for a person using it. A version is a [tag on the repository](https://github.com/ryanjosephkamp/grooph/tags). To install or update, follow the [quickstart](quickstart.md).
 
+## 0.7.0 · December 29, 2026
+
+- **Three new looks for a picture you keep: Glass, Ribbon, and Arc** ([looks](exports.md#looks)). Each draws the same graph or net in a new way. Glass stacks the steps as plates of colored glass, with the work as a beam of light through them. Ribbon makes the work one wide band, with what goes back running beside it. Arc is a list in large type, with each loop a half-disc of color beside it.
+- **Two sizes, light and dark.** One size is for a phone and one for a page. Each file carries its own lettering, so it looks the same on every device.
+- **In the app**, open **Export**, or tap the title of a graph somebody sent you, and choose a **Look**. You see the picture before you save it as a PNG or an SVG, and the app remembers your choice on that device.
+- **On the command line**, `grooph image <file> --look glass` draws one (or `ribbon`, or `arc`), and `--layout wide` makes it the wide size. An agent asks `grooph_picture` for one with `look`.
+- **Nothing changes until you choose one.** The picture you have now is called Standard, and it is still what you get. Your saved graphs, links, embeds, and offline pages work as before. Operation maps have no looks yet.
+
 ## 0.6.0 · December 19, 2026
 
 - **Nets**, a third kind of document beside graphs and operation maps, for machine-learning architectures and pipelines ([nets](nets.md)). Blocks are the parts, links say what passes between them and in what shape, and paths such as training and inference pick out a route. Blocks nest, repeat in series or in parallel, and share or freeze weights. The checks follow each tensor's shape through the net.

@@ -91,6 +91,7 @@ const screens = [
   ["netReader", "read a net from a file, paste, or link"],
   ["netView", "view and export a net"],
   ["netEdit", "edit a net in addition to the view"],
+  ["looks", "show and keep a picture in a look, with the looks' lettering"],
 ];
 // A graph has other kinds of view in three dimensions, all in one piece that choosing any of them
 // fetches; and every address that draws on the canvas fetches, once the canvas is drawn, the piece
